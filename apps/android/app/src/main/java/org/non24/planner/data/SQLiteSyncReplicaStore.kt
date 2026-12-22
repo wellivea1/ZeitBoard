@@ -17,6 +17,8 @@ interface SyncReplicaStore {
 
     /** The choice that stands for each name that travels between devices, downloaded or this phone's own (ADR-0074). */
     fun standingChoices(): Map<String, SharedChoice> = emptyMap()
+    /** A task's newest revision as its record, with this phone's own waiting ticks or, for [downloaded], without. */
+    fun task(taskId: String, downloaded: Boolean = false): JsonObject? = null
     fun cachedReview(observationId: String): SleepReview?
     fun cacheReview(review: JsonObject)
     fun clear()
@@ -130,7 +132,8 @@ class SQLiteSyncReplicaStore(private val database: () -> SQLiteDatabase) : SyncR
                 AND NOT EXISTS (SELECT 1 FROM sync_replica newer WHERE newer.kind = 'task'
                     AND newer.target_id = r.target_id AND newer.revision > r.revision)
                 ORDER BY CASE r.task_status WHEN 'open' THEN 0 ELSE 1 END, r.seq DESC LIMIT 500""", null,
-        ).use { cursor -> buildList { while (cursor.moveToNext()) add(parseSyncedTask(cursor.getString(0), Json.parseToJsonElement(cursor.getString(1)).jsonObject)) } }
+        ).use { cursor -> buildList { while (cursor.moveToNext()) add(parseSyncedTask(cursor.getString(0), parsePayload(cursor.getString(1)))) } }
+            .withTicks(queued("task").map { (id, payload) -> parseSyncedTask(id, payload) })
         val placements = database().rawQuery("SELECT record_id, payload FROM sync_replica WHERE kind = 'placement' ORDER BY seq DESC LIMIT 500", null).use { rows ->
             buildList { while (rows.moveToNext()) add(parseSyncedPlacement(rows.getString(0), Json.parseToJsonElement(rows.getString(1)).jsonObject)) }
         }
@@ -143,7 +146,21 @@ class SQLiteSyncReplicaStore(private val database: () -> SQLiteDatabase) : SyncR
             sleepSources = sources, totalSleepSourceCount = totalSleepSources,
             medications = medications(),
             reportedStatus = reportedStatus(),
+            tappedSleeps = queued("observation").mapNotNull { (id, payload) -> tappedSleep(id, payload) }.sortedByDescending { it.start },
         )
+    }
+
+    /** What this phone has sent or is waiting to send of [kind], and the server has not given back yet. */
+    private fun queued(kind: String): List<Pair<String, JsonObject>> = database().rawQuery(
+        "SELECT record_id, payload FROM sync_outbox o WHERE kind = ? AND NOT EXISTS (SELECT 1 FROM sync_replica r WHERE r.record_id = o.record_id)",
+        arrayOf(kind),
+    ).use { rows -> buildList { while (rows.moveToNext()) add(rows.getString(0) to parsePayload(rows.getString(1))) } }
+
+    override fun task(taskId: String, downloaded: Boolean): JsonObject? {
+        val known = database().rawQuery("SELECT payload FROM sync_replica WHERE kind = 'task' AND target_id = ?", arrayOf(taskId))
+            .use { rows -> buildList { while (rows.moveToNext()) add(parsePayload(rows.getString(0))) } }
+        val waiting = if (downloaded) emptyList() else queued("task").map { it.second }.filter { it.string("task_id") == taskId }
+        return (known + waiting).maxByOrNull { it.integer("revision") }
     }
 
     /**
@@ -263,6 +280,7 @@ class SQLiteSyncReplicaStore(private val database: () -> SQLiteDatabase) : SyncR
         if (erasedKind == "task" && revisionOf != null) {
             db.insertWithOnConflict("sync_erased_tasks", null, ContentValues().apply { put("task_id", revisionOf) }, SQLiteDatabase.CONFLICT_IGNORE)
             db.delete("sync_replica", "kind IN ('task', 'placement') AND target_id = ?", arrayOf(revisionOf))
+            db.delete("sync_outbox", "kind = 'task' AND observation_id = ?", arrayOf(revisionOf))
         }
         if (erasedKind == "event" && revisionOf != null) {
             // Any erased revision means the event was deleted (ADR-0068).

@@ -185,13 +185,13 @@ class HttpBackendSyncClient(
         }
 
     private fun describe(status: Int): String = when (status) {
-        401, 403 -> "Enrollment was refused or this device was revoked. Check the secret or enroll again."
-        409 -> "The server has conflicting records. The upload is retained for review."
-        404 -> "This server does not support the companion feature. Update ZeitBoard on your server."
-        413 -> "The upload was too large for the server."
-        429 -> "The server is busy. Try again later."
-        in 300..399 -> "The server redirected the request. Enter its final HTTPS address."
-        in 500..599 -> "The server is not answering correctly right now."
-        else -> "The server refused the request."
+        401, 403 -> "Your server did not accept this phone. Check the enrollment secret, or connect again if the phone was removed there."
+        409 -> "Something recorded here clashes with what your server has. It stays on this phone."
+        404 -> "Your server runs an older ZeitBoard. Update it."
+        413 -> "That was more than your server takes at once."
+        429 -> "Your server is busy. Try again in a minute."
+        in 300..399 -> "That address leads somewhere else. Enter your server's own address."
+        in 500..599 -> "Your server ran into a problem. Try again in a while."
+        else -> "Your server refused that."
     }
 }

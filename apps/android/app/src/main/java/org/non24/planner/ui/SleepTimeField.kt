@@ -36,7 +36,9 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeFormatterBuilder
 import java.time.format.DateTimeParseException
+import java.time.temporal.ChronoField
 import java.util.Locale
 import org.non24.planner.data.formatReviewInput
 
@@ -49,27 +51,22 @@ import org.non24.planner.data.formatReviewInput
 // text. Only the hour that happens twice when the clocks go back needs a
 // further answer, and it is asked only then.
 
-private val formTimePatterns = listOf(
-    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm[:ss][.SSSSSSSSS][.SSSSSS][.SSS] xxx"),
-    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm[:ss] xxx"),
-)
-private val localTimePattern = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm[:ss]")
+// A time is written with as many digits of a second as it has, so any number of
+// them is read. Three, six or nine were, and a time ending in a zero was lost.
+private val formTimePattern: DateTimeFormatter = DateTimeFormatterBuilder()
+    .appendPattern("yyyy-MM-dd HH:mm")
+    .optionalStart().appendPattern(":ss").appendFraction(ChronoField.NANO_OF_SECOND, 0, 9, true).optionalEnd()
+    .appendPattern("[ xxx]")
+    .toFormatter()
 
 /** Reads a form's time text in its zone, or null when it is not a time. */
-internal fun parseFormTime(text: String, zone: ZoneId): ZonedDateTime? {
-    val value = text.trim()
-    for (pattern in formTimePatterns) {
-        try {
-            return OffsetDateTime.parse(value, pattern).atZoneSameInstant(zone)
-        } catch (_: DateTimeParseException) {
-            // Try the next shape.
-        }
+internal fun parseFormTime(text: String, zone: ZoneId): ZonedDateTime? = try {
+    when (val time = formTimePattern.parseBest(text.trim(), OffsetDateTime::from, LocalDateTime::from)) {
+        is OffsetDateTime -> time.atZoneSameInstant(zone)
+        else -> ZonedDateTime.ofLocal(time as LocalDateTime, zone, null)
     }
-    return try {
-        ZonedDateTime.ofLocal(LocalDateTime.parse(value, localTimePattern), zone, null)
-    } catch (_: DateTimeParseException) {
-        null
-    }
+} catch (_: DateTimeParseException) {
+    null
 }
 
 /** The text the form keeps for a time: to the second, with its offset. */
@@ -155,7 +152,7 @@ internal fun SleepTimeField(
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (time == null) {
-            Text("This time could not be read. Reload the record to set it again.", style = MaterialTheme.typography.bodyMedium)
+            Text("This time could not be read. Open the night again to set it.", style = MaterialTheme.typography.bodyMedium)
             return@Column
         }
         Text(formTimeWords(time, use24HourTime), style = MaterialTheme.typography.titleMedium)

@@ -54,7 +54,7 @@ data class CompanionProjection(
 data class SyncedPlacement(val placementId: String, val taskId: String, val start: Instant, val end: Instant)
 
 /** A plan the dial draws: an accepted time and its task's title. */
-data class SyncedPlan(val title: String, val start: Instant, val end: Instant)
+data class SyncedPlan(val title: String, val start: Instant, val end: Instant, val taskId: String = "")
 
 data class CompanionState(
     val projection: CompanionProjection? = null,
@@ -69,7 +69,17 @@ data class CompanionState(
     val medications: List<CompanionMedication> = emptyList(),
     /** The newest status the owner reported, on any device (ADR-0070). The screen reads it against the clock. */
     val reportedStatus: CompanionStatus? = null,
+    /** Sleeps recorded by taps on this phone that the server has not given back yet, newest first (ADR-0080). */
+    val tappedSleeps: List<TappedSleep> = emptyList(),
 )
+
+internal fun parsePayload(text: String): JsonObject = Json.parseToJsonElement(text).jsonObject
+
+/** The tasks with this phone's own [ticks] over them, so a tap shows at once. */
+internal fun List<SyncedTask>.withTicks(ticks: List<SyncedTask>): List<SyncedTask> {
+    val newest = ticks.groupBy { it.id }.mapValues { (_, revisions) -> revisions.maxBy { it.revision } }
+    return map { task -> newest[task.id]?.takeIf { it.revision > task.revision } ?: task }
+}
 
 internal fun JsonObject.integer(key: String): Long =
     (get(key) as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull ?: error("Invalid integer field.")
@@ -185,7 +195,7 @@ internal fun parseSyncedPlacement(recordId: String, payload: JsonObject): Synced
 /** Accepted times of tasks still open, each titled from its task's latest revision, earliest first. */
 internal fun plansFrom(placements: List<SyncedPlacement>, tasks: List<SyncedTask>): List<SyncedPlan> {
     val open = tasks.filter { it.status == "open" }.associateBy { it.id }
-    return placements.mapNotNull { placement -> open[placement.taskId]?.let { SyncedPlan(it.title, placement.start, placement.end) } }
+    return placements.mapNotNull { placement -> open[placement.taskId]?.let { SyncedPlan(it.title, placement.start, placement.end, it.id) } }
         .sortedBy { it.start }
 }
 

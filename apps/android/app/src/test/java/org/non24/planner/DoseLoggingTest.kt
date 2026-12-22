@@ -56,7 +56,7 @@ class DoseLoggingTest {
         val yesterday = CompanionDose("dose_a", "taken", Instant.parse("2026-09-27T02:05:00Z"), "America/New_York", pending = false)
         assertEquals("Last taken yesterday at 10:05 PM", lastDoseText(yesterday, now, zone, false))
         val justNow = CompanionDose("dose_b", "skipped", Instant.parse("2026-09-27T13:55:00Z"), "America/New_York", pending = true)
-        assertEquals("Last skipped today at 9:55 AM, uploading", lastDoseText(justNow, now, zone, false))
+        assertEquals("Last skipped today at 9:55 AM, not sent yet", lastDoseText(justNow, now, zone, false))
         assertEquals("Nothing recorded yet", lastDoseText(null, now, zone, false))
     }
 

@@ -33,8 +33,9 @@ class SharedPreferencesSettingsRepository(
                 putBoolean(BACKGROUND_SYNC_KEY, updated.backgroundSyncEnabled)
                 putBoolean(TIME_REQUEST_NOTICES_KEY, updated.timeRequestNotices)
                 putBoolean(SHARE_STATUS_KEY, updated.shareReportedStatus)
+                putBoolean(FOLLOW_SLEEP_TAPS_KEY, updated.followSleepTaps)
                 updated.choiceTimes.forEach { (name, at) -> putString(CHOICE_TIME_PREFIX + name, at.toString()) }
-            }) { "Settings could not be saved on this device." }
+            }) { "Your settings could not be saved." }
             mutableSettings.value = updated
         }
     }
@@ -45,7 +46,7 @@ class SharedPreferencesSettingsRepository(
         }.getOrDefault(DataMode.FIXTURE)
         val clock = preferences.getString(CLOCK_KEY, SharedChoices.CLOCK_SYSTEM)?.takeIf { it in SharedChoices.CLOCKS }
             ?: SharedChoices.CLOCK_SYSTEM
-        val times = listOf(SharedChoices.SHARE_STATUS, SharedChoices.CLOCK).mapNotNull { name ->
+        val times = listOf(SharedChoices.SHARE_STATUS, SharedChoices.FOLLOW_SLEEP_TAPS, SharedChoices.CLOCK).mapNotNull { name ->
             preferences.getString(CHOICE_TIME_PREFIX + name, null)
                 ?.let { runCatching { Instant.parse(it) }.getOrNull() }
                 ?.let { name to it }
@@ -58,6 +59,7 @@ class SharedPreferencesSettingsRepository(
             backgroundSyncEnabled = preferences.getBoolean(BACKGROUND_SYNC_KEY, false),
             timeRequestNotices = preferences.getBoolean(TIME_REQUEST_NOTICES_KEY, false),
             shareReportedStatus = preferences.getBoolean(SHARE_STATUS_KEY, false),
+            followSleepTaps = preferences.getBoolean(FOLLOW_SLEEP_TAPS_KEY, false),
         )
     }
 
@@ -73,6 +75,7 @@ class SharedPreferencesSettingsRepository(
         const val CLOCK_KEY = "clock"
         const val CHOICE_TIME_PREFIX = "choice_time:"
         const val SHARE_STATUS_KEY = "share_reported_status"
+        const val FOLLOW_SLEEP_TAPS_KEY = "follow_sleep_taps"
         const val BACKGROUND_SYNC_KEY = "background_sync"
         const val TIME_REQUEST_NOTICES_KEY = "time_request_notices"
     }

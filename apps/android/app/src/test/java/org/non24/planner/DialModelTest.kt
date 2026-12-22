@@ -12,9 +12,12 @@ import org.junit.Test
 import org.non24.planner.data.SyncedPlan
 import org.non24.planner.domain.TimeWindow
 import org.non24.planner.ui.dialPlans
+import org.non24.planner.ui.DialSegment
 import org.non24.planner.ui.DialState
 import org.non24.planner.ui.ForecastPair
+import org.non24.planner.ui.SleepAhead
 import org.non24.planner.ui.dayClock
+import org.non24.planner.ui.dayInSentence
 import org.non24.planner.ui.dialCenter
 import org.non24.planner.ui.dialSegments
 import org.non24.planner.ui.leadParts
@@ -73,6 +76,19 @@ class DialModelTest {
                 "and you will probably wake between 7:15 and 10:10 AM tomorrow.",
             sentence,
         )
+    }
+
+    /** The words are the computer's (relativeTime.test.ts). */
+    @Test
+    fun theSmallHoursBelongToTheNightBeforeThem() {
+        val home = ZoneId.of("UTC")
+        fun day(at: String, now: String) = dayInSentence(Instant.parse("2026-09-${at}:00Z"), Instant.parse("2026-09-${now}:00Z"), home)
+        assertEquals(listOf("today", "tonight", "tonight", "tomorrow", "on Saturday"), listOf("24T17:15", "24T23:30", "25T00:15", "25T05:00", "26T00:15").map { day(it, "24T10:40") })
+        assertEquals(listOf("tonight", "today", "today", "tomorrow"), listOf("25T03:00", "25T09:00", "25T23:00", "26T01:00").map { day(it, "25T01:30") })
+        // Waking is named by the later end of its range.
+        val waking = DialSegment(DialState.UNCERTAIN, Instant.parse("2026-09-25T04:00:00Z"), Instant.parse("2026-09-25T08:00:00Z"))
+        val early = leadParts(SleepAhead(onset = null, wake = waking), Instant.parse("2026-09-24T22:00:00Z"), home, use24HourTime = true)
+        assertEquals("This sleep is likely to end between 04:00 and 08:00 tomorrow.", early.joinToString("") { it.text })
     }
 
     @Test

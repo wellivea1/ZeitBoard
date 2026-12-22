@@ -48,11 +48,11 @@ class SharedPreferencesSyncConfigStore(
             putString(KEY_SCOPE, config.queueScope)
             if (config.serverCertificate != null) putString(KEY_SERVER_CERTIFICATE, config.serverCertificate)
             else remove(KEY_SERVER_CERTIFICATE)
-        }) { "Enrollment could not be saved on this device." }
+        }) { "The connection could not be saved on this phone." }
     }
 
     override fun clear() {
-        check(preferences.commitDurably { clear() }) { "Enrollment could not be removed from this device." }
+        check(preferences.commitDurably { clear() }) { "The connection could not be removed from this phone." }
     }
 
     companion object {

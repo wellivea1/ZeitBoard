@@ -14,10 +14,8 @@ import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * The owner's choices that travel between their devices through their own
- * server (ADR-0074): whether a status may show on share links by default, and
- * the clock. The computer also has a third, whether its sleep buttons report a
- * status; the phone has no sleep buttons, so it keeps that one without showing
- * it.
+ * server (ADR-0074): whether a status may show on share links by default,
+ * whether the sleep buttons also set one, and the clock.
  *
  * Each change is one record naming the choice, its value and when it was made.
  * For each choice the record made latest stands on every device. The phone
@@ -78,6 +76,7 @@ class SettingsChoiceKeeper(private val settings: SettingsRepository) : ChoiceKee
     override fun held(): List<HeldChoice> = settings.settings.value.let { current ->
         listOf(
             HeldChoice(SharedChoices.SHARE_STATUS, JsonPrimitive(current.shareReportedStatus), current.choiceTimes[SharedChoices.SHARE_STATUS]),
+            HeldChoice(SharedChoices.FOLLOW_SLEEP_TAPS, JsonPrimitive(current.followSleepTaps), current.choiceTimes[SharedChoices.FOLLOW_SLEEP_TAPS]),
             HeldChoice(SharedChoices.CLOCK, JsonPrimitive(current.clock), current.choiceTimes[SharedChoices.CLOCK]),
         )
     }
@@ -86,6 +85,7 @@ class SettingsChoiceKeeper(private val settings: SettingsRepository) : ChoiceKee
         val times = current.choiceTimes + (choice.name to choice.changedAt)
         when (choice.name) {
             SharedChoices.SHARE_STATUS -> current.copy(shareReportedStatus = choice.value.booleanOrNull ?: current.shareReportedStatus, choiceTimes = times)
+            SharedChoices.FOLLOW_SLEEP_TAPS -> current.copy(followSleepTaps = choice.value.booleanOrNull ?: current.followSleepTaps, choiceTimes = times)
             SharedChoices.CLOCK -> current.copy(clock = choice.value.content, choiceTimes = times)
             else -> current
         }

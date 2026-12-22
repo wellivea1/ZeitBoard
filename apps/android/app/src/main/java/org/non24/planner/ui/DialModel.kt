@@ -149,12 +149,21 @@ internal fun betweenClocks(start: Instant, end: Instant, zone: ZoneId, use24Hour
     return clock(a, use24HourTime, withPeriod = !samePeriod) to clock(b, use24HourTime)
 }
 
-/** "tonight", "tomorrow", "on Saturday": the day a moment falls on, for a sentence. */
+/**
+ * "tonight", "tomorrow", "on Saturday": the day a moment falls on, for a
+ * sentence, as the computer says it (relativeTime.ts). Tonight is this evening
+ * from six and the small hours after it, though the calendar calls those
+ * tomorrow; in the small hours it is the night under way.
+ */
 internal fun dayInSentence(instant: Instant, now: Instant, zone: ZoneId): String {
     val day = instant.atZone(zone)
-    val offset = ChronoUnit.DAYS.between(now.atZone(zone).toLocalDate(), day.toLocalDate())
+    val here = now.atZone(zone)
+    val offset = ChronoUnit.DAYS.between(here.toLocalDate(), day.toLocalDate())
+    val pastMidnight = here.hour < 5
+    val tonight = if (day.hour < 5) offset == (if (pastMidnight) 0L else 1L) else offset == 0L && day.hour >= 18 && !pastMidnight
+    if (tonight) return "tonight"
     return when (offset) {
-        0L -> if (day.hour >= 17) "tonight" else "today"
+        0L -> "today"
         1L -> "tomorrow"
         -1L -> "yesterday"
         else -> "on " + DateTimeFormatter.ofPattern("EEEE", Locale.getDefault()).format(day)
@@ -178,7 +187,8 @@ internal fun leadParts(ahead: SleepAhead, now: Instant, zone: ZoneId, use24HourT
         parts += LeadPart(c, strong = true)
         parts += LeadPart(" and ")
         parts += LeadPart(d, strong = true)
-        parts += LeadPart(" ${dayInSentence(band.start, now, zone)}.")
+        // By its later end: waking between 4:00 and 8:00 AM is tomorrow's, not tonight's.
+        parts += LeadPart(" ${dayInSentence(band.end, now, zone)}.")
     }
     if (onset != null) {
         val start = roundToFive(onset.start)

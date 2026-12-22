@@ -82,6 +82,12 @@ interface SyncOutboxStore {
     fun activateScope(scope: String)
     /** Records not yet accepted, oldest first, bounded by [limit]. */
     fun pending(limit: Int): List<OutboxRecord>
+
+    /** Every record of [kind] not yet accepted, oldest first. */
+    fun waiting(kind: String): List<OutboxRecord> = emptyList()
+
+    /** Takes back records not yet accepted, as if never queued. */
+    fun withdraw(recordIds: List<String>) {}
     fun prepareBatch(limit: Int, knownSources: Map<String, SourceSyncRevision>): List<OutboxRecord> = pending(limit)
     /** After a complete pull, recover accepted local records absent from the restored server. */
     fun reconcileAccepted() {}

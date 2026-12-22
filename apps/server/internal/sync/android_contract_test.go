@@ -154,6 +154,47 @@ func TestAndroidAcquisitionMethodIsInTheClosedEnum(t *testing.T) {
 	}
 }
 
+// A night and a nap recorded with the phone's two buttons (ADR-0080): the
+// owner's own word, so it stands without a review, and the nap away from home
+// keeps the clock it was slept on. SleepTapsTest makes the same bytes.
+func TestSharedAndroidTappedSleepValidatesAndFolds(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "testdata", "v1", "sync-android-tapped-sleep.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pulled PullResponse
+	if err := json.Unmarshal(data, &pulled); err != nil {
+		t.Fatal(err)
+	}
+	request := PushRequest{SchemaVersion: pulled.SchemaVersion}
+	observations := make([]sleepv1.Observation, 0, len(pulled.Records))
+	for _, envelope := range pulled.Records {
+		request.Records = append(request.Records, PushRecord{RecordID: envelope.RecordID, Kind: envelope.Kind, CreatedAt: envelope.CreatedAt, Payload: envelope.Payload})
+		observation, err := sleepv1.DecodeObservation(envelope.Payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		observations = append(observations, observation)
+	}
+	if err := ValidatePushRequest(&request); err != nil {
+		t.Fatal(err)
+	}
+	sessions, err := sleepv1.Fold(observations, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sessions) != 2 {
+		t.Fatalf("got %d sleeps, want a night and a nap", len(sessions))
+	}
+	night, nap := sessions[0], sessions[1]
+	if !night.IsPrincipalSleep() || night.SourceClock != nil || night.Intervals[0].StartEvidence.Status != domain.StatusUserConfirmed {
+		t.Fatalf("the night is not the owner's own report at home: %+v", night)
+	}
+	if nap.IsPrincipalSleep() || nap.SourceClock == nil || nap.SourceClock.StartOffsetSeconds != 3600 {
+		t.Fatalf("the nap away counts as a night or lost its clock: %+v", nap)
+	}
+}
+
 // The phone's word that a provider removed a record, and put it back, on a
 // night recorded on another clock (ADR-0072, ADR-0073). SyncContractTest emits
 // the same bytes.

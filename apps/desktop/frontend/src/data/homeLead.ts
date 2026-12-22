@@ -153,7 +153,7 @@ export function leadParts(
       mark(c);
       say(" and ");
       mark(d);
-      say(` ${dayInSentence(wake.start, now)}.`);
+      say(` ${dayInSentence(wake.end, now)}.`);
     } else say(".");
   } else if (wake) {
     const [c, d] = betweenClocks(wake.start, wake.end);
@@ -161,7 +161,7 @@ export function leadParts(
     mark(c);
     say(" and ");
     mark(d);
-    say(` ${dayInSentence(wake.start, now)}.`);
+    say(` ${dayInSentence(wake.end, now)}.`);
   } else if (
     overview.freshness.trusted &&
     outlook.status === "available" &&

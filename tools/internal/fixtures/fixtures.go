@@ -56,6 +56,7 @@ var fixtureManifest = []fixtureSpec{
 	{"v1/sleep-data-export", ManifestEntry{Version: "v1", Name: "sleep-data-export.json", Schema: "sleep-data-export.schema.json"}},
 	{"v1/sync-batch", ManifestEntry{Version: "v1", Name: "sync-batch.json", Schema: "sync-batch.schema.json"}},
 	{"v1/sync-android-source-revision", ManifestEntry{Version: "v1", Name: "sync-android-source-revision.json", Schema: "sync-batch.schema.json"}},
+	{"v1/sync-android-tapped-sleep", ManifestEntry{Version: "v1", Name: "sync-android-tapped-sleep.json", Schema: "sync-batch.schema.json"}},
 	{"v1/sync-android-source-presence", ManifestEntry{Version: "v1", Name: "sync-android-source-presence.json", Schema: "sync-batch.schema.json"}},
 	{"v1/sync-erase", ManifestEntry{Version: "v1", Name: "sync-erase.json", Schema: "sync-erase.schema.json"}},
 	{"v1/task-set", ManifestEntry{Version: "v1", Name: "task-set.json", Schema: "task-set.schema.json"}},
@@ -1590,6 +1591,7 @@ func Build() ([]File, error) {
 		"v1/sync-batch":                   syncBatchFixture,
 		"v1/sync-android-source-revision": androidSourceRevisionFixture(),
 		"v1/sync-android-source-presence": androidSourcePresenceFixture(),
+		"v1/sync-android-tapped-sleep":    androidTappedSleepFixture(),
 		"v2/companion":                    companionFixture(false),
 		"v1/sleep-review":                 sleepReviewFixture(),
 		"v2/companion-moved":              movedCompanionFixture(),
@@ -1754,6 +1756,26 @@ func androidSourceRevisionFixture() syncBatch {
 
 // A night recorded on another clock, which the provider then removed and
 // put back (ADR-0072, ADR-0073). Android and Go tests consume this fixture too.
+// androidTappedSleepFixture is a night recorded with the phone's two buttons at
+// home, and a nap recorded on a clock away from it (ADR-0080).
+func androidTappedSleepFixture() syncBatch {
+	slept := func(seq int, id, start, end, classification, at string, offset map[string]any) syncRecord {
+		payload := map[string]any{
+			"observation_id": id, "kind": "sleep_episode", "start_at": start, "end_at": end, "zone_id": "America/New_York",
+			"sleep":      map[string]any{"classification": classification},
+			"provenance": map[string]any{"acquisition_method": "manual", "evidence_status": "user_reported", "recorded_at": at},
+		}
+		if offset != nil {
+			payload["source_offset"] = offset
+		}
+		return syncRecord{Seq: seq, RecordID: id, Kind: "observation", DeviceID: "device_android_synthetic", CreatedAt: at, Payload: payload}
+	}
+	return syncBatch{SchemaVersion: "v1", Cursor: 2, Records: []syncRecord{
+		slept(1, "sleep-0a1b2c3d4e5f60718293a4b5", "2026-12-22T06:20:00Z", "2026-12-22T14:05:00Z", "principal", "2026-12-22T14:05:00.250Z", nil),
+		slept(2, "sleep-1b2c3d4e5f60718293a4b5c6", "2026-12-23T13:00:00Z", "2026-12-23T14:10:00Z", "nap", "2026-12-23T14:10:00Z", map[string]any{"start_seconds": 3600, "end_seconds": 3600}),
+	}}
+}
+
 func androidSourcePresenceFixture() syncBatch {
 	const observationID = "hc-90cd6e64cc7f8482c378e0dd"
 	presence := func(seq int, id, at, reason string, removed bool) syncRecord {

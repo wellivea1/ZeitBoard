@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import java.time.Clock
 import java.time.DateTimeException
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -36,6 +37,8 @@ import org.non24.planner.data.SleepRepository
 import org.non24.planner.data.SleepReview
 import org.non24.planner.data.SharedChoices
 import org.non24.planner.data.StatusReporting
+import org.non24.planner.data.WakeAnswer
+import org.non24.planner.data.lengthWords
 import org.non24.planner.data.formatReviewInput
 import org.non24.planner.domain.AcquisitionMethod
 import org.non24.planner.domain.AmbiguousLocalTimeException
@@ -96,6 +99,8 @@ sealed interface MedicationSaveState {
     data class Failed(val requestId: Long, val message: String) : MedicationSaveState
 }
 
+private const val NOT_SAVED = "That could not be saved. Connect this phone to your server in Settings first."
+
 class AppViewModel(
     private val container: AppDependencies,
     private val clock: Clock = Clock.systemUTC(),
@@ -115,6 +120,13 @@ class AppViewModel(
     private val localCorrectionSaveGuard = AtomicBoolean(false)
     private val doseGuard = AtomicBoolean(false)
     private val statusGuard = AtomicBoolean(false)
+    private val sleepGuard = AtomicBoolean(false)
+    private val taskGuard = AtomicBoolean(false)
+    val sleepMark = container.backendSyncRepository.sleepMark
+    private val mutableWakeQuestion = MutableStateFlow<WakeAnswer.Ask?>(null)
+
+    /** What to ask about a sleep the two taps could not settle. */
+    val wakeQuestion: StateFlow<WakeAnswer.Ask?> = mutableWakeQuestion.asStateFlow()
     private val mutableSyncBusy = MutableStateFlow(false)
     val syncBusy = mutableSyncBusy.asStateFlow()
     private val mutableSyncError = MutableStateFlow<String?>(null)
@@ -135,7 +147,7 @@ class AppViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                mutableSyncError.value = "Automatic refresh could not finish. Retry from Settings."
+                mutableSyncError.value = "The last sync did not finish. Try Sync now in Settings."
             }
         }
     }
@@ -166,7 +178,7 @@ class AppViewModel(
             ZoneId.of(homeZone.trim())
             require(secret.isNotBlank())
         } catch (_: Exception) {
-            mutableSyncError.value = "Enter a valid HTTPS server address, enrollment secret and IANA home zone (for example America/New_York)."
+            mutableSyncError.value = "Fill in all three: your server's address, starting with https://, its enrollment secret, and your home time zone, such as America/New_York."
             return
         }
         syncOperation {
@@ -183,7 +195,7 @@ class AppViewModel(
         container.backendSyncRepository.disable()
         container.settingsRepository.update { it.copy(backgroundSyncEnabled = false, timeRequestNotices = false) }
         container.timeRequestNotifier.reset()
-        mutableMessage.value = "Disconnected. Local records are retained; server records and device revocation are managed on your server."
+        mutableMessage.value = "Disconnected. Your server keeps everything it has."
     }
 
     fun setBackgroundSyncEnabled(enabled: Boolean) = syncOperation {
@@ -206,9 +218,9 @@ class AppViewModel(
         }
         container.evidenceSync.reconcileSchedule()
         mutableMessage.value = if (enabled) {
-            "Notices on. This phone checks your server about every 15 minutes while it has a connection."
+            "Notices are on."
         } else {
-            "Notices off."
+            "Notices are off."
         }
     }
 
@@ -217,9 +229,8 @@ class AppViewModel(
     }
 
     fun uploadNow() = syncOperation {
-        val count = container.evidenceSync.uploadNow().getOrThrow()
-        mutableMessage.value = if (count == 0) "Sync finished. Downloaded records and server forecast are up to date as of this check."
-        else "Sync finished; uploaded $count records."
+        container.evidenceSync.uploadNow().getOrThrow()
+        mutableMessage.value = "Up to date."
     }
 
     fun onBackgroundPermissionResult(granted: Set<String>) {
@@ -227,8 +238,8 @@ class AppViewModel(
             container.healthConnectRepository.refreshPermissionState()
             container.evidenceSync.reconcileSchedule()
             mutableMessage.value = if (org.non24.planner.data.HealthConnectPermissions.READ_BACKGROUND in granted) {
-                "Background sleep access granted. Automatic refresh follows your Settings choice."
-            } else "Background sleep access was not granted. Foreground import remains available."
+                "ZeitBoard may now read new sleep while it is closed."
+            } else "Not allowed. ZeitBoard still reads new sleep while it is open."
         }
     }
 
@@ -377,33 +388,89 @@ class AppViewModel(
      * then asks for an upload. It is saved on the phone first, so an upload
      * that cannot run yet loses nothing.
      */
-    fun reportStatus(status: String, minutes: Int = 0) {
-        if (!statusGuard.compareAndSet(false, true)) return
+    fun reportStatus(status: String, minutes: Int = 0) = saveThenSend(statusGuard, "Your status could not be saved. Connect this phone to your server in Settings first.") {
+        val shared = container.settingsRepository.settings.value.shareReportedStatus
+        container.backendSyncRepository.reportStatus(status, shared, if (status == StatusReporting.CLEARED) 0 else minutes).getOrThrow()
+        mutableMessage.value = if (status == StatusReporting.CLEARED) "Status cleared." else "Your status is set: " + StatusReporting.words(status).lowercase() + "."
+    }
+
+    /**
+     * Saves something the owner did on this phone, then asks for an upload. It
+     * is safe on the phone first, so an upload that cannot run yet loses
+     * nothing, and the next sync sends it.
+     */
+    private fun saveThenSend(guard: AtomicBoolean, failure: String, save: suspend () -> Unit) {
+        if (!guard.compareAndSet(false, true)) return
         viewModelScope.launch {
             try {
-                val shared = container.settingsRepository.settings.value.shareReportedStatus
-                container.backendSyncRepository.reportStatus(status, shared, if (status == StatusReporting.CLEARED) 0 else minutes).getOrThrow()
-                mutableMessage.value = if (status == StatusReporting.CLEARED) {
-                    "Status cleared. It uploads with the next sync."
-                } else {
-                    StatusReporting.words(status) + ", reported. It uploads with the next sync."
-                }
+                save()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                mutableMessage.value = "The status could not be saved. Connect this phone to your server in Settings first."
+                mutableMessage.value = failure
                 return@launch
             } finally {
-                statusGuard.set(false)
+                guard.set(false)
             }
             try {
                 container.evidenceSync.refreshForeground()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                // The report is saved and queued; the next sync sends it.
+                // It is saved and waiting; the next sync sends it.
             }
         }
+    }
+
+    /** "I am going to sleep": marks the time, and records nothing until waking. */
+    fun goingToSleep() = saveThenSend(sleepGuard, NOT_SAVED) {
+        mutableWakeQuestion.value = null
+        container.backendSyncRepository.markSleep(true).getOrThrow()
+        followSleepTap(StatusReporting.TRYING_TO_SLEEP)
+        mutableMessage.value = "Sleep well. Tap I woke up when you get up."
+    }
+
+    /** Takes the mark back: still up after all. */
+    fun stillUp() = saveThenSend(sleepGuard, NOT_SAVED) {
+        container.backendSyncRepository.markSleep(false).getOrThrow()
+        followSleepTap(StatusReporting.CLEARED)
+    }
+
+    /** "I woke up": records the night, or asks where the taps do not settle it. */
+    fun wokeUp() = saveThenSend(sleepGuard, NOT_SAVED) {
+        when (val answer = container.backendSyncRepository.wake().getOrThrow()) {
+            is WakeAnswer.Ask -> mutableWakeQuestion.value = answer
+            is WakeAnswer.Record -> slept(answer.start, answer.end)
+        }
+    }
+
+    /** Records a sleep with the times the owner gave to the question. */
+    fun recordSleep(start: Instant, end: Instant, nap: Boolean) = saveThenSend(sleepGuard, NOT_SAVED) {
+        container.backendSyncRepository.recordSleep(start, end, nap).getOrThrow()
+        mutableWakeQuestion.value = null
+        slept(start, end)
+    }
+
+    fun dismissWakeQuestion() { mutableWakeQuestion.value = null }
+
+    private suspend fun slept(start: Instant, end: Instant) {
+        followSleepTap(StatusReporting.AWAKE)
+        mutableMessage.value = "Recorded " + lengthWords(Duration.between(start, end)) + " of sleep."
+    }
+
+    /** Where the owner asked for it, the sleep buttons also say how they are (ADR-0070). */
+    private suspend fun followSleepTap(status: String) {
+        val settings = container.settingsRepository.settings.value
+        if (settings.followSleepTaps) container.backendSyncRepository.reportStatus(status, settings.shareReportedStatus && status != StatusReporting.CLEARED)
+    }
+
+    fun setTaskDone(taskId: String, done: Boolean) = saveThenSend(taskGuard, "That could not be saved. Try again.") {
+        container.backendSyncRepository.setTaskDone(taskId, done).getOrThrow()
+    }
+
+    /** Whether the sleep buttons also set the owner's status. It travels to their computer. */
+    fun setFollowSleepTaps(enabled: Boolean) = choose(SharedChoices.FOLLOW_SLEEP_TAPS, "Your choice could not be saved. Try again.") {
+        it.copy(followSleepTaps = enabled)
     }
 
 
@@ -412,10 +479,10 @@ class AppViewModel(
             container.evidenceSync.refreshForeground()
             mutableMessage.value = container.healthConnectRepository.lastRefreshError.value
                 ?: when (container.healthConnectRepository.permissionState.value) {
-                HealthPermissionState.GRANTED -> "Health Connect sleep import refreshed."
-                HealthPermissionState.REQUIRED -> "Sleep permission is still required."
-                HealthPermissionState.UNAVAILABLE -> "Health Connect is unavailable on this device."
-                HealthPermissionState.UNKNOWN -> "Health Connect permission state is unknown."
+                HealthPermissionState.GRANTED -> "Your sleep from Health Connect is up to date."
+                HealthPermissionState.REQUIRED -> "ZeitBoard may not read your sleep yet."
+                HealthPermissionState.UNAVAILABLE -> "This phone does not have Health Connect."
+                HealthPermissionState.UNKNOWN -> "Health Connect did not answer. Try again."
             }
         }
     }
@@ -429,9 +496,9 @@ class AppViewModel(
             mutableMessage.value = if (
                 grantedPermissions.containsAll(container.healthConnectRepository.requiredPermissions)
             ) {
-                "Sleep read permission granted."
+                "ZeitBoard can now read your sleep."
             } else {
-                "Sleep read permission was not granted."
+                "Not allowed, so no sleep was read."
             }
         }
     }
@@ -439,7 +506,7 @@ class AppViewModel(
     fun saveLocalSleepCorrection(latest: EffectiveSleepEpisode, startText: String, endText: String) {
         val repository = selectedSleepRepository()
         if (repository.sourceEpisodes.value.none { it == latest.source }) {
-            mutableMessage.value = "The source changed. Reload its current revision before saving."
+            mutableMessage.value = "This night changed meanwhile. Reload it before you save."
             return
         }
         val correctedStart = if (startText == formatReviewInput(latest.start, org.non24.planner.domain.resolveTemporalZone(latest.ianaTimeZoneId, latest.startZoneOffset).id)) {
@@ -476,8 +543,8 @@ class AppViewModel(
         if (!localCorrectionSaveGuard.compareAndSet(false, true)) return
         viewModelScope.launch {
             try { repository.appendCorrection(correction)
-                .onSuccess { mutableMessage.value = "Correction saved locally. Connecting to your server includes saved corrections in sync." }
-                .onFailure { mutableMessage.value = it.message ?: "Correction could not be saved." }
+                .onSuccess { mutableMessage.value = "Saved on this phone." }
+                .onFailure { mutableMessage.value = it.message ?: "That could not be saved. Try again." }
             } finally { localCorrectionSaveGuard.set(false) }
         }
     }
@@ -492,10 +559,10 @@ class AppViewModel(
             else parseLocalDateTime(startText, zone, null)?.instant ?: return
         val end = if (endText == formatReviewInput(review.effective.end, zone)) review.effective.end
             else parseLocalDateTime(endText, zone, null)?.instant ?: return
-        if (!end.isAfter(start)) { mutableMessage.value = "Wake time must be after sleep time."; return }
+        if (!end.isAfter(start)) { mutableMessage.value = "Waking has to come after falling asleep."; return }
         syncOperation {
             container.backendSyncRepository.saveSleepReview(review, start, end, classification, excluded).getOrThrow()
-            mutableMessage.value = "Correction saved on this phone and queued for your server."
+            mutableMessage.value = "Saved. It goes to your server with the next sync."
             container.evidenceSync.refreshForeground()
         }
     }
@@ -505,29 +572,9 @@ class AppViewModel(
      * skipped now (ADR-0048), then asks for an upload. The dose is saved on
      * the phone first, so an upload that cannot run yet loses nothing.
      */
-    fun logDose(medicationId: String, status: String) {
-        if (!doseGuard.compareAndSet(false, true)) return
-        viewModelScope.launch {
-            try {
-                container.backendSyncRepository.logDose(medicationId, status).getOrThrow()
-                mutableMessage.value = (if (status == "taken") "Taken" else "Skipped") +
-                    ", recorded now. It uploads with the next sync; correct or delete it on your computer."
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                mutableMessage.value = error.message?.takeIf { it.startsWith("That medication") } ?: "The dose could not be recorded."
-                return@launch
-            } finally {
-                doseGuard.set(false)
-            }
-            try {
-                container.evidenceSync.refreshForeground()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                // The dose is queued; the sync status says what is pending.
-            }
-        }
+    fun logDose(medicationId: String, status: String) = saveThenSend(doseGuard, "The dose could not be recorded. Try again.") {
+        container.backendSyncRepository.logDose(medicationId, status).getOrThrow()
+        mutableMessage.value = "Recorded as ${if (status == "taken") "taken" else "skipped"} just now. You can change it on your computer."
     }
 
     fun addMedicationEvent(displayName: String, occurredAtText: String) {
@@ -536,7 +583,7 @@ class AppViewModel(
         val zone = ZoneId.systemDefault()
         val occurredAt = parseLocalDateTime(occurredAtText, zone.id, null)
         if (occurredAt == null) {
-            val failure = mutableMessage.value ?: "Medication event could not be saved."
+            val failure = mutableMessage.value ?: "That could not be saved. Try again."
             mutableMedicationSaveState.value = MedicationSaveState.Failed(requestId, failure)
             medicationSaveGuard.set(false)
             return
@@ -565,12 +612,12 @@ class AppViewModel(
                 container.medicationRepository.append(event)
                 mutableMedicationSaveState.value = MedicationSaveState.Succeeded(requestId)
                 retryableMedicationEvent = null
-                mutableMessage.value = "Medication event saved on this device."
+                mutableMessage.value = "Saved on this phone."
             } catch (exception: CancellationException) {
                 mutableMedicationSaveState.value = MedicationSaveState.Idle
                 throw exception
             } catch (_: Exception) {
-                val failure = "Medication event could not be saved."
+                val failure = "That could not be saved. Try again."
                 mutableMedicationSaveState.value = MedicationSaveState.Failed(requestId, failure)
                 mutableMessage.value = failure
             } finally {
@@ -608,17 +655,16 @@ class AppViewModel(
             explicitOffset = explicitOffset,
         )
     } catch (exception: AmbiguousLocalTimeException) {
-        val choices = exception.validOffsets.joinToString(" or ")
-        mutableMessage.value = "That time occurs twice. Add $choices after the time."
+        mutableMessage.value = "The clocks went back and that time happened twice. Choose which one it was."
         null
     } catch (_: NonexistentLocalTimeException) {
-        mutableMessage.value = "That local time does not exist because the clock moves forward."
+        mutableMessage.value = "The clocks went forward and skipped that time. Choose another."
         null
     } catch (_: InvalidLocalTimeOffsetException) {
-        mutableMessage.value = "That UTC offset is not valid for the selected local time."
+        mutableMessage.value = "That time could not be read. Choose it again."
         null
     } catch (_: DateTimeException) {
-        mutableMessage.value = "Use yyyy-MM-dd HH:mm, adding an offset such as -04:00 when required."
+        mutableMessage.value = "That time could not be read. Choose it again."
         null
     }
 

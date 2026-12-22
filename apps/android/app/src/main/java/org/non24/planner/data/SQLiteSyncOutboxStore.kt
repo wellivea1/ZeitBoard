@@ -161,8 +161,9 @@ class SQLiteSyncOutboxStore(
             for (record in records) {
                 val observationId = outboxObservationId(record.kind, record.payload)
                 val erased = database.rawQuery(
-                    "SELECT 1 FROM erased_health_sources WHERE observation_id = ? UNION ALL SELECT 1 FROM sync_erased_records WHERE record_id IN (?, ?)",
-                    arrayOf(observationId, record.recordId, observationId),
+                    "SELECT 1 FROM erased_health_sources WHERE observation_id = ? UNION ALL SELECT 1 FROM sync_erased_records WHERE record_id IN (?, ?) " +
+                        "UNION ALL SELECT 1 FROM sync_erased_tasks WHERE task_id = ?",
+                    arrayOf(observationId, record.recordId, observationId, if (record.kind == "task") observationId else ""),
                 ).use { it.moveToFirst() }
                 if (erased) continue
                 val values = ContentValues().apply {
@@ -267,6 +268,28 @@ class SQLiteSyncOutboxStore(
         ).use { cursor ->
             return if (cursor.moveToFirst()) cursor.getInt(0) else 0
         }
+    }
+
+    override fun waiting(kind: String): List<OutboxRecord> = readable().rawQuery(
+        "SELECT $COLUMN_RECORD_ID, $COLUMN_CREATED_AT, $COLUMN_REVISION, $COLUMN_PAYLOAD FROM $OUTBOX_TABLE " +
+            "WHERE $COLUMN_KIND = ? AND $COLUMN_SYNCED_AT IS NULL ORDER BY $COLUMN_CREATED_AT, $COLUMN_RECORD_ID",
+        arrayOf(kind),
+    ).use { cursor ->
+        buildList {
+            while (cursor.moveToNext()) add(
+                OutboxRecord(
+                    recordId = cursor.getString(0),
+                    kind = kind,
+                    createdAt = Instant.ofEpochMilli(cursor.getLong(1)),
+                    sourceRevision = Instant.ofEpochMilli(cursor.getLong(2)),
+                    payload = cursor.getString(3),
+                ),
+            )
+        }
+    }
+
+    override fun withdraw(recordIds: List<String>) {
+        recordIds.forEach { writable().delete(OUTBOX_TABLE, "$COLUMN_RECORD_ID = ? AND $COLUMN_SYNCED_AT IS NULL", arrayOf(it)) }
     }
 
     override fun contains(recordId: String): Boolean = readable().rawQuery(
@@ -375,6 +398,8 @@ internal fun outboxObservationId(kind: String, payload: String): String =
         when (kind) {
             "correction" -> "target_observation_id"
             "medication_event" -> "medication_id"
+            // Every revision of a task goes when the task is deleted.
+            "task" -> "task_id"
             // A report belongs to nothing but itself.
             SourceReporting.KIND -> "report_id"
             StatusReporting.KIND -> "status_id"

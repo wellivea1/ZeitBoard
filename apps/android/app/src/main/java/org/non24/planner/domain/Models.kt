@@ -133,6 +133,8 @@ data class AppSettings(
     val timeRequestNotices: Boolean = false,
     /** Off by default: a status the owner reports stays on their own devices unless they say links may show it. */
     val shareReportedStatus: Boolean = false,
+    /** Off by default: the sleep buttons record sleep and say nothing to anyone. */
+    val followSleepTaps: Boolean = false,
 )
 
 enum class BackgroundReadState { UNKNOWN, UNAVAILABLE, REQUIRED, GRANTED }
@@ -253,10 +255,10 @@ object SleepCorrectionPolicy {
             return Result.failure(IllegalArgumentException("Correction targets a different logical sleep source."))
         }
         if (!correction.correctedEnd.isAfter(correction.correctedStart)) {
-            return Result.failure(IllegalArgumentException("Wake time must be after sleep time."))
+            return Result.failure(IllegalArgumentException("Waking has to come after falling asleep."))
         }
         if (Duration.between(correction.correctedStart, correction.correctedEnd) > maximumEpisodeDuration) {
-            return Result.failure(IllegalArgumentException("A sleep episode cannot exceed 24 hours."))
+            return Result.failure(IllegalArgumentException("That is more than a day. Check both times."))
         }
         return Result.success(Unit)
     }

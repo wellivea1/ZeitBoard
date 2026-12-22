@@ -23,9 +23,17 @@ Native Kotlin and Jetpack Compose companion for ZeitBoard.
 The Android app does not implement estimation. Fixture mode, shown as "Sample data", exposes a
 labeled synthetic estimate. My data mode imports recent sleep after READ_SLEEP permission and
 downloads estimates from the Go core
-on the enrolled server. It works as a read-only forecast/task companion without Health Connect
-permission. Cached forecasts show their age, expiry and uncertainty; refused or unavailable server
-data never becomes a sample forecast.
+on the enrolled server. Without Health Connect permission it still shows the forecast and tasks,
+records sleep and doses, and ticks off tasks. A forecast from an earlier sync says when it is from;
+refused or unavailable server data never becomes a sample forecast.
+
+## Recording sleep and ticking off tasks
+
+Once connected, the Now screen has "I am going to sleep" and "I woke up", with the rules of the
+computer's own buttons in `core/quicklog`: 3 to 14 hours is recorded at once, and anything else is
+asked about. The Plan screen lists the open tasks, and ticking one adds a revision that changes only
+its status. Both show at once and upload with the next sync
+([ADR-0080](../../docs/decisions/0080-the-phone-records-sleep-and-ticks-off-tasks.md)).
 
 ## Connect and refresh
 
@@ -36,11 +44,11 @@ Correct screen also upload. Saved local corrections and their source observation
 enrollment, including sources outside the recent provider snapshot. Medication definitions, doses,
 dose corrections and context markers from the owner's computers download and are kept with their
 erasures (ADR-0048). The Doses screen lists the active medications with their usual time and latest
-dose. Taken or Skipped records the dose now, in the home zone; it shows as uploading until the next
+dose. Taken or Skipped records the dose now, in the home zone; it shows as not sent until the next
 sync sends it, and is corrected or deleted on the computer. Deleting a medication there also removes
 a tap still waiting to upload. Free-text events for anything not on the list stay on the phone.
-The screen shows queued and held records, last upload and recovery errors. A last upload is not
-proof of a current estimate. Use the current backend, desktop and Android contracts together.
+Settings shows how much is waiting to be sent, when something last was, and what went wrong. Use the
+current backend, desktop and Android contracts together.
 
 Automatic refresh is separately off by default. Enable it and grant the optional background sleep
 permission to allow hourly WorkManager import attempts. Android may delay them; force-stop pauses

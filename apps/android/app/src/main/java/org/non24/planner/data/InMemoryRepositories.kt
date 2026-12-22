@@ -26,12 +26,12 @@ internal abstract class CorrectableSleepRepository(
             return Result.failure(exception)
         }
         val source = sourceEpisodes.value.firstOrNull { it.id == correction.targetEpisodeId }
-            ?: return Result.failure(IllegalArgumentException("The selected sleep episode no longer exists."))
+            ?: return Result.failure(IllegalArgumentException("That night is no longer there."))
         val validation = SleepCorrectionPolicy.validate(source, correction)
         if (validation.isFailure) return validation
         val current = activeCorrections.value[source.id]
         if (current?.id != correction.id && correction.supersedesCorrectionIds != listOfNotNull(current?.id)) {
-            return Result.failure(IllegalStateException("The correction changed while the form was open. Reload the current record before saving."))
+            return Result.failure(IllegalStateException("This night changed meanwhile. Reload it before you save."))
         }
         return try {
             localUserDataRepository.appendSleepCorrection(correction)

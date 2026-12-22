@@ -33,24 +33,19 @@ private fun PermissionsRationale() {
             modifier = Modifier.padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text("Health Connect privacy", style = MaterialTheme.typography.headlineSmall)
+            Text("Your sleep and ZeitBoard", style = MaterialTheme.typography.headlineSmall)
             Text(
-                "ZeitBoard requests read-only access to sleep sessions so you can review " +
-                    "imported sleep and add local corrections.",
+                "ZeitBoard asks to read your sleep from Health Connect, and nothing else. It never writes to Health Connect. " +
+                    "It uses your nights to work out when you are likely to be asleep and awake.",
             )
             Text(
-                "Health data stays in the app-private database unless you connect to your own server. " +
-                    "Connecting uploads Health Connect sleep and provider revisions over TLS. " +
-                    "Medication events and manual corrections remain local. There are no analytics or tracking SDKs.",
+                "What it reads stays inside ZeitBoard on this phone unless you connect your own server. Then your sleep, " +
+                    "your corrections and the doses you record from your list go to that server over an encrypted connection, " +
+                    "and nowhere else. There are no ads, no analytics and no tracking.",
             )
             Text(
-                "Background sleep access is optional and requested separately. With automatic refresh enabled, " +
-                    "it lets ZeitBoard import sleep while closed. You can revoke access in Health Connect " +
-                    "or turn automatic refresh off in ZeitBoard Settings.",
-            )
-            Text(
-                "Android does not calculate an estimated sleep-wake phase. A forecast shown here " +
-                    "is either labeled sample data or one downloaded from your own server.",
+                "Reading sleep while ZeitBoard is closed is a separate permission, and you do not have to give it. " +
+                    "You can take either back at any time in Health Connect.",
             )
         }
     }

@@ -51,8 +51,9 @@ they go, and which wins.
 
 - Sharing turned off on one device is off on the other after both have synced, and the owner is
   told so beside the switch.
-- The phone has no sleep buttons, so it keeps `follow_sleep_taps` without showing it; the choice
-  matters between two computers.
+- The phone had no sleep buttons when this was decided, so it kept `follow_sleep_taps` without
+  showing it. It has them now and shows the choice
+  ([ADR-0080](0080-the-phone-records-sleep-and-ticks-off-tasks.md)).
 - Setting records are few and tiny, and are not pruned. Erasing all data on the computer removes
   its copy.
 

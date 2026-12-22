@@ -82,6 +82,77 @@ class BackendSyncIntegrationTest {
         }
     }
 
+    /**
+     * ADR-0080 through the real Go API: a night recorded with two taps, and a
+     * task ticked off on the phone while the computer renamed it.
+     */
+    @Test
+    fun aTappedNightAndATickedTaskReachTheComputer() = runBlocking {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("zeitboardSyncIntegration") == "true")
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val name = "zeitboard-taps-round-trip-test.db"
+        val config = SharedPreferencesSyncConfigStore(context, "zeitboard_taps_round_trip_test")
+        val address = "http://127.0.0.1:18767"
+        val client = HttpBackendSyncClient()
+        val taskId = "task_round_trip_" + UUID.randomUUID().toString().replace("-", "").take(12)
+        var now = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(9 * 3600)
+        fun revision(number: Int, title: String): OutboxRecord {
+            val payload = buildJsonObject {
+                put("task_id", taskId); put("revision", number); put("title", title); put("duration_minutes", 30)
+                put("status", "open"); put("created_at", now.toString()); put("updated_at", now.toString())
+                put("open_hours", buildJsonObject {
+                    put("zone_id", "UTC")
+                    put("days", buildJsonArray { add(buildJsonObject { put("day", 1); put("start_local", "09:00"); put("end_local", "17:00") }) })
+                })
+            }
+            return OutboxRecord("${taskId}_r$number", "task", now, now, payload.toString())
+        }
+        context.deleteDatabase(name); config.clear()
+        try {
+            val computer = client.enroll(SyncServer(address), "synthetic-completion-secret", "Synthetic computer").getOrThrow()
+            client.push(SyncServer(address), computer, listOf(revision(1, "Synthetic errand"))).getOrThrow()
+            SQLiteLocalUserDataStore(context, name).use { store ->
+                val marks = InMemorySleepMarkStore()
+                val sync = BackendSyncRepository(
+                    SQLiteSyncOutboxStore({ store.readableDatabase }, { store.writableDatabase }), config, client, now = { now },
+                    replica = SQLiteSyncReplicaStore { store.writableDatabase }, marks = marks,
+                )
+                sync.enroll(address, "synthetic-completion-secret", "UTC", "Synthetic phone").getOrThrow()
+                sync.synchronize().getOrThrow()
+                sync.markSleep(true).getOrThrow()
+                val asleep = now
+                now = now.plusSeconds(8 * 3600)
+                assertEquals(WakeAnswer.Record(asleep, now), sync.wake().getOrThrow())
+                assertEquals(asleep, sync.companion.value.tappedSleeps.single().start)
+
+                sync.setTaskDone(taskId, done = true).getOrThrow()
+                assertEquals("done", sync.companion.value.tasks.single { it.id == taskId }.status)
+                client.push(SyncServer(address), computer, listOf(revision(2, "Renamed errand"))).getOrThrow()
+                sync.synchronize().getOrThrow()
+                val ticked = sync.companion.value.tasks.single { it.id == taskId }
+                assertEquals(listOf("Renamed errand", "done", 3L), listOf(ticked.title, ticked.status, ticked.revision))
+                assertEquals("Mon 09:00 to 17:00", ticked.openHours?.words("UTC") { it })
+                assertTrue(sync.companion.value.tappedSleeps.isEmpty())
+                assertEquals(0, sync.status.value.queuedCount)
+
+                var since = 0L
+                val seen = mutableListOf<PulledRecord>()
+                while (true) {
+                    val page = client.pull(SyncServer(address), computer, since).getOrThrow()
+                    seen += page.records
+                    if (page.records.size < SYNC_PULL_LIMIT) break
+                    since = page.cursor
+                }
+                val night = seen.single { it.kind == "observation" && it.payload["start_at"]?.jsonPrimitive?.content == asleep.toString() }
+                assertEquals(now.toString(), night.payload.string("end_at"))
+                // Only the computer's two revisions and the tick on top of them.
+                assertEquals(listOf(1L, 2L, 3L), seen.filter { it.kind == "task" && it.payload.string("task_id") == taskId }.map { it.payload.integer("revision") })
+            }
+        } finally {
+            config.clear(); context.deleteDatabase(name)
+        }
+    }
+
     @Test
     fun preEnrollmentCorrectionHandoffPreservesUnseenRemoteChangesForReview() = runBlocking {
         assumeTrue(InstrumentationRegistry.getArguments().getString("zeitboardSyncIntegration") == "true")

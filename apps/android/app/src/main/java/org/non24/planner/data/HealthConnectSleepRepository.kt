@@ -100,7 +100,7 @@ internal class HealthConnectSleepRepository(
             mutablePermissionState.value = HealthPermissionState.REQUIRED
             mutableBackgroundReadState.value = BackgroundReadState.REQUIRED
             mutableLastRefreshError.value =
-                "Health Connect permission changed. The last saved sleep snapshot is still shown."
+                "ZeitBoard may no longer read your sleep. What it read before is still here."
             checked(SourceOutcome.PERMISSION_MISSING)
             return
         } catch (exception: CancellationException) {
@@ -109,7 +109,7 @@ internal class HealthConnectSleepRepository(
             mutablePermissionState.value = HealthPermissionState.UNKNOWN
             mutableBackgroundReadState.value = BackgroundReadState.UNKNOWN
             mutableLastRefreshError.value =
-                "Health Connect could not be queried. The last saved sleep snapshot is still shown."
+                "Health Connect did not answer. What was read before is still here."
             checked(SourceOutcome.READ_FAILED)
             return
         }
@@ -169,13 +169,13 @@ internal class HealthConnectSleepRepository(
         } catch (_: SecurityException) {
             mutablePermissionState.value = HealthPermissionState.REQUIRED
             mutableLastRefreshError.value =
-                "Health Connect permission changed. The last saved sleep snapshot is still shown."
+                "ZeitBoard may no longer read your sleep. What it read before is still here."
             checked(SourceOutcome.PERMISSION_MISSING)
         } catch (exception: CancellationException) {
             throw exception
         } catch (_: Exception) {
             mutableLastRefreshError.value =
-                "Health Connect refresh failed. The last saved sleep snapshot is still shown."
+                "Reading Health Connect did not finish. What was read before is still here."
             checked(SourceOutcome.READ_FAILED)
         }
     }

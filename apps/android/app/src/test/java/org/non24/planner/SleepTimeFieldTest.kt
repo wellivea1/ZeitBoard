@@ -1,5 +1,6 @@
 package org.non24.planner
 
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -28,6 +29,15 @@ class SleepTimeFieldTest {
         assertEquals(text, formTimeText(parseFormTime("2026-07-08 07:30", newYork)!!))
         assertEquals(text, formTimeText(parseFormTime("2026-07-08 07:30 -04:00", newYork)!!))
         assertNull(parseFormTime("half past seven", newYork))
+    }
+
+    /** A clock reading ends in as many digits as it has: "11:00:17.2" as well as "11:00:17.200". */
+    @Test
+    fun readsATimeWithAnyFractionOfASecond() {
+        listOf("", ".2", ".25", ".250", ".12345", ".123456", ".1234567", ".987654321").forEach { fraction ->
+            val time = Instant.parse("2026-12-22T16:00:17${fraction}Z")
+            assertEquals(time, parseFormTime(formTimeText(time.atZone(newYork)), newYork)?.toInstant())
+        }
     }
 
     @Test

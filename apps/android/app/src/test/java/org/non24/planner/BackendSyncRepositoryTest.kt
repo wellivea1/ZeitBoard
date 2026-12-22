@@ -55,6 +55,8 @@ internal class FakeOutbox : SyncOutboxStore {
         }
     }
 
+    override fun waiting(kind: String) = pending(Int.MAX_VALUE).filter { it.kind == kind }
+    override fun withdraw(recordIds: List<String>) = recordIds.forEach { id -> if (rows[id]?.second == null) rows.remove(id) }
     override fun contains(recordId: String) = rows.containsKey(recordId)
     override fun lastQueued(kind: String): OutboxRecord? =
         rows.values.map { it.first }.filter { it.kind == kind }.maxByOrNull { it.createdAt }

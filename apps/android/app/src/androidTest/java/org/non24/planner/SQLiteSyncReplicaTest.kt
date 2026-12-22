@@ -141,6 +141,41 @@ class SQLiteSyncReplicaTest {
         }
     }
 
+    // ADR-0080: what is done on this phone shows at once, and goes when the
+    // server gives it back or the task is deleted elsewhere.
+    @Test fun aTickAndATappedNightShowBeforeTheServerHasThem() {
+        SQLiteLocalUserDataStore(context, databaseName).use { store ->
+            val replica = replica(store)
+            val outbox = SQLiteSyncOutboxStore({ store.readableDatabase }, { store.writableDatabase }).apply { activateScope("synthetic-scope") }
+            replica.apply(PullPage(1, listOf(task(1, 1))), at)
+            val tick = tickedTask(requireNotNull(replica.task("task_synthetic")), done = true, at.plusSeconds(60))
+            outbox.enqueue(listOf(tick))
+            assertEquals("task_synthetic_r2", tick.recordId)
+            assertEquals("done", replica.state().tasks.single().status)
+            assertEquals(1L, replica.task("task_synthetic", downloaded = true)?.integer("revision"))
+            assertEquals(2L, replica.task("task_synthetic")?.integer("revision"))
+            assertEquals(listOf(tick), outbox.waiting("task"))
+            // Taken back, the task is as it was downloaded.
+            outbox.withdraw(listOf(tick.recordId))
+            assertEquals("open", replica.state().tasks.single().status)
+
+            val zone = ZoneId.of("America/New_York")
+            val night = tappedSleepRecord("sleep-synthetic01", at.minusSeconds(8 * 3600), at, nap = false, zone, zone, at)
+            outbox.enqueue(listOf(night))
+            assertEquals(TappedSleep("sleep-synthetic01", at.minusSeconds(8 * 3600), at, nap = false), replica.state().tappedSleeps.single())
+            replica.apply(PullPage(2, listOf(PulledRecord(2, night.recordId, "observation", Json.parseToJsonElement(night.payload).jsonObject))), at)
+            assertTrue(replica.state().tappedSleeps.isEmpty())
+            assertEquals(1, replica.state().sleepSources.size)
+
+            // Deleting the task on the computer takes a waiting tick with it, for good.
+            outbox.enqueue(listOf(tick))
+            replica.apply(PullPage(3, listOf(tombstone(3, "task_synthetic_r1"))), at)
+            assertFalse(outbox.contains(tick.recordId))
+            outbox.enqueue(listOf(tick))
+            assertFalse(outbox.contains(tick.recordId))
+        }
+    }
+
     @Test fun invalidPageRollsBackRowsAndCursorTogether() {
         SQLiteLocalUserDataStore(context, databaseName).use { store ->
             val replica = replica(store)

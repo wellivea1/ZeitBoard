@@ -39,13 +39,28 @@ export function civilDayOffset(date: Date, now: Date) {
   return Math.round((startOfDay(date) - startOfDay(now)) / (24 * HOUR));
 }
 
+// Before five in the morning still belongs to the night before it.
+const smallHours = (date: Date) => date.getHours() < 5;
+
 /**
- * "Tonight" for this evening, "Today" for earlier today, "Tomorrow", then a
- * weekday for the rest of the week and a date beyond it.
+ * Whether a moment is tonight, as people say it: this evening from six, and the
+ * small hours that follow, though the calendar calls those tomorrow. In the
+ * small hours themselves it is the night under way, not the evening ahead.
+ */
+function isTonight(date: Date, now: Date) {
+  const offset = civilDayOffset(date, now);
+  if (smallHours(date)) return offset === (smallHours(now) ? 0 : 1);
+  return offset === 0 && date.getHours() >= 18 && !smallHours(now);
+}
+
+/**
+ * "Tonight" for the night coming or under way, "Today" for the rest of today,
+ * "Tomorrow", then a weekday for the rest of the week and a date beyond it.
  */
 export function relativeDay(date: Date, now: Date) {
+  if (isTonight(date, now)) return "Tonight";
   const offset = civilDayOffset(date, now);
-  if (offset === 0) return date.getHours() >= 17 ? "Tonight" : "Today";
+  if (offset === 0) return "Today";
   if (offset === 1) return "Tomorrow";
   if (offset === -1) return "Yesterday";
   if (offset > 1 && offset < 7) return date.toLocaleDateString(appLocale, { weekday: "long" });

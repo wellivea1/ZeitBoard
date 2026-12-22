@@ -1,9 +1,11 @@
 package org.non24.planner.data
 
+import java.io.IOException
+import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
-import java.security.MessageDigest
+import javax.net.ssl.SSLException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +49,9 @@ class BackendSyncRepository(
     private val onRecordsChanged: suspend (Boolean) -> Unit = {},
     /** The phone's own copy of the choices that travel between devices (ADR-0074). */
     private val choices: ChoiceKeeper? = null,
+    /** When going to sleep was tapped, until waking is (ADR-0080). */
+    private val marks: SleepMarkStore = InMemorySleepMarkStore(),
+    private val phoneZone: () -> ZoneId = ZoneId::systemDefault,
 ) {
     private val mutex = Mutex()
     private val statusState = MutableStateFlow(SyncStatus())
@@ -56,6 +61,10 @@ class BackendSyncRepository(
     private val reviewState = MutableStateFlow(SleepReviewState())
     val sleepReview: StateFlow<SleepReviewState> = reviewState.asStateFlow()
     private var reviewScope: String? = null
+    private val markState = MutableStateFlow(marks.marked())
+
+    /** When "I am going to sleep" was tapped, while no waking has followed it. */
+    val sleepMark: StateFlow<Instant?> = markState.asStateFlow()
 
     private suspend fun <T> locked(block: suspend () -> T): T =
         withContext(io) { mutex.withLock { block() } }
@@ -120,6 +129,7 @@ class BackendSyncRepository(
         configStore.clear()
         outbox.clear()
         replica.clear()
+        setMark(null)
         companionState.value = CompanionState()
         statusState.value = SyncStatus()
         reviewState.value = SleepReviewState()
@@ -143,7 +153,7 @@ class BackendSyncRepository(
         result.onFailure {
             val missing = it is BackendSyncException && it.status == 404
             reviewState.value = reviewState.value.copy(loading = false, context = if (missing) null else reviewState.value.context,
-                error = if (missing) "This sleep record is unavailable. Sync to refresh the list." else "Review could not refresh. A saved review can be used offline; sync and retry if records have changed.")
+                error = if (missing) "This night is no longer there. Sync to refresh the list." else "Your server could not be asked for the latest. You can still work from what this phone last had.")
         }
         result
     }
@@ -155,11 +165,11 @@ class BackendSyncRepository(
             check(state.context === review && !state.stale && !state.loading && !outbox.hasPendingManualCorrection(review.observationId))
             val record = manualCorrection(review, "cor-user-" + UUID.randomUUID().toString(), now(), start, end, classification, excluded)
             outbox.enqueue(listOf(record))
-            check(outbox.contains(record.recordId)) { "This observation has been erased." }
+            check(outbox.contains(record.recordId)) { "That night has been deleted." }
             reviewState.value = SleepReviewState(selectedId = review.observationId, pending = true)
             publishIdle(config)
         }
-        result.onFailure { reviewState.value = reviewState.value.copy(error = "Correction could not be saved. Keep your changes, sync and reload the review before trying again.") }
+        result.onFailure { reviewState.value = reviewState.value.copy(error = "That could not be saved. Sync, open the night again, and set it once more.") }
         result
     }
 
@@ -184,7 +194,8 @@ class BackendSyncRepository(
     /**
      * Keeps a status the owner reports on this phone and queues it for their
      * server (ADR-0070). [status] may be "cleared", which takes the last one
-     * back. [minutes] is how long it stands; zero is the usual length. It shows at once as waiting, and uploads with the next sync.
+     * back. [minutes] is how long it stands; zero is the usual length. It shows
+     * at once as waiting, and uploads with the next sync.
      */
     suspend fun reportStatus(status: String, shared: Boolean, minutes: Int = 0): Result<Unit> = locked {
         syncResult {
@@ -198,6 +209,72 @@ class BackendSyncRepository(
             outbox.enqueue(listOf(record))
             companionState.value = replica.state()
             publishIdle(config)
+        }
+    }
+
+    /** Marks going to sleep now, or with [on] false takes the mark back. Nothing is recorded either way. */
+    suspend fun markSleep(on: Boolean): Result<Unit> = locked {
+        syncResult {
+            configuration() ?: error("Not enrolled")
+            setMark(if (on) now() else null)
+        }
+    }
+
+    private fun setMark(at: Instant?) {
+        marks.mark(at)
+        markState.value = at
+    }
+
+    /**
+     * "I woke up": records the night when the two taps make a likely one, and
+     * otherwise gives the question to ask.
+     */
+    suspend fun wake(): Result<WakeAnswer> = locked {
+        syncResult {
+            val config = configuration() ?: error("Not enrolled")
+            val at = now()
+            val likely = replica.state().projection?.takeIf { it.freshness != "withheld" }?.forecasts?.firstOrNull()?.sleep?.start
+            SleepTaps.wake(marks.marked(), at, likely).also { answer ->
+                if (answer is WakeAnswer.Record) recordSleepLocked(config, answer.start, answer.end, nap = false)
+            }
+        }
+    }
+
+    /** Records a sleep with the times the owner gave. */
+    suspend fun recordSleep(start: Instant, end: Instant, nap: Boolean): Result<Unit> = locked {
+        syncResult { recordSleepLocked(configuration() ?: error("Not enrolled"), start, end, nap) }
+    }
+
+    private fun recordSleepLocked(config: SyncConfig, start: Instant, end: Instant, nap: Boolean) {
+        val id = "sleep-" + UUID.randomUUID().toString().replace("-", "").take(24)
+        outbox.enqueue(listOf(tappedSleepRecord(id, start, end, nap, config.homeZone(), phoneZone(), now())))
+        check(outbox.contains(id)) { "The sleep could not be saved." }
+        // The mark goes only once the night is safe.
+        setMark(null)
+        companionState.value = replica.state()
+        publishIdle(config)
+    }
+
+    /** Ticks a task off, or opens it again. It shows at once and uploads with the next sync. */
+    suspend fun setTaskDone(taskId: String, done: Boolean): Result<Unit> = locked {
+        syncResult {
+            val config = configuration() ?: error("Not enrolled")
+            val current = replica.task(taskId) ?: error("That task is no longer on your list.")
+            if ((current.string("status") == "done") == done) return@syncResult
+            val record = tickedTask(current, done, now())
+            outbox.enqueue(listOf(record))
+            check(outbox.contains(record.recordId)) { "That task has been deleted." }
+            companionState.value = replica.state()
+            publishIdle(config)
+        }
+    }
+
+    /** Puts waiting ticks on top of tasks that changed elsewhere, before they are sent. */
+    private fun retickLocked() {
+        outbox.waiting("task").groupBy { parsePayload(it.payload).string("task_id") }.forEach { (taskId, waiting) ->
+            val change = reticked(waiting, replica.task(taskId, downloaded = true), now()) ?: return@forEach
+            outbox.withdraw(change.withdraw)
+            change.again?.let { outbox.enqueue(listOf(it)) }
         }
     }
 
@@ -277,7 +354,7 @@ class BackendSyncRepository(
                         if (page.records.isNotEmpty()) {
                             val erased = page.records.any { it.kind == "tombstone" }
                             val selected = reviewState.value.selectedId
-                            if (erased) reviewState.value = SleepReviewState(error = if (selected != null) "Downloaded erasures cleared the open review. Select a remaining source to continue." else null)
+                            if (erased) reviewState.value = SleepReviewState(error = if (selected != null) "The night you had open was deleted, or others were. Choose one from the list." else null)
                             else if (reviewState.value.context != null && page.records.any { it.recordId == selected || (it.kind == "correction" && it.payload.string("target_observation_id") == selected) }) {
                                 reviewState.value = reviewState.value.copy(stale = true)
                             }
@@ -290,6 +367,7 @@ class BackendSyncRepository(
                 throw SyncMorePagesException()
             }
             pullUntilCaughtUp()
+            retickLocked()
             reconcileChoicesLocked()
             // Validate server generation before replaying locally accepted data.
             val beforeUpload = parseCompanion(client.companion(config.server(), config.token).getOrThrow())
@@ -318,7 +396,7 @@ class BackendSyncRepository(
         }
         if (result.isFailure) {
             val error = result.exceptionOrNull()!!
-            val message = if (error is SyncMorePagesException) "More records are waiting. Sync will continue on the next attempt." else safeSyncError(error)
+            val message = if (error is SyncMorePagesException) "There is more to sync. It continues by itself." else safeSyncError(error)
             companionState.value = runCatching { cache.state() }.getOrDefault(CompanionState()).copy(error = message)
             statusState.value = statusState.value.copy(state = if (error is SyncMorePagesException) SyncState.QUEUED else SyncState.ERROR,
                 queuedCount = outbox.pendingCount(), lastError = message)
@@ -379,12 +457,16 @@ class BackendSyncRepository(
 
 }
 
+private const val UNREADABLE_ANSWER = "Your server sent something this phone could not read. Check that both run the same version of ZeitBoard."
+
 internal class SyncMorePagesException : Exception("More sync work remains.")
 internal class SyncServerResetException : Exception("The server history moved backwards.")
 
 /** Transport/parser exceptions may contain private input; UI messages are deliberately bounded. */
 internal fun safeSyncError(error: Throwable): String = when (error) {
-    is BackendSyncException -> if (error.status != 200) error.message.orEmpty() else "The server returned an invalid response."
-    is SyncServerResetException -> "The server history changed after a restore. Re-enroll this phone in Settings to download it again; saved local uploads will be reconciled."
-    else -> "Sync could not finish. Saved records are retained; check the server address and connection, then retry."
+    is BackendSyncException -> if (error.status != 200) error.message.orEmpty() else UNREADABLE_ANSWER
+    is SyncServerResetException -> "Your server was set back to an earlier state. Connect this phone to it again, in Settings."
+    is SSLException -> "This phone does not trust your server's certificate. If your server made its own, choose it in Settings."
+    is IOException -> "Your server could not be reached. Check that it is running and that this phone is online. What you recorded here is safe."
+    else -> "The sync did not finish. What you recorded here is safe. Try again."
 }
