@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -100,9 +101,9 @@ func (a *App) PreviewSleepImportFile() (SleepImportDTO, error) {
 	}
 	a.clearPendingSleepImports()
 	path, err := openSleepDataDialog(a.applicationContext(), runtime.OpenDialogOptions{
-		Title: "Import sleep observations",
+		Title: "Import sleep",
 		Filters: []runtime.FileFilter{
-			{DisplayName: "Sleep observation files (*.json;*.csv)", Pattern: "*.json;*.csv"},
+			{DisplayName: "Sleep files (*.json;*.csv)", Pattern: "*.json;*.csv"},
 			{DisplayName: "JSON files (*.json)", Pattern: "*.json"},
 			{DisplayName: "CSV files (*.csv)", Pattern: "*.csv"},
 		},
@@ -144,14 +145,14 @@ func (a *App) ImportSleepDataFile(input SleepImportFileInput) (SleepImportDTO, e
 	}
 	pending, ok := a.consumePendingSleepImport(input.ImportToken)
 	if !ok {
-		return SleepImportDTO{}, fmt.Errorf("sleep import preview expired; choose the file again")
+		return SleepImportDTO{}, errors.New("The preview has expired. Choose the file again.")
 	}
 	selected, digest, err := readSleepImportFile(pending.path)
 	if err != nil {
 		return SleepImportDTO{}, err
 	}
 	if digest != pending.digest {
-		return SleepImportDTO{}, fmt.Errorf("sleep import file changed after preview; choose it again")
+		return SleepImportDTO{}, errors.New("The file changed after the preview. Choose it again.")
 	}
 	report, err := store.ImportSleepObservations(a.applicationContext(), selected)
 	if err != nil {
@@ -171,17 +172,17 @@ func readSleepImportFile(path string) (storage.SleepImportInput, [sha256.Size]by
 		return storage.SleepImportInput{}, [sha256.Size]byte{}, fmt.Errorf("inspect sleep import: %w", err)
 	}
 	if !info.Mode().IsRegular() {
-		return storage.SleepImportInput{}, [sha256.Size]byte{}, fmt.Errorf("sleep import must be a regular file")
+		return storage.SleepImportInput{}, [sha256.Size]byte{}, errors.New("Choose a file.")
 	}
 	if info.Size() > storage.MaxSleepImportBytes {
-		return storage.SleepImportInput{}, [sha256.Size]byte{}, fmt.Errorf("sleep import exceeds the 8 MiB limit")
+		return storage.SleepImportInput{}, [sha256.Size]byte{}, errors.New("That file is larger than 8 MB, more than ZeitBoard imports at once.")
 	}
 	contents, err := io.ReadAll(io.LimitReader(file, storage.MaxSleepImportBytes+1))
 	if err != nil {
 		return storage.SleepImportInput{}, [sha256.Size]byte{}, fmt.Errorf("read sleep import: %w", err)
 	}
 	if len(contents) > storage.MaxSleepImportBytes {
-		return storage.SleepImportInput{}, [sha256.Size]byte{}, fmt.Errorf("sleep import exceeds the 8 MiB limit")
+		return storage.SleepImportInput{}, [sha256.Size]byte{}, errors.New("That file is larger than 8 MB, more than ZeitBoard imports at once.")
 	}
 	return storage.SleepImportInput{
 		FileName: filepath.Base(path),

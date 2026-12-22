@@ -91,7 +91,7 @@ func (a *App) stopMedicationReminderService() {
 
 func (a *App) checkMedicationReminders(ctx context.Context) {
 	if _, err := a.deliverMedicationReminders(ctx, a.currentTime().UTC().Truncate(time.Second)); err != nil && !errors.Is(err, context.Canceled) {
-		a.setMedicationReminderError("Medication reminders could not be checked; scheduled times remain unchanged.")
+		a.setMedicationReminderError("Your reminders could not be checked. The times you set are unchanged.")
 	}
 }
 
@@ -137,7 +137,7 @@ func (a *App) deliverMedicationReminders(ctx context.Context, now time.Time) (me
 			message := "Reminder you set: " + medicationNotificationLabel(record.Label) + "."
 			if err := a.tray.Notify(medicationReminderTitle, message); err != nil {
 				result.Failed++
-				a.setMedicationReminderError("A medication reminder could not be shown. ZeitBoard will not repeat it automatically.")
+				a.setMedicationReminderError("A reminder could not be shown, and is not repeated.")
 				continue
 			}
 			result.Shown++
@@ -193,9 +193,9 @@ func (a *App) medicationReminderStatus(medications []storage.MedicationRecord) (
 		// is said before a reminder is turned on, not only after. The status
 		// stays "disabled": the window holds it to whether any reminder is on.
 		if !state.Running && state.LastError != "" {
-			return "disabled", "Desktop reminders are off. " + state.LastError
+			return "disabled", "No reminders are set. " + state.LastError
 		}
-		return "disabled", "Desktop reminders are off. Enable them only on a clock schedule you entered."
+		return "disabled", "No reminders are set. You can turn one on for any medication with set times."
 	}
 	if state.LastError != "" {
 		if state.Running {
@@ -204,7 +204,7 @@ func (a *App) medicationReminderStatus(medications []storage.MedicationRecord) (
 		return "unavailable", state.LastError
 	}
 	if !state.Running {
-		return "unavailable", "Desktop reminder delivery is not running; scheduled times remain stored and unchanged."
+		return "unavailable", "Reminders are not running. Restart ZeitBoard to try again. The times you set are unchanged."
 	}
-	return "ready", fmt.Sprintf("Desktop reminders are active for %d %s you configured.", enabled, plural(enabled, "medication", "medications"))
+	return "ready", fmt.Sprintf("Reminders are on for %d %s.", enabled, plural(enabled, "medication", "medications"))
 }

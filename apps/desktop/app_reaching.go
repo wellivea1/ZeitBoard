@@ -151,7 +151,7 @@ func tidyReachingHours(state ReachingHoursDTO) ReachingHoursDTO {
 
 func validateReachingHours(state ReachingHoursDTO) error {
 	if len(state.Contacts) > maxReachingContacts {
-		return fmt.Errorf("home has room for %d people; remove someone first", maxReachingContacts)
+		return fmt.Errorf("Home has room for %d people. Remove someone first.", maxReachingContacts)
 	}
 	ids := make(map[string]bool, len(state.Contacts))
 	names := make(map[string]bool, len(state.Contacts))
@@ -166,7 +166,7 @@ func validateReachingHours(state ReachingHoursDTO) error {
 		// Two rows with one name would leave Home unable to say which is which.
 		name := strings.ToLower(contact.Label)
 		if names[name] {
-			return fmt.Errorf("two people are called %s; give them different names so Home can tell them apart", contact.Label)
+			return fmt.Errorf("Two people are called %s. Give them different names, so Home can tell them apart.", contact.Label)
 		}
 		names[name] = true
 	}
@@ -176,16 +176,16 @@ func validateReachingHours(state ReachingHoursDTO) error {
 func validateReachingContact(contact ReachingContactDTO) error {
 	label := contact.Label
 	if strings.TrimSpace(label) == "" {
-		return errors.New("give each person a name, so Home can tell them apart")
+		return errors.New("Give each person a name, so Home can tell them apart.")
 	}
 	if utf8.RuneCountInString(label) > maxReachingLabel {
-		return fmt.Errorf("keep each name to %d characters or fewer", maxReachingLabel)
+		return fmt.Errorf("Keep each name to %d characters.", maxReachingLabel)
 	}
 	if contact.ZoneID == "" {
-		return fmt.Errorf("choose a time zone for %s", label)
+		return fmt.Errorf("Choose a time zone for %s.", label)
 	}
 	if _, err := time.LoadLocation(contact.ZoneID); err != nil {
-		return fmt.Errorf("the time zone for %s is not one this computer knows", label)
+		return fmt.Errorf("This computer does not know the time zone set for %s.", label)
 	}
 	seen := make(map[int]bool, len(contact.Hours))
 	for _, hours := range contact.Hours {
@@ -198,16 +198,16 @@ func validateReachingContact(contact ReachingContactDTO) error {
 		}
 		seen[hours.Day] = true
 		if hours.StartLocal == "" || !civilClockPattern.MatchString(hours.StartLocal) {
-			return fmt.Errorf("the opening time for %s on %s must be a civil time like 09:00", label, day)
+			return fmt.Errorf("The opening time for %s on %s has to be a time like 09:00.", label, day)
 		}
 		if hours.EndLocal == "" || !civilClockPattern.MatchString(hours.EndLocal) {
-			return fmt.Errorf("the closing time for %s on %s must be a civil time like 17:00", label, day)
+			return fmt.Errorf("The closing time for %s on %s has to be a time like 17:00.", label, day)
 		}
 	}
 	// Someone shown with no open day would leave a row that never fills.
 	// Switching them off keeps the hours without showing them.
 	if !contact.Off && len(contact.Hours) == 0 {
-		return fmt.Errorf("choose at least one day for %s, or switch them off", label)
+		return fmt.Errorf("Choose at least one day for %s, or switch them off.", label)
 	}
 	return nil
 }
@@ -244,8 +244,8 @@ func (a *App) SaveReachingHours(input ReachingHoursSaveInput) (ReachingHoursEnve
 	}
 	next := a.reachingRevision + 1
 	if err := a.persistReachingLocked(state, next); err != nil {
-		a.reachingErr = "Reaching hours could not be stored, so the previous list is still in use."
-		return a.reachingEnvelopeLocked(false), errors.New("reaching hours could not be stored")
+		a.reachingErr = "Your list could not be saved, so the earlier one is still used."
+		return a.reachingEnvelopeLocked(false), errors.New("Your list could not be saved.")
 	}
 	a.reaching = state
 	a.reachingRevision = next

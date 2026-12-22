@@ -100,7 +100,7 @@ func TestErasureNeedsTheLinkIdTypedBack(t *testing.T) {
 	if result.Status != "error" {
 		t.Fatalf("status = %q, want error on a mismatched confirmation", result.Status)
 	}
-	if !strings.Contains(result.Message, "Revoking is enough") {
+	if !strings.Contains(result.Message, "revoking is enough") {
 		t.Errorf("message %q does not offer the gentler action", result.Message)
 	}
 }

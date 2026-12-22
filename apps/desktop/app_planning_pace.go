@@ -83,7 +83,7 @@ func (a *App) SavePlanningPace(input PlanningPaceInput) (PlanningPaceDTO, error)
 	next := PlanningPaceDTO{Pace: input.Pace, Revision: current.Revision + 1}
 	if a.configDir != "" {
 		if err := planningPaceStore(filepath.Join(a.configDir, planningPaceFileName)).write(planningPaceState{Pace: next.Pace}, next.Revision); err != nil {
-			return PlanningPaceDTO{}, errors.New("The pace could not be stored, so the previous one is still in use.")
+			return PlanningPaceDTO{}, errors.New("The pace could not be saved, so the previous one is still in use.")
 		}
 	} else {
 		a.pace = next

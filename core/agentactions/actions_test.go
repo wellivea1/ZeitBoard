@@ -21,8 +21,13 @@ func TestEveryActionIsCompleteAndProposalsCannotApplyThemselves(t *testing.T) {
 		seen[action.ID] = true
 		switch action.Kind {
 		case Proposal:
-			if !strings.HasPrefix(action.ID, "propose_") || action.CardTitle == "" || !strings.Contains(action.Description, "must approve") {
-				t.Fatalf("proposal %s must be named, carded and say a human approves it", action.ID)
+			if !strings.HasPrefix(action.ID, "propose_") || !strings.Contains(action.Description, "must approve") {
+				t.Fatalf("proposal %s must be named and say a human approves it", action.ID)
+			}
+			// A suggested time is named by its task; what waits on the owner's
+			// computer says on its card what accepting would do.
+			if (action.CardTitle != "") != action.WaitsOnDesktop() {
+				t.Fatalf("proposal %s has the card title %q", action.ID, action.CardTitle)
 			}
 			switch action.Subject {
 			case ScheduleSubject:
@@ -52,7 +57,7 @@ func TestEveryActionIsCompleteAndProposalsCannotApplyThemselves(t *testing.T) {
 			}
 		}
 	}
-	if CardTitle("propose_place_task") != "Place task" || CardTitle("propose_retired") != "Schedule change" {
+	if CardTitle("propose_log_dose") != "Record a dose" || CardTitle("propose_retired") != "Something your assistant asked for" {
 		t.Fatal("card titles do not come from the registry")
 	}
 	if !IsProposal("propose_move_task", LocalMCP) || !IsProposal("propose_move_task", AnyMCP) ||

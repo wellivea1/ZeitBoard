@@ -90,7 +90,7 @@ describe("task conflict review", () => {
       </ApprovalsProvider>,
     );
     expect(await screen.findByText("1 pending")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Save selected version" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Keep this version" })).toBeDisabled();
     expect(screen.getByText("90 minutes")).toBeVisible();
     expect(screen.getByText("Done")).toBeVisible();
     // Identical in both versions, so it is stated once rather than in each
@@ -98,9 +98,9 @@ describe("task conflict review", () => {
     expect(screen.getAllByText(/90 min after waking/)).toHaveLength(1);
     // Named by its own label. Wrapping the details in the label gave the
     // radio no usable name in Chromium, which jsdom did not catch.
-    expect(screen.getByRole("radio", { name: "Use downloaded revision 2" })).toBeVisible();
-    fireEvent.click(screen.getByRole("radio", { name: /Use downloaded revision 2/ }));
-    const submit = screen.getByRole("button", { name: "Save selected version" });
+    expect(screen.getByRole("radio", { name: "Use version 2, from another device" })).toBeVisible();
+    fireEvent.click(screen.getByRole("radio", { name: /Use version 2/ }));
+    const submit = screen.getByRole("button", { name: "Keep this version" });
     fireEvent.click(submit);
     fireEvent.click(submit);
     expect(save).toHaveBeenCalledTimes(1);
@@ -119,9 +119,9 @@ describe("task conflict review", () => {
     };
     await act(async () => finish(confirmed));
     expect(screen.getByText("0 pending")).toBeVisible();
-    expect(screen.getByText(/Resolved task: Downloaded synthetic task/)).toBeVisible();
+    expect(screen.getByText(/You chose a version of/)).toBeVisible();
     expect(screen.getByRole("alert")).toHaveTextContent("Synthetic read unavailable");
-    expect(screen.queryByRole("button", { name: "Save selected version" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Keep this version" })).toBeNull();
   });
   it("resets the choice when another downloaded version changes review authority", async () => {
     const changed = {
@@ -142,15 +142,15 @@ describe("task conflict review", () => {
         <View />
       </ApprovalsProvider>,
     );
-    fireEvent.click(await screen.findByRole("radio", { name: /Keep local version/ }));
-    expect(screen.getByRole("button", { name: "Save selected version" })).toBeEnabled();
+    fireEvent.click(await screen.findByRole("radio", { name: /Keep this computer's version/ }));
+    expect(screen.getByRole("button", { name: "Keep this version" })).toBeEnabled();
     act(notifySleepDataChanged);
-    await screen.findByRole("radio", { name: /Use downloaded revision 3/ });
-    expect(screen.getByRole("button", { name: "Save selected version" })).toBeDisabled();
+    await screen.findByRole("radio", { name: /Use version 3/ });
+    expect(screen.getByRole("button", { name: "Keep this version" })).toBeDisabled();
   });
   it("keeps a failed review visible after list refresh", async () => {
     const save = vi.fn(async () => {
-      throw new Error("The downloaded versions changed. Review again.");
+      throw new Error("The versions changed meanwhile. Look at them again.");
     });
     install({ ResolveTaskConflict: save });
     render(
@@ -158,11 +158,11 @@ describe("task conflict review", () => {
         <View />
       </ApprovalsProvider>,
     );
-    fireEvent.click(await screen.findByRole("radio", { name: /Keep local version/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Save selected version" }));
+    fireEvent.click(await screen.findByRole("radio", { name: /Keep this computer's version/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Keep this version" }));
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent(
-        "The downloaded versions changed. Review again.",
+        "The versions changed meanwhile. Look at them again.",
       ),
     );
     expect(screen.getByText("1 pending")).toBeVisible();

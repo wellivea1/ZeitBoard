@@ -1,5 +1,5 @@
 import { deleteWord } from "./deletion";
-import { findWailsMethod, type WailsRoot } from "./wailsBridge";
+import { findWailsMethod, needsApp, unreadableAnswer, type WailsRoot } from "./wailsBridge";
 
 export const medicationDataChangedEvent = "zeitboard:medication-data-changed";
 export { deleteWord as medicationDeleteConfirmation } from "./deletion";
@@ -193,18 +193,17 @@ const zonePattern = /^(?:UTC|[A-Za-z0-9._+-]+(?:\/[A-Za-z0-9._+-]+)+)$/;
 const unavailableMedications: MedicationsData = {
   status: "unavailable",
   empty: true,
-  message: "Medication logging requires the ZeitBoard desktop service.",
+  message: "Medications are kept in the ZeitBoard app, not in a preview.",
   estimateStatus: "unavailable",
-  estimateMessage: "Rhythm context is unavailable in this browser preview.",
+  estimateMessage: "There is no forecast in a preview.",
   medications: [],
   fixtureMode: false,
-  disclaimer:
-    "Medication timing shown here is user-entered or derived context, not medical advice.",
+  disclaimer: "These are the times you entered and recorded. They are not medical advice.",
   interactionDisclaimer:
     "ZeitBoard records what you enter. It does not check medication interactions; ask a pharmacist or clinician.",
   reminderStatus: "unavailable",
-  reminderMessage: "Desktop reminders require the running ZeitBoard desktop service.",
-  updatedLabel: "Desktop service unavailable",
+  reminderMessage: "Reminders work in the ZeitBoard app, not in a preview.",
+  updatedLabel: "Preview",
 };
 
 function isRecord(value: unknown): value is UnknownRecord {
@@ -293,11 +292,11 @@ function normalizeScheduleOccurrence(value: unknown): MedicationScheduleOccurren
   const dstNote = optionalText(value.dstNote);
   const expectedContext =
     status === "inside_predicted_sleep"
-      ? "Inside a current predicted sleep window"
+      ? "You are likely to be asleep"
       : status === "outside_predicted_sleep"
-        ? "Not inside a current predicted sleep window"
+        ? "Outside your likely sleep"
         : status === "outside_forecast"
-          ? "Outside the current forecast horizon"
+          ? "After the forecast ends"
           : undefined;
   if (
     !at ||
@@ -733,7 +732,7 @@ export async function loadMedications(
   const method = findWailsMethod(root, ["GetMedications"]);
   if (!method) return unavailableMedications;
   const result = normalizeMedications(await method());
-  if (!result) throw new Error("Medication service returned an invalid response.");
+  if (!result) throw new Error(unreadableAnswer);
   return result;
 }
 
@@ -774,7 +773,7 @@ export async function loadMedicationHistoryPage(
     };
   }
   const result = normalizeMedicationHistoryPage(await method({ page }));
-  if (!result) throw new Error("The dose history returned an invalid page.");
+  if (!result) throw new Error(unreadableAnswer);
   return result;
 }
 
@@ -784,9 +783,9 @@ async function medicationMutation(
   root: WailsRoot,
 ): Promise<MedicationsData> {
   const method = findWailsMethod(root, [methodName]);
-  if (!method) throw new Error("Medication logging requires the ZeitBoard desktop service.");
+  if (!method) throw new Error(needsApp);
   const result = normalizeMedications(await method(input));
-  if (!result) throw new Error("Medication service returned an invalid response.");
+  if (!result) throw new Error(unreadableAnswer);
   return result;
 }
 
@@ -843,9 +842,9 @@ export async function exportMedicationData(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<MedicationExport> {
   const method = findWailsMethod(root, ["ExportMedicationData"]);
-  if (!method) throw new Error("Medication export requires the ZeitBoard desktop service.");
+  if (!method) throw new Error(needsApp);
   const value = await method();
-  if (!isRecord(value)) throw new Error("Medication export returned an invalid response.");
+  if (!isRecord(value)) throw new Error(unreadableAnswer);
   const fileName = text(value.fileName);
   const json = text(value.json);
   const generatedAt = timestamp(value.generatedAt);
@@ -861,7 +860,7 @@ export async function exportMedicationData(
     medicationCount === undefined ||
     eventCount === undefined
   ) {
-    throw new Error("Medication export returned an invalid response.");
+    throw new Error(unreadableAnswer);
   }
   try {
     const parsed: unknown = JSON.parse(json);
@@ -890,7 +889,7 @@ export async function exportMedicationData(
       throw new Error();
     }
   } catch {
-    throw new Error("Medication export JSON did not match its declared counts.");
+    throw new Error(unreadableAnswer);
   }
   return { fileName, json, generatedAt, generatedLabel, medicationCount, eventCount };
 }

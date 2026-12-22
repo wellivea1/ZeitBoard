@@ -65,9 +65,7 @@ function CertificateRow({
             </code>
           </>
         ) : (
-          <small>
-            Only for a server with its own certificate or authority. Verification stays on.
-          </small>
+          <small>Needed only if your server made its own certificate.</small>
         )}
       </span>
       {certificate ? (
@@ -118,26 +116,25 @@ export function BackendSyncSettings({
   return (
     <section className="settings-section backend-sync-panel">
       <div className="data-control-intro">
-        <h2>Self-hosted server</h2>
+        <h2>Your server</h2>
         <p className="settings-copy">
-          Off unless you turn it on. Then your sleep records, tasks and accepted times, medications
-          and doses, and context markers go to your own server, and a deletion reaches every synced
-          device. Activity records stay on this computer.
+          Off unless you connect one. Then your sleep, tasks and accepted times, medications and
+          doses, events and disruptions go to your own server, so your phone and other computers
+          have them too. Deleting something deletes it everywhere. What this computer records of its
+          own use stays here.
         </p>
         {/* The detail matters for trust, but not on every visit. */}
         <details className="settings-more fold">
-          <summary>How sync behaves</summary>
+          <summary>How syncing works</summary>
           <p className="settings-copy">
-            Sync runs after enrollment, when ZeitBoard starts, and about every minute while it is
-            running, including when its window is hidden. Interrupted exchanges retry from saved
-            records; Quit stops it. Home and Rhythm label estimates that come from the server.
+            ZeitBoard syncs when it starts and about once a minute while it runs, also with its
+            window hidden. If a sync is interrupted, the next one carries on from there. Quitting
+            ZeitBoard stops it.
           </p>
           <p className="settings-copy">
-            Re-enrolling downloads the server history before replaying missing saved records. A
-            failed connection attempt keeps your previous enrollment. Retained deletion markers stop
-            erased records from returning after a restore. Changing servers sends this profile's
-            sleep records, tasks and deletion markers to the new server; it does not delete the old
-            server's copies.
+            If connecting fails, the earlier connection stays. What you deleted does not come back,
+            even if the server is set back to an earlier state. Connecting to a different server
+            sends it what is on this computer, and leaves the old server's copy where it is.
           </p>
         </details>
       </div>
@@ -147,8 +144,8 @@ export function BackendSyncSettings({
           aria-labelledby="backend-sync-connect-title"
         >
           <div>
-            <h3 id="backend-sync-connect-title">Connect backend</h3>
-            <p>From your own server. The device token it issues is never shown.</p>
+            <h3 id="backend-sync-connect-title">Connect to it</h3>
+            <p>The address and the enrollment secret come from setting up your server.</p>
           </div>
           <form
             className="backend-sync-form"
@@ -158,7 +155,7 @@ export function BackendSyncSettings({
             }}
           >
             <label htmlFor="backend-sync-url">
-              Backend URL
+              Server address
               <input
                 id="backend-sync-url"
                 type="url"
@@ -179,7 +176,7 @@ export function BackendSyncSettings({
               />
             </label>
             <label htmlFor="backend-sync-label">
-              Device label
+              A name for this computer
               <input
                 id="backend-sync-label"
                 type="text"
@@ -196,8 +193,8 @@ export function BackendSyncSettings({
             />
             <label className="toggle-row backend-sync-dev-toggle" htmlFor="backend-sync-insecure">
               <span>
-                <strong>Allow self-signed localhost TLS</strong>
-                <small>Development only. Production sync verifies HTTPS certificates.</small>
+                <strong>Do not check the certificate</strong>
+                <small>Only for a server on this same computer, while developing.</small>
               </span>
               <input
                 id="backend-sync-insecure"
@@ -209,7 +206,7 @@ export function BackendSyncSettings({
             </label>
             <div className="backend-sync-actions">
               <button className="button primary" type="submit" disabled={busy || !form.backendUrl}>
-                Enable backend sync
+                Connect
               </button>
               <button
                 className="button secondary"
@@ -217,7 +214,7 @@ export function BackendSyncSettings({
                 onClick={onDisable}
                 disabled={busy || !status.enabled}
               >
-                Disable sync
+                Turn off sync
               </button>
             </div>
           </form>
@@ -227,7 +224,7 @@ export function BackendSyncSettings({
           aria-labelledby="backend-sync-status-title"
         >
           <div>
-            <h3 id="backend-sync-status-title">Sync status</h3>
+            <h3 id="backend-sync-status-title">How it is going</h3>
           </div>
           <dl className="sync-status-list">
             <div>
@@ -235,37 +232,34 @@ export function BackendSyncSettings({
               <dd>{statusLabel(status)}</dd>
             </div>
             <div>
-              <dt>Backend</dt>
-              <dd>{status.backendUrl || "Not configured"}</dd>
+              <dt>Server</dt>
+              <dd>{status.backendUrl || "None yet"}</dd>
             </div>
+
             <div>
-              <dt>Device</dt>
-              <dd>{status.deviceId || "Not enrolled"}</dd>
-            </div>
-            <div>
-              <dt>Pending push</dt>
+              <dt>Waiting to be sent</dt>
               <dd>{status.pendingPushCount}</dd>
             </div>
-            <div>
-              <dt>Pending deletions</dt>
-              <dd>{status.pendingErasureCount}</dd>
-            </div>
-            <div>
-              <dt>Downloads waiting for related records</dt>
-              <dd>{status.waitingRecordCount}</dd>
-            </div>
-            <div>
-              <dt>Tasks needing review</dt>
-              <dd>
-                {status.taskConflictCount}
-                {status.taskConflictCount > 0 && (
-                  <>
-                    {" "}
-                    · <a href="#/plan/tasks">Review conflicting edits</a>
-                  </>
-                )}
-              </dd>
-            </div>
+            {status.pendingErasureCount > 0 && (
+              <div>
+                <dt>Deletions waiting to be sent</dt>
+                <dd>{status.pendingErasureCount}</dd>
+              </div>
+            )}
+            {status.waitingRecordCount > 0 && (
+              <div>
+                <dt>Received, and waiting for the rest</dt>
+                <dd>{status.waitingRecordCount}</dd>
+              </div>
+            )}
+            {status.taskConflictCount > 0 && (
+              <div>
+                <dt>Tasks with two versions</dt>
+                <dd>
+                  {status.taskConflictCount} · <a href="#/plan/tasks">Choose one in Plan</a>
+                </dd>
+              </div>
+            )}
             <div>
               <dt>Last sync</dt>
               <dd>{lastSyncWording(status.lastSyncAt)}</dd>
@@ -279,7 +273,7 @@ export function BackendSyncSettings({
           >
             Sync now
           </button>
-          {status.lastError && <p className="form-error">Last error: {status.lastError}</p>}
+          {status.lastError && <p className="form-error">{status.lastError}</p>}
         </section>
       </div>
       {error && (

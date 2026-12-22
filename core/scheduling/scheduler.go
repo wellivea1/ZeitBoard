@@ -2,7 +2,6 @@ package scheduling
 
 import (
 	"errors"
-	"fmt"
 	"sort"
 	"time"
 
@@ -151,7 +150,7 @@ func (Scheduler) Propose(request Request) (Proposal, error) {
 		Window:           domain.TimeRange{Start: selected.interval.Start, End: end},
 		EstimateID:       selected.availability.EstimateID,
 		Confidence:       selected.availability.Confidence,
-		Explanation:      fmt.Sprintf("Earliest deterministic fit in a %s window after applying fixed events and task constraints.", selected.availability.Kind),
+		Explanation:      "The earliest free time that fits while you are likely to be awake.",
 		ExplanationCodes: explanationCodes(selected, request),
 		NeedsApproval:    constraint.RequiresApproval || !constraint.AllowAutomaticMovement,
 		CreatedAt:        time.Now().UTC(),

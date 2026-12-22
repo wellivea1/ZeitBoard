@@ -286,7 +286,7 @@ func TestBeyondHorizonIsAcceptedWithAWarning(t *testing.T) {
 	form.Set("window_end", start.Add(3*time.Hour).Format("2006-01-02T15:04"))
 
 	body := h.submitRequest(t, token, cookie, form).Body.String()
-	if !strings.Contains(body, "further ahead than this estimate can reach") {
+	if !strings.Contains(body, "further ahead than the forecast reaches") {
 		t.Errorf("no infeasibility warning was shown: %s", body)
 	}
 }

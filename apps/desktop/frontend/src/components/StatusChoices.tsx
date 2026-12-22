@@ -35,7 +35,7 @@ export function StatusChoices() {
       },
       (reason: unknown) => {
         setBusy(false);
-        setError(reason instanceof Error ? reason.message : "Your choice could not be stored.");
+        setError(reason instanceof Error ? reason.message : "Your choice could not be saved.");
       },
     );
   };
@@ -43,11 +43,11 @@ export function StatusChoices() {
   return (
     <section className="status-choices sheet" aria-labelledby="status-choices-title">
       <h2 id="status-choices-title" className="section-title">
-        The status you report
+        Your status
       </h2>
       <p className="status-choices-lead">
         On Home you can say you are awake, trying to sleep, or not to be disturbed. A link shows it
-        only if you chose that for the link, and only a report you let links show.
+        only if you allowed that for the link.
       </p>
       <label className="status-choice">
         <input
@@ -57,11 +57,8 @@ export function StatusChoices() {
           onChange={(event) => save({ ...loaded.settings, shareByDefault: event.target.checked })}
         />
         <span>
-          Let links show what I report, unless I untick it
-          <small>
-            Off, each report stays on your own devices unless you tick it at the time. Your phone
-            follows this choice through your own server, and a change made there is followed here.
-          </small>
+          Let my share links show it
+          <small>You can still choose each time. Your phone uses the same choice.</small>
         </span>
       </label>
       <label className="status-choice">
@@ -72,10 +69,10 @@ export function StatusChoices() {
           onChange={(event) => save({ ...loaded.settings, followSleepTaps: event.target.checked })}
         />
         <span>
-          Report it from the sleep buttons
+          Set it with the sleep buttons too
           <small>
-            “I am going to sleep” also reports “trying to sleep”, and “I woke up” reports “awake”.
-            The night is recorded the same either way.
+            “I am going to sleep” sets Trying to sleep, and “I woke up” sets Awake. The night is
+            recorded the same either way.
           </small>
         </span>
       </label>

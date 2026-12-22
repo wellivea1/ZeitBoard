@@ -103,7 +103,7 @@ func (a *App) startDesktopTray(ctx context.Context) {
 	})
 	if err != nil {
 		a.setTrayAvailable(false)
-		a.setMedicationReminderError("Desktop notifications are unavailable; enabled reminders will not be shown.")
+		a.setMedicationReminderError("Windows is not showing ZeitBoard's notifications, so reminders will not appear.")
 	} else {
 		a.startMedicationReminderService(ctx)
 	}
@@ -129,7 +129,7 @@ func (a *App) HideWindow() error {
 	ctx, canHide := a.window.ctx, a.window.ready && a.window.trayAvailable
 	a.window.mu.Unlock()
 	if !canHide {
-		return errors.New("The tray is unavailable; keep the window open or quit ZeitBoard.")
+		return errors.New("ZeitBoard could not put its icon beside the clock. Keep the window open, or quit ZeitBoard.")
 	}
 	a.window.actions.hide(ctx)
 	return nil
@@ -170,11 +170,11 @@ func (a *App) startupControllerLocked() (autostart.Controller, error) {
 		return a.startupControl, nil
 	}
 	if strings.TrimSpace(os.Getenv("ZEITBOARD_DATA_DIR")) != "" {
-		return nil, errors.New("Login startup is unavailable for an isolated data profile.")
+		return nil, errors.New("Not offered while ZeitBoard uses a separate data folder.")
 	}
 	executable, err := os.Executable()
 	if err != nil {
-		return nil, errors.New("The current executable could not be located.")
+		return nil, errors.New("ZeitBoard could not find its own program file.")
 	}
 	a.startupControl = autostart.New(executable)
 	return a.startupControl, nil
@@ -191,14 +191,14 @@ func (a *App) startupSettingsLocked() (StartupSettingsDTO, error) {
 	}
 	registration, err := controller.Read()
 	if err != nil {
-		return result, errors.New("Windows startup registration could not be read. Refresh to try again.")
+		return result, errors.New("Windows did not say whether ZeitBoard starts when you sign in. Try again.")
 	}
 	result.Available, result.Registered, result.MatchesCurrent, result.StartHidden = registration.Available, registration.Registered, registration.MatchesCurrent, registration.StartHidden
 	if !result.Available {
 		result.Message = noLoginStartup(runtime.GOOS)
 	}
 	if result.Registered && !result.MatchesCurrent {
-		result.Message = "The startup entry points to another installation. Save to use this executable, or disable login startup."
+		result.Message = "Another copy of ZeitBoard starts when you sign in. Save to start this one instead, or turn it off."
 	}
 	return result, nil
 }
@@ -208,7 +208,7 @@ func (a *App) startupSettingsLocked() (StartupSettingsDTO, error) {
 func noLoginStartup(goos string) string {
 	switch goos {
 	case "windows":
-		return "Login startup is unavailable on this computer."
+		return "ZeitBoard cannot start by itself on this computer."
 	case "darwin":
 		return "ZeitBoard does not add itself to a Mac's login items. To open it when you sign in, add it in System Settings › General › Login Items."
 	default:
@@ -226,14 +226,14 @@ func (a *App) SetStartupSettings(input StartupSettingsInput) (StartupSettingsDTO
 	a.startupMu.Lock()
 	defer a.startupMu.Unlock()
 	if a.closing.Load() {
-		return StartupSettingsDTO{}, errors.New("ZeitBoard is quitting; reopen it to change login startup.")
+		return StartupSettingsDTO{}, errors.New("ZeitBoard is closing. Open it again to change this.")
 	}
 	controller, err := a.startupControllerLocked()
 	if err != nil {
 		return StartupSettingsDTO{}, err
 	}
 	if err := controller.Set(input.Enabled, input.StartHidden); err != nil {
-		return StartupSettingsDTO{}, errors.New("Login startup could not be changed. Check that this executable is in a permanent location with a shorter path.")
+		return StartupSettingsDTO{}, errors.New("That could not be changed. Check that ZeitBoard is installed, and not run from a temporary folder.")
 	}
 	return a.startupSettingsLocked()
 }

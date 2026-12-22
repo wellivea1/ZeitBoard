@@ -57,31 +57,27 @@ export function MedicationReportControls({
   return (
     <form
       className="medication-report-controls"
-      aria-label="Clinician report controls"
+      aria-label="What the report shows"
       onSubmit={(event) => {
         event.preventDefault();
         onSubmit();
       }}
     >
       <fieldset>
-        <legend>Range and clinical day</legend>
+        <legend>Which days</legend>
         <label>
-          <span>Range</span>
+          <span>Days</span>
           <select
             value={input.rangeMode}
             disabled={busy}
             onChange={(event) => onChange({ rangeMode: event.target.value as "custom" | "all" })}
           >
-            <option value="custom">Custom dates</option>
-            <option value="all">All local records</option>
+            <option value="custom">Dates I choose</option>
+            <option value="all">Everything recorded</option>
           </select>
         </label>
-        <div
-          className="medication-report-range-shortcuts"
-          role="group"
-          aria-label="Quick date ranges"
-        >
-          <span>Quick range</span>
+        <div className="medication-report-range-shortcuts" role="group" aria-label="Recent days">
+          <span>Recent days</span>
           <div>
             <button
               className="button ghost compact"
@@ -120,7 +116,7 @@ export function MedicationReportControls({
           />
         </label>
         <label>
-          <span>Row anchor</span>
+          <span>Each row starts at</span>
           <select
             value={input.dayStartHour}
             disabled={busy}
@@ -131,7 +127,7 @@ export function MedicationReportControls({
           </select>
         </label>
         <label>
-          <span>Each row</span>
+          <span>Each row shows</span>
           <select
             value={input.orientation}
             disabled={busy}
@@ -141,12 +137,12 @@ export function MedicationReportControls({
               })
             }
           >
-            <option value="24h">One day (24 hours)</option>
-            <option value="48h">A day and the next (48-hour double plot)</option>
+            <option value="24h">One day</option>
+            <option value="48h">A day and the next (double plot)</option>
           </select>
         </label>
         <label>
-          <span>IANA time zone</span>
+          <span>Time zone</span>
           <input
             value={input.zoneId}
             disabled={busy}
@@ -156,7 +152,7 @@ export function MedicationReportControls({
       </fieldset>
 
       <fieldset>
-        <legend>Layers and private detail</legend>
+        <legend>What to include</legend>
         <label className="medication-check-row">
           <input
             type="checkbox"
@@ -171,7 +167,7 @@ export function MedicationReportControls({
               })
             }
           />
-          <span>Include medication records with anonymous labels</span>
+          <span>Doses, with medications numbered instead of named</span>
         </label>
         <label className="medication-check-row medication-report-private-option">
           <input
@@ -180,7 +176,7 @@ export function MedicationReportControls({
             disabled={!input.includeMedication || busy}
             onChange={(event) => onChange({ includeMedicationLabels: event.target.checked })}
           />
-          <span>Include private medication labels and strength text</span>
+          <span>The names and strengths of medications</span>
         </label>
         <label className="medication-check-row medication-report-private-option">
           <input
@@ -189,7 +185,7 @@ export function MedicationReportControls({
             disabled={!input.includeMedication || busy}
             onChange={(event) => onChange({ includeMedicationNotes: event.target.checked })}
           />
-          <span>Include private medication notes</span>
+          <span>My notes on doses</span>
         </label>
         <label className="medication-check-row">
           <input
@@ -203,7 +199,7 @@ export function MedicationReportControls({
               })
             }
           />
-          <span>Include travel, illness, disruption, and forced-schedule markers</span>
+          <span>Disruptions: travel, illness, broken sleep, having to be up</span>
         </label>
         <label className="medication-check-row medication-report-private-option">
           <input
@@ -212,7 +208,7 @@ export function MedicationReportControls({
             disabled={!input.includeRhythmContext || busy}
             onChange={(event) => onChange({ includeRhythmContextNotes: event.target.checked })}
           />
-          <span>Include private rhythm-context notes</span>
+          <span>My notes on disruptions</span>
         </label>
         <label className="medication-check-row">
           <input
@@ -221,17 +217,17 @@ export function MedicationReportControls({
             disabled={busy}
             onChange={(event) => onChange({ includeForecast: event.target.checked })}
           />
-          <span>Include model forecast (off by default)</span>
+          <span>The forecast</span>
         </label>
       </fieldset>
 
       <div className="medication-report-control-actions">
         <p>
-          Diagnosis, location, and clinician-entered guidance are always omitted. Nothing is
-          uploaded.
+          Diagnoses, places and your clinician's instructions are never included. Nothing is sent
+          anywhere.
         </p>
         <button className="button primary compact" type="submit" disabled={!canGenerate}>
-          {loading ? "Generating…" : hasReport ? "Regenerate preview" : "Generate preview"}
+          {loading ? "Making it…" : hasReport ? "Update the preview" : "Make the preview"}
         </button>
       </div>
     </form>
@@ -266,7 +262,7 @@ export function MedicationReportPreviewBody({
       <Suspense
         fallback={
           <div className="panel empty-state" role="status">
-            Loading report preview...
+            Loading…
           </div>
         }
       >
@@ -283,7 +279,7 @@ export function MedicationReportPreviewBody({
       </Suspense>
 
       <section className="medication-report-provenance" aria-labelledby="provenance-title">
-        <h3 id="provenance-title">Provenance and limits</h3>
+        <h3 id="provenance-title">How to read this</h3>
         <ul>
           {report.provenance.map((item) => (
             <li key={item}>{item}</li>
@@ -294,12 +290,10 @@ export function MedicationReportPreviewBody({
 
       <section className="medication-report-export" aria-labelledby="report-export-title">
         <div>
-          <p className="section-kicker">Print or save</p>
-          <h3 id="report-export-title">Take the report out</h3>
+          <h3 id="report-export-title">Print or save it</h3>
           <p>
-            Print it, or choose Save as PDF in the print dialog. The standalone HTML file prints the
-            same way later, and the chart can also be saved alone as an image. All use the preview
-            settings.
+            Print it, or choose Save as PDF in the print window. You can also save it as a web page
+            to print later, or save the chart alone as a picture. Each shows what the preview shows.
           </p>
         </div>
         {!exportOpen ? (
@@ -337,7 +331,7 @@ export function MedicationReportPreviewBody({
                 disabled={exporting || stale || confirmation !== medicationReportExportConfirmation}
                 onClick={() => onExport("png")}
               >
-                Save chart as PNG
+                Save the chart as a picture
               </button>
               <button
                 className="button secondary compact"
@@ -345,7 +339,7 @@ export function MedicationReportPreviewBody({
                 disabled={exporting || stale || confirmation !== medicationReportExportConfirmation}
                 onClick={() => onExport("save")}
               >
-                Save HTML file
+                Save as a web page
               </button>
               <button
                 className="button primary compact"

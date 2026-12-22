@@ -90,14 +90,14 @@ export function SleepEntryForm({
   return (
     <div className="sleep-entry-fields">
       <TimeField
-        label="Sleep start"
+        label="Fell asleep"
         field={form.start}
         zone={form.zoneId}
         disabled={disabled}
         onChange={(start) => onChange({ ...form, start })}
       />
       <TimeField
-        label="Wake time"
+        label="Woke up"
         field={form.end}
         zone={form.zoneId}
         disabled={disabled}
@@ -141,7 +141,7 @@ export function SleepEntryForm({
               disabled={disabled}
               onChange={(event) => onExcludedChange?.(event.target.checked)}
             />
-            Exclude from estimates
+            Leave out of the forecast
           </label>
         </>
       )}

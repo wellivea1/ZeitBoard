@@ -1,4 +1,4 @@
-import { findWailsMethod, type WailsRoot } from "./wailsBridge";
+import { findWailsMethod, needsApp, unreadableAnswer, type WailsRoot } from "./wailsBridge";
 
 // A reported status (ADR-0070): what the owner says about the present, as
 // against what the sleep records predict. It is the owner's word, with when it
@@ -39,7 +39,7 @@ export interface ReportedStatus {
 
 export const statusUnavailable: ReportedStatus = {
   status: "unavailable",
-  message: "A status is reported from the ZeitBoard desktop app.",
+  message: "A status is set in the ZeitBoard app.",
   reported: "",
   reportedLabel: "",
   saidLabel: "",
@@ -114,9 +114,9 @@ function notify() {
 
 async function call(name: string, input: unknown, root: WailsRoot): Promise<ReportedStatus> {
   const method = findWailsMethod(root, [name]);
-  if (!method) throw new Error("A status is reported from the ZeitBoard desktop app.");
+  if (!method) throw new Error(needsApp);
   const result = normalizeReportedStatus(await method(input));
-  if (!result) throw new Error("The status could not be read back.");
+  if (!result) throw new Error(unreadableAnswer);
   return result;
 }
 

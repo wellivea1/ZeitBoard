@@ -160,9 +160,9 @@ func (a *App) rhythmMarkersAtContext(ctx context.Context, now time.Time) (Rhythm
 		}
 		markers = append(markers, marker)
 	}
-	message := "No context markers yet. Markers are optional self-reports and do not change the rhythm estimate."
+	message := "Nothing noted yet."
 	if len(markers) > 0 {
-		message = fmt.Sprintf("%d self-reported context %s. They do not change the rhythm estimate or establish cause.", len(markers), plural(len(markers), "marker", "markers"))
+		message = fmt.Sprintf("%d noted. They do not change the forecast.", len(markers))
 	}
 	status := "ready"
 	if len(markers) == 0 {
@@ -218,18 +218,18 @@ func rhythmMarkerValues(input RhythmMarkerInput, now time.Time) (string, time.Ti
 	}
 	zoneID := strings.TrimSpace(input.ZoneID)
 	if zoneID == "" {
-		return "", time.Time{}, nil, "", "", errors.New("an explicit IANA time zone is required")
+		return "", time.Time{}, nil, "", "", errors.New("Choose a time zone.")
 	}
 	location, err := time.LoadLocation(zoneID)
 	if err != nil {
-		return "", time.Time{}, nil, "", "", fmt.Errorf("load time zone %q: %w", zoneID, err)
+		return "", time.Time{}, nil, "", "", errors.New("ZeitBoard does not know that time zone.")
 	}
 	start, err := resolveRhythmMarkerCivil(strings.TrimSpace(input.StartLocal), location)
 	if err != nil {
 		return "", time.Time{}, nil, "", "", fmt.Errorf("marker start: %w", err)
 	}
 	if start.UTC().After(now.UTC()) {
-		return "", time.Time{}, nil, "", "", errors.New("rhythm markers cannot start in the future")
+		return "", time.Time{}, nil, "", "", errors.New("It cannot start in the future.")
 	}
 	var endAt *time.Time
 	if rawEnd := strings.TrimSpace(input.EndLocal); rawEnd != "" {
@@ -238,24 +238,24 @@ func rhythmMarkerValues(input RhythmMarkerInput, now time.Time) (string, time.Ti
 			return "", time.Time{}, nil, "", "", fmt.Errorf("marker end: %w", err)
 		}
 		if !end.After(start) {
-			return "", time.Time{}, nil, "", "", errors.New("marker end must be after marker start")
+			return "", time.Time{}, nil, "", "", errors.New("The end has to come after the start.")
 		}
 		if end.UTC().After(now.UTC()) {
-			return "", time.Time{}, nil, "", "", errors.New("rhythm markers cannot end in the future")
+			return "", time.Time{}, nil, "", "", errors.New("It cannot end in the future.")
 		}
 		endUTC := end.UTC()
 		endAt = &endUTC
 	}
 	note := strings.TrimSpace(input.Note)
 	if len(note) > 500 {
-		return "", time.Time{}, nil, "", "", errors.New("marker note must be 500 characters or fewer")
+		return "", time.Time{}, nil, "", "", errors.New("Keep the note to 500 characters.")
 	}
 	return kind, start.UTC(), endAt, zoneID, note, nil
 }
 
 func resolveRhythmMarkerCivil(value string, location *time.Location) (time.Time, error) {
 	if value == "" {
-		return time.Time{}, errors.New("local date and time are required")
+		return time.Time{}, errors.New("Choose a date and a time.")
 	}
 	var parsed time.Time
 	var err error
@@ -264,24 +264,24 @@ func resolveRhythmMarkerCivil(value string, location *time.Location) (time.Time,
 		if err == nil {
 			resolution, resolveErr := domain.ResolveCivilTime(location, parsed.Year(), parsed.Month(), parsed.Day(), parsed.Hour(), parsed.Minute(), parsed.Second())
 			if resolveErr != nil {
-				return time.Time{}, resolveErr
+				return time.Time{}, errSkippedTime
 			}
 			return resolution.Time, nil
 		}
 	}
-	return time.Time{}, errors.New("use a local date and time")
+	return time.Time{}, errors.New("Choose a date and a time.")
 }
 
 func rhythmMarkerKindLabel(kind string) string {
 	switch kind {
 	case storage.RhythmMarkerTravel:
-		return "Travel / time-zone context"
+		return "Travel or a new time zone"
 	case storage.RhythmMarkerIllness:
-		return "Illness / health disruption"
+		return "Illness"
 	case storage.RhythmMarkerDisruption:
-		return "Sleep disruption / awakening"
+		return "Broken sleep"
 	case storage.RhythmMarkerForcedSchedule:
-		return "Forced schedule / obligation"
+		return "Had to be up"
 	default:
 		return ""
 	}

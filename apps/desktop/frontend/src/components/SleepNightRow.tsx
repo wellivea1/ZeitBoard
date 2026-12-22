@@ -27,8 +27,8 @@ function isCorrected(entry: SleepEntry): boolean {
  */
 function nightState(entry: SleepEntry, corrected: boolean): string {
   if (entry.needsReview) return "Needs review";
-  if (entry.removedAtSource && entry.suppressed) return "Removed at the source";
-  if (entry.suppressed) return "Excluded";
+  if (entry.removedAtSource && entry.suppressed) return "Gone from Health Connect";
+  if (entry.suppressed) return "Left out";
   return corrected ? "Corrected" : "";
 }
 
@@ -38,7 +38,7 @@ function nightDetails(entry: SleepEntry): string[] {
     entry.effectiveClassification === "nap"
       ? "Nap"
       : entry.effectiveClassification === "unknown"
-        ? "Unclassified"
+        ? "Night or nap not said"
         : "";
   return [
     entry.durationLabel,
@@ -54,7 +54,7 @@ function RemovedNote({ entry }: { entry: SleepEntry }) {
   return (
     <p className="sleep-night-note">
       {entry.suppressed
-        ? "Health Connect no longer has this night, so it is left out of estimates. Edit it to count it again."
+        ? "Health Connect no longer has this night, so the forecast leaves it out. Edit it to count it again."
         : "Health Connect no longer has this night. It still counts, because your correction stands."}
     </p>
   );
@@ -162,12 +162,12 @@ export function SleepNightRow({
             <button
               className="button ghost compact"
               type="button"
-              aria-label={`Exclude ${name} from estimates`}
-              title="Leave this night out of estimates without deleting it"
+              aria-label={`Leave ${name} out of the forecast`}
+              title="Leave this night out of the forecast without deleting it"
               onClick={onSuppress}
               disabled={entry.suppressed || entry.needsReview || busy}
             >
-              Exclude
+              Leave out
             </button>
             <button
               className="button ghost compact"
@@ -232,8 +232,8 @@ export function SleepNightRow({
           onCancel={onCancelDelete}
         >
           <p>
-            This removes it and its corrections from this device. To keep it but leave it out of
-            estimates, use Exclude instead.
+            This deletes it and its corrections. To keep it but leave it out of the forecast, use
+            Leave out instead.
           </p>
         </ConfirmDelete>
       )}

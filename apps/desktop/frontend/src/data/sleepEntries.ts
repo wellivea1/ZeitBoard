@@ -1,4 +1,4 @@
-import { findWailsMethod, type WailsRoot } from "./wailsBridge";
+import { findWailsMethod, needsApp, unreadableAnswer, type WailsRoot } from "./wailsBridge";
 
 export type SleepClassification = "principal" | "nap" | "unknown";
 
@@ -154,8 +154,7 @@ type UnknownRecord = Record<string, unknown>;
 const emptySleepEntries: SleepEntriesData = {
   status: "unavailable",
   empty: true,
-  message:
-    "This browser preview is read-only. Open the ZeitBoard desktop app to add sleep entries.",
+  message: "This is a preview. Your nights are kept in the ZeitBoard app.",
   entries: [],
 };
 
@@ -425,7 +424,7 @@ export async function loadSleepLogPage(
   const method = findWailsMethod(root, ["GetSleepLogPage"]);
   if (!method) return { ...emptySleepEntries, total: 0, page: 0, pageSize: 0 };
   const result = normalizeSleepLogPage(await method({ page }));
-  if (!result) throw new Error("The sleep log returned an invalid page.");
+  if (!result) throw new Error(unreadableAnswer);
   return result;
 }
 
@@ -438,7 +437,7 @@ export async function loadSleepEntriesBetween(
   const method = findWailsMethod(root, ["GetSleepEntriesBetween"]);
   if (!method) return emptySleepEntries;
   const result = normalizeSleepEntries(await method({ startAt, endAt }));
-  if (!result) throw new Error("The sleep log returned an invalid range.");
+  if (!result) throw new Error(unreadableAnswer);
   return result;
 }
 
@@ -448,7 +447,7 @@ export async function loadSleepSources(
   const method = findWailsMethod(root, ["GetSleepSources"]);
   if (!method) return sleepSourcesUnavailable(new Error(emptySleepEntries.message));
   const result = normalizeSleepSources(await method());
-  if (!result) throw new Error("The sleep log returned an invalid summary.");
+  if (!result) throw new Error(unreadableAnswer);
   return result;
 }
 
@@ -457,10 +456,10 @@ export async function addSleepEntry(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<SleepEntry> {
   const method = findWailsMethod(root, ["AddSleepEntry"]);
-  if (!method) throw new Error("Manual sleep entry service is unavailable.");
+  if (!method) throw new Error(needsApp);
   const result = await method(input);
   const entry = normalizeEntry(result);
-  if (!entry) throw new Error("Manual sleep entry service returned an invalid entry.");
+  if (!entry) throw new Error(unreadableAnswer);
   return entry;
 }
 
@@ -468,10 +467,10 @@ export async function exportSleepData(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<SleepDataExport> {
   const method = findWailsMethod(root, ["ExportSleepData"]);
-  if (!method) throw new Error("Sleep data export service is unavailable.");
+  if (!method) throw new Error(needsApp);
   const result = await method();
   const exported = normalizeSleepDataExport(result);
-  if (!exported) throw new Error("Sleep data export service returned an invalid export.");
+  if (!exported) throw new Error(unreadableAnswer);
   return exported;
 }
 
@@ -482,7 +481,7 @@ export async function deleteSleepObservation(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<void> {
   const method = findWailsMethod(root, ["DeleteSleepObservation"]);
-  if (!method) throw new Error("Sleep data deletion service is unavailable.");
+  if (!method) throw new Error(needsApp);
   await method({ observationId, confirmation });
 }
 
@@ -491,7 +490,7 @@ export async function deleteAllSleepData(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<void> {
   const method = findWailsMethod(root, ["DeleteAllSleepData"]);
-  if (!method) throw new Error("Sleep data deletion service is unavailable.");
+  if (!method) throw new Error(needsApp);
   await method({ confirmation });
 }
 
@@ -500,10 +499,10 @@ export async function correctSleepEntry(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<SleepEntry> {
   const method = findWailsMethod(root, ["CorrectSleepEntry"]);
-  if (!method) throw new Error("Manual sleep correction service is unavailable.");
+  if (!method) throw new Error(needsApp);
   const result = await method(input);
   const entry = normalizeEntry(result);
-  if (!entry) throw new Error("Manual sleep correction service returned an invalid entry.");
+  if (!entry) throw new Error(unreadableAnswer);
   return entry;
 }
 
@@ -514,9 +513,9 @@ export async function undoSleepCorrection(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<SleepEntry> {
   const method = findWailsMethod(root, ["UndoSleepCorrection"]);
-  if (!method) throw new Error("Undoing a sleep edit is unavailable.");
+  if (!method) throw new Error(needsApp);
   const entry = normalizeEntry(await method({ observationId, reviewToken }));
-  if (!entry) throw new Error("Undoing a sleep edit returned an invalid entry.");
+  if (!entry) throw new Error(unreadableAnswer);
   return entry;
 }
 
@@ -526,9 +525,9 @@ export async function suppressSleepEntry(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<SleepEntry> {
   const method = findWailsMethod(root, ["SuppressSleepEntry"]);
-  if (!method) throw new Error("Manual sleep suppression service is unavailable.");
+  if (!method) throw new Error(needsApp);
   const result = await method({ observationId, reviewToken });
   const entry = normalizeEntry(result);
-  if (!entry) throw new Error("Manual sleep suppression service returned an invalid entry.");
+  if (!entry) throw new Error(unreadableAnswer);
   return entry;
 }

@@ -3,6 +3,7 @@ package assistant
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"non24.app/core/agentpolicy"
 )
@@ -24,58 +25,116 @@ func factualHealthAnswer(message string, input PlanningContext) string {
 func medicationFactAnswer(input []MedicationFactContext) string {
 	facts := sanitizedMedicationFacts(input, maxContextMedications)
 	if len(facts) == 0 {
-		return "No reviewed medication timing facts are available. ZeitBoard does not infer missed doses from absent logs."
+		return "I have no doses or set times of yours to go by. A dose nobody logged is not counted as missed."
 	}
 	items := make([]string, 0, min(len(facts), 3))
 	for index, fact := range facts {
 		if index == 3 {
 			break
 		}
-		parts := []string{fmt.Sprintf("Medication %d has a %s schedule and %d explicit logged events", index+1, strings.ReplaceAll(fact.ScheduleKind, "_", "-"), fact.LoggedEventCount)}
+		said := []string{fmt.Sprintf("Medication %d %s, and you have logged %s of it.", index+1, scheduleWords(fact.ScheduleKind), countWords(fact.LoggedEventCount, "dose"))}
 		if fact.NextScheduled != "" {
-			parts = append(parts, "the next user-scheduled time is "+fact.NextScheduled)
+			said = append(said, "The next time you set is "+plainTime(fact.NextScheduled)+".")
 		}
 		if fact.ScheduledOccurrenceCount > 0 {
-			parts = append(parts, fmt.Sprintf("%d of %d covered forecast occurrences overlap predicted sleep", fact.CollisionCount, fact.ScheduledOccurrenceCount))
+			said = append(said, fmt.Sprintf("Of the next %s, %d would come while you are likely to be asleep.", countWords(fact.ScheduledOccurrenceCount, "dose"), fact.CollisionCount))
 		}
 		if fact.LastLoggedStatus != "" {
-			latest := "the latest explicit status is " + fact.LastLoggedStatus
-			if fact.LastWakeRelation != "" {
-				latest += ", " + fact.LastWakeRelation
+			latest := "You logged the latest one as " + fact.LastLoggedStatus
+			for _, relation := range []string{fact.LastWakeRelation, fact.LastSleepRelation} {
+				if relation != "" {
+					latest += ", " + lowerFirst(relation)
+				}
 			}
-			if fact.LastSleepRelation != "" {
-				latest += ", " + fact.LastSleepRelation
-			}
-			parts = append(parts, latest)
+			said = append(said, latest+".")
 		}
-		items = append(items, strings.Join(parts, "; ")+".")
+		items = append(items, strings.Join(said, " "))
 	}
 	truncated := ""
 	if len(facts) > len(items) {
-		truncated = fmt.Sprintf(" %d additional reviewed medication records are omitted from this concise answer.", len(facts)-len(items))
+		truncated = fmt.Sprintf(" %s more on your list.", countWords(len(facts)-len(items), "medication"))
 	}
-	return "Medication timing facts: " + strings.Join(items, " ") + truncated + " These are schedule and log facts, not dosing or treatment advice."
+	return strings.Join(items, " ") + truncated + " This is what you set and logged, not advice about taking anything."
 }
 
 func markerFactAnswer(input []RhythmMarkerFactContext) string {
 	facts := sanitizedMarkerFacts(input, maxContextMarkers)
 	if len(facts) == 0 {
-		return "No reviewed rhythm markers are available. Markers are optional self-reports and do not establish cause."
+		return "You have noted no disruptions: no travel, illness, broken sleep or having to be up."
 	}
 	items := make([]string, 0, min(len(facts), 4))
 	for index, fact := range facts {
 		if index == 4 {
 			break
 		}
-		dateRange := fact.CivilStartDate
+		dateRange := plainDate(fact.CivilStartDate)
 		if fact.CivilEndDate != "" && fact.CivilEndDate != fact.CivilStartDate {
-			dateRange += " through " + fact.CivilEndDate
+			dateRange += " to " + plainDate(fact.CivilEndDate)
 		}
-		items = append(items, strings.ReplaceAll(fact.Kind, "_", " ")+" on "+dateRange)
+		items = append(items, disruptionWords(fact.Kind)+", "+dateRange)
 	}
 	truncated := ""
 	if len(facts) > len(items) {
-		truncated = fmt.Sprintf(" %d additional reviewed markers are omitted from this concise answer.", len(facts)-len(items))
+		truncated = fmt.Sprintf(" There are %d more.", len(facts)-len(items))
 	}
-	return "Rhythm marker facts: " + strings.Join(items, "; ") + "." + truncated + " Markers are optional self-reports; they do not change the estimate or establish cause."
+	return "You noted " + strings.Join(items, "; ") + "." + truncated + " They do not change the forecast, and do not show what caused what."
+}
+
+// plainDate is "Mar 1" for "2026-03-01".
+func plainDate(date string) string {
+	if day, err := time.Parse(time.DateOnly, date); err == nil {
+		return day.Format("Jan 2")
+	}
+	return date
+}
+
+// plainTime is "Fri Mar 6 at 20:00, New York time" for the context's
+// "2026-03-06 20:00 America/New_York".
+func plainTime(text string) string {
+	date, rest, _ := strings.Cut(text, " ")
+	clock, zone, _ := strings.Cut(rest, " ")
+	day, err := time.Parse(time.DateOnly, date)
+	if err != nil {
+		return text
+	}
+	words := day.Format("Mon Jan 2") + " at " + clock
+	if slash := strings.LastIndex(zone, "/"); slash >= 0 {
+		words += ", " + strings.ReplaceAll(zone[slash+1:], "_", " ") + " time"
+	}
+	return words
+}
+
+func scheduleWords(kind string) string {
+	switch kind {
+	case "as_needed":
+		return "is taken as needed"
+	case "fixed_clock":
+		return "has set times"
+	case "cycling":
+		return "is taken on some days and not others"
+	default:
+		return "has no set times"
+	}
+}
+
+func disruptionWords(kind string) string {
+	switch kind {
+	case "disruption":
+		return "broken sleep"
+	case "forced_schedule":
+		return "having to be up"
+	default:
+		return kind
+	}
+}
+
+func countWords(count int, noun string) string {
+	if count != 1 {
+		noun += "s"
+	}
+	return fmt.Sprintf("%d %s", count, noun)
+}
+
+func lowerFirst(text string) string {
+	return strings.ToLower(text[:1]) + text[1:]
 }

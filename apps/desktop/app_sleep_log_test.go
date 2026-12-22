@@ -22,7 +22,7 @@ func TestTheSleepLogIsReadByPage(t *testing.T) {
 	if err != nil || first.Total != sleepLogPageSize+10 || len(first.Entries) != sleepLogPageSize || first.Page != 0 {
 		t.Fatalf("first page = %d entries of %d, page %d, %v", len(first.Entries), first.Total, first.Page, err)
 	}
-	if first.Entries[0].StartLabel == "" || first.Message != "60 local sleep entries stored on this device." {
+	if first.Entries[0].StartLabel == "" || first.Message != "60 records of sleep." {
 		t.Fatalf("first page = %+v", first.Entries[0])
 	}
 	second, err := app.GetSleepLogPage(SleepLogPageInput{Page: 1})
@@ -33,7 +33,10 @@ func TestTheSleepLogIsReadByPage(t *testing.T) {
 	newestOnFirst, _ := time.Parse(time.RFC3339Nano, first.Entries[0].StartLocal)
 	lastOnFirst, _ := time.Parse(time.RFC3339Nano, first.Entries[sleepLogPageSize-1].StartLocal)
 	firstOnSecond, _ := time.Parse(time.RFC3339Nano, second.Entries[0].StartLocal)
-	if !newestOnFirst.After(lastOnFirst) || lastOnFirst.Sub(firstOnSecond) != 25*time.Hour {
+	// The nights are 25 hours apart on the clock, so 24 to 26 where the clocks
+	// change between them; a missing night would be about 50, a repeated one 0.
+	between := lastOnFirst.Sub(firstOnSecond)
+	if !newestOnFirst.After(lastOnFirst) || between < 24*time.Hour || between > 26*time.Hour {
 		t.Fatalf("pages run %s .. %s then %s", newestOnFirst, lastOnFirst, firstOnSecond)
 	}
 	// Past the end, as after deleting the last page's only night: the last page.
@@ -99,7 +102,7 @@ func TestTheLogsSourcesAreCountedWithoutSendingTheLog(t *testing.T) {
 	}
 	// The newest corrected night drives the correction inspector.
 	if sources.LatestCorrected == nil || sources.LatestCorrected.ObservationID != newest.ObservationID ||
-		!strings.Contains(sources.LatestCorrected.History[0].Summary, "classification nap") {
+		!strings.Contains(sources.LatestCorrected.History[0].Summary, "; nap") {
 		t.Fatalf("latest corrected = %+v", sources.LatestCorrected)
 	}
 }

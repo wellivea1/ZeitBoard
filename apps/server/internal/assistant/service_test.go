@@ -116,7 +116,7 @@ func TestATimeAlreadyAwaitingDecisionIsNotProposedAgain(t *testing.T) {
 				t.Fatalf("answered %+v, %v", resp, err)
 			}
 			if test.proposals == 0 && (resp.Result != ResultAnswerOnly ||
-				resp.Answer != "A time that fits is already waiting for your decision in Plan, so no new proposal was created.") {
+				resp.Answer != "A time that fits is already waiting for your answer in Plan.") {
 				t.Errorf("answered %+v", resp)
 			}
 			if count, err := st.CountProposals(context.Background()); err != nil || count != test.proposals {
@@ -138,10 +138,10 @@ func TestAProposalNotMadeIsNotDescribedAsMade(t *testing.T) {
 		target  string
 		want    string
 	}{
-		"nothing to plan against": {noEstimate, `{"task_id":"task_flexible_01"}`, "There is no current estimate to plan against yet, so no proposal was created."},
+		"nothing to plan against": {noEstimate, `{"task_id":"task_flexible_01"}`, "There is no forecast to plan with just now, so I suggested nothing."},
 		// Fifteen hours is longer than any waking window the context holds.
-		"no window fits":  {planningContext(), `{"task_id":"task_flexible_01","duration_minutes":900}`, "No reliable window fits that yet, so no proposal was created."},
-		"a task not held": {planningContext(), `{"task_id":"task_missing_01"}`, "I could not tell which of your tasks that is, so nothing was proposed. Try the words you gave it in Plan."},
+		"no window fits":  {planningContext(), `{"task_id":"task_flexible_01","duration_minutes":900}`, "I found no time that fits while you are likely to be awake, so I suggested nothing."},
+		"a task not held": {planningContext(), `{"task_id":"task_missing_01"}`, "I could not tell which of your tasks that is, so I suggested nothing. Try the words you gave it in Plan."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			st, device := testStoreAndDevice(t)
@@ -406,8 +406,8 @@ func TestAssistantMedicationFactsAreDeterministicAndProviderFree(t *testing.T) {
 		t.Fatal(err)
 	}
 	if resp.Result != ResultAnswerOnly || len(resp.Proposals) != 0 ||
-		!strings.Contains(resp.Answer, "2026-03-06 20:00 UTC") ||
-		!strings.Contains(resp.Answer, "not dosing or treatment advice") {
+		!strings.Contains(resp.Answer, "Fri Mar 6 at 20:00") ||
+		!strings.Contains(resp.Answer, "not advice about taking anything") {
 		t.Fatalf("deterministic medication answer = %#v", resp)
 	}
 	for _, forbidden := range []string{"You should take", "private-medication-note", "api-key-secret"} {
@@ -448,7 +448,7 @@ func TestAssistantMarkerFactsDoNotIncludeMedicationFacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	if resp.Result != ResultAnswerOnly || len(resp.Proposals) != 0 ||
-		!strings.Contains(resp.Answer, "travel on 2026-03-01 through 2026-03-03") ||
+		!strings.Contains(resp.Answer, "travel, Mar 1 to Mar 3") ||
 		strings.Contains(resp.Answer, "Medication") || strings.Contains(resp.Answer, "private-causal-claim") {
 		t.Fatalf("marker-only answer = %#v", resp)
 	}
@@ -798,7 +798,7 @@ func TestAProviderThatCannotAnswerSaysWhy(t *testing.T) {
 			t.Fatal(err)
 		}
 		if resp.Reason != reason || resp.Result != ResultAnswerOnly || len(resp.Proposals) != 0 ||
-			!strings.Contains(strings.ToLower(resp.Answer), "no proposal was created") {
+			strings.Contains(resp.Answer, "found a time") || !strings.HasSuffix(resp.Answer, ".") {
 			t.Errorf("%s answered %+v", reason, resp)
 		}
 		if len(fake.requests) != 1 {

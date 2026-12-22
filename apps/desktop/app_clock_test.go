@@ -124,7 +124,7 @@ func TestAnUnreadableClockSaysWhichIsInUse(t *testing.T) {
 		t.Errorf("windows is told %q", message)
 	}
 	for _, goos := range []string{"darwin", "linux"} {
-		if message := clockUnreadable(goos); strings.Contains(message, "Windows") || !strings.Contains(message, "ZeitBoard's default") {
+		if message := clockUnreadable(goos); strings.Contains(message, "Windows") || !strings.Contains(message, "ZeitBoard's own") {
 			t.Errorf("%s is told %q", goos, message)
 		}
 	}

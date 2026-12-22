@@ -74,7 +74,7 @@ func (a *App) startLocalAgent(ctx context.Context) {
 		var err error
 		dir, err = desktopDataDir()
 		if err != nil {
-			a.localAgentErr = "The desktop-local agent could not determine its configuration directory."
+			a.localAgentErr = "Other assistants cannot connect, because ZeitBoard could not find its data folder."
 			return
 		}
 		a.configDir = dir
@@ -84,7 +84,7 @@ func (a *App) startLocalAgent(ctx context.Context) {
 		if strings.Contains(err.Error(), "another ZeitBoard") {
 			a.localAgentErr = err.Error()
 		} else {
-			a.localAgentErr = "The desktop-local agent could not start. Restart ZeitBoard and try again."
+			a.localAgentErr = "Other assistants cannot connect right now. Restart ZeitBoard to try again."
 		}
 		return
 	}
@@ -106,7 +106,7 @@ func (a *App) stopLocalAgent(_ context.Context) {
 	if a.localAgent == endpoint {
 		a.localAgent = nil
 		if closeErr != nil {
-			a.localAgentErr = "The desktop-local agent did not shut down cleanly."
+			a.localAgentErr = "The connection for other assistants did not close properly. Restart ZeitBoard."
 		}
 	}
 	a.localAgentMu.Unlock()
@@ -134,7 +134,7 @@ func (a *App) GetLocalAgentStatus() LocalAgentStatusDTO {
 	if endpoint == nil {
 		status.Message = startupErr
 		if status.Message == "" {
-			status.Message = "The desktop-local agent endpoint is not running."
+			status.Message = "Other assistants cannot connect right now. Restart ZeitBoard to try again."
 		}
 		return status
 	}

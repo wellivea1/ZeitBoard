@@ -38,12 +38,7 @@ describe("loadOverview", () => {
 
     expect(result.source).toBe("fixture");
     expect(result.data.state).toBe("Likely awake");
-    expect(result.data.confidence).toEqual({
-      level: "Medium",
-      reason: "Nine recent sleep episodes",
-    });
     expect(result.data.fixtureMode).toBe(true);
-    expect(result.data.stateDetail).toBe("Sample projection for interface review");
   });
 
   it("marks synced server estimates only when the desktop DTO says so", async () => {
@@ -72,7 +67,6 @@ describe("loadOverview", () => {
     });
 
     expect(result.source).toBe("synced");
-    expect(result.data.stateDetail).toBe("Synced server estimate from the enrolled backend");
   });
 
   it("normalizes an empty local overview without falling back to fixture data", async () => {

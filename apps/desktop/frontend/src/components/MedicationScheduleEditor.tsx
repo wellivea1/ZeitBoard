@@ -30,16 +30,16 @@ function timedKind(kind: ScheduleDraft["kind"]): kind is TimedScheduleKind {
 
 function draftError(draft: ScheduleDraft): string {
   if (draft.clinicianRule.trim().length > 500) {
-    return "Clinician guidance must be 500 characters or fewer.";
+    return "Keep your clinician's instructions to 500 characters.";
   }
   if (!timedKind(draft.kind)) return "";
-  if (!draft.zoneId.trim()) return "An explicit IANA time zone is required.";
+  if (!draft.zoneId.trim()) return "Enter a time zone, such as America/New_York.";
   if (draft.civilTimes.length < 1 || draft.civilTimes.length > 8) {
-    return "Enter between one and eight civil times.";
+    return "Enter between one and eight times.";
   }
-  if (draft.civilTimes.some((value) => !value)) return "Every civil time is required.";
+  if (draft.civilTimes.some((value) => !value)) return "Fill in every time, or remove it.";
   if (new Set(draft.civilTimes).size !== draft.civilTimes.length) {
-    return "Civil times must be unique.";
+    return "Two of the times are the same.";
   }
   if (
     draft.kind === "cycling" &&
@@ -49,7 +49,7 @@ function draftError(draft: ScheduleDraft): string {
       draft.daysOff > 365 ||
       !draft.cycleStartedOn)
   ) {
-    return "Cycling schedules require a start date and 1 to 365 on/off days.";
+    return "Enter the first day, and between 1 and 365 days on and off.";
   }
   return "";
 }
@@ -102,8 +102,7 @@ export function MedicationScheduleEditor({
     <section className="medication-schedule-editor" aria-labelledby="medication-schedule-title">
       <header>
         <div>
-          <p className="section-kicker">Revision {medication.revision}</p>
-          <h2 id="medication-schedule-title">Schedule: {medication.label}</h2>
+          <h2 id="medication-schedule-title">Schedule for {medication.label}</h2>
         </div>
         <button className="text-button" type="button" disabled={busy} onClick={onCancel}>
           Close
@@ -111,29 +110,28 @@ export function MedicationScheduleEditor({
       </header>
 
       <p className="medication-schedule-boundary">
-        ZeitBoard stores only the rule you enter. It does not infer drug timing, recommend a
-        schedule, or move a dose.
+        ZeitBoard keeps the times you enter. It never works out or suggests when to take anything.
       </p>
 
       <form onSubmit={submit}>
         <label>
-          <span>Schedule type</span>
+          <span>How it is taken</span>
           <select
             value={draft.kind}
             disabled={busy}
             onChange={(event) => changeKind(event.target.value as ScheduleDraft["kind"])}
           >
-            <option value="none">No schedule</option>
+            <option value="none">No set times</option>
             <option value="as_needed">As needed</option>
-            <option value="fixed_clock">Fixed civil times</option>
-            <option value="cycling">Cycling by civil date</option>
+            <option value="fixed_clock">At set times</option>
+            <option value="cycling">Some days on, some days off</option>
           </select>
         </label>
 
         {isTimed && (
           <>
             <label>
-              <span>Schedule time zone</span>
+              <span>Time zone</span>
               <input
                 value={draft.zoneId}
                 maxLength={64}
@@ -143,11 +141,11 @@ export function MedicationScheduleEditor({
                   setDraft((current) => ({ ...current, zoneId: event.target.value }))
                 }
               />
-              <small>Civil times remain attached to this IANA zone through DST changes.</small>
+              <small>The times stay on this zone's clock when its clocks change.</small>
             </label>
 
             <fieldset className="medication-clock-editor">
-              <legend>Civil times</legend>
+              <legend>Times</legend>
               <div className="medication-clock-list">
                 {draft.civilTimes.map((value, index) => (
                   <div key={`${index}-${draft.civilTimes.length}`}>
@@ -205,7 +203,7 @@ export function MedicationScheduleEditor({
 
         {draft.kind === "cycling" && (
           <fieldset className="medication-cycle-editor">
-            <legend>Civil-date cycle</legend>
+            <legend>Days on and off</legend>
             <label>
               <span>Days on</span>
               <input
@@ -233,7 +231,7 @@ export function MedicationScheduleEditor({
               />
             </label>
             <label>
-              <span>First on-date</span>
+              <span>First day on</span>
               <input
                 type="date"
                 value={draft.cycleStartedOn}
@@ -263,25 +261,24 @@ export function MedicationScheduleEditor({
               }
             />
             <span>
-              Show this label as a desktop notification at the times you entered, including
-              predicted sleep overlaps. Notification copy: "Reminder you set: {medication.label}."
+              Remind me at these times, even while I am likely to be asleep. The notification reads
+              “Reminder you set: {medication.label}.”
             </span>
           </label>
         )}
 
         <label>
-          <span>Clinician guidance, entered by you</span>
+          <span>Your clinician's instructions (optional)</span>
           <textarea
             rows={4}
             maxLength={500}
             value={draft.clinicianRule}
             disabled={busy}
-            placeholder="Optional verbatim note; ZeitBoard does not interpret it"
             onChange={(event) =>
               setDraft((current) => ({ ...current, clinicianRule: event.target.value }))
             }
           />
-          <small>This text is stored and displayed verbatim after trimming outer whitespace.</small>
+          <small>Shown back to you as you type it. ZeitBoard does nothing with it.</small>
         </label>
 
         {validationError && <p className="medication-schedule-validation">{validationError}</p>}
@@ -295,7 +292,7 @@ export function MedicationScheduleEditor({
             type="submit"
             disabled={busy || Boolean(validationError)}
           >
-            {busy ? "Saving…" : "Save schedule revision"}
+            {busy ? "Saving…" : "Save schedule"}
           </button>
         </div>
       </form>

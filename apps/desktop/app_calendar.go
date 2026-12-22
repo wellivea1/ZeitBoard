@@ -284,7 +284,7 @@ func (a *App) calendarImportResult(ctx context.Context, set calendarcore.EventSe
 
 func (a *App) RemoveCalendarSource(input RemoveCalendarSourceInput) error {
 	if strings.TrimSpace(input.Confirmation) != removeConfirm {
-		return errors.New("type REMOVE to confirm calendar source erasure")
+		return errors.New("Type REMOVE to confirm.")
 	}
 	store, err := a.requireStore()
 	if err != nil {
@@ -367,11 +367,11 @@ func (a *App) getCalendar(ctx context.Context, input CalendarQueryInput) (Calend
 	for _, source := range sources {
 		sourceDTOs = append(sourceDTOs, sourceByID[source.SourceID])
 	}
-	message := fmt.Sprintf("%d real calendar event", len(events))
+	message := fmt.Sprintf("%d calendar event", len(events))
 	if len(events) != 1 {
 		message += "s"
 	}
-	message += " in this range. Imported text remains on this device."
+	message += " in these days."
 	return CalendarDTO{
 		Status:         estimate.Status,
 		Message:        message,
@@ -517,8 +517,8 @@ func addCalendarPredictions(dayDTOs []CalendarDayDTO, dayStarts []time.Time, est
 			waking = append([]domain.AvailabilityWindow{current}, waking...)
 		}
 	}
-	addCalendarBands(dayDTOs, dayStarts, estimate.Estimate.PredictedSleepWindows, "predicted_sleep", "Predicted sleep window", span.location)
-	addCalendarBands(dayDTOs, dayStarts, waking, "predicted_wake", "Predicted waking window", span.location)
+	addCalendarBands(dayDTOs, dayStarts, estimate.Estimate.PredictedSleepWindows, "predicted_sleep", "Likely asleep", span.location)
+	addCalendarBands(dayDTOs, dayStarts, waking, "predicted_wake", "Likely awake", span.location)
 }
 
 // addCalendarBands draws windows of one kind on the days they cross.
@@ -550,7 +550,7 @@ func sortCalendarDayEvents(events []CalendarEventSegmentDTO) {
 func parseCalendarFile(input CalendarFileInput, importedAt time.Time) (calendarcore.EventSet, error) {
 	fileName := strings.TrimSpace(filepath.Base(input.FileName))
 	if fileName == "" || fileName == "." || !strings.EqualFold(filepath.Ext(fileName), ".ics") {
-		return calendarcore.EventSet{}, errors.New("select an .ics calendar file")
+		return calendarcore.EventSet{}, errors.New("Choose a calendar file, ending in .ics.")
 	}
 	zoneID := strings.TrimSpace(input.ZoneID)
 	if zoneID == "" {
@@ -599,13 +599,30 @@ func calendarOverlappingDayIndexes(dayStarts []time.Time, start, end time.Time, 
 	return first, last
 }
 
+var (
+	errCalDAVUnreadable = errors.New("The calendar's answer could not be read. Check that the address is the calendar itself.")
+	errCalDAVTooLarge   = errors.New("The calendar holds more than ZeitBoard reads at once.")
+)
+
+// calDAVRefusal says what a calendar server's refusal means for the owner.
+func calDAVRefusal(status int) error {
+	switch status {
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return errors.New("The calendar did not accept that user name and password.")
+	case http.StatusNotFound:
+		return errors.New("There is no calendar at that address.")
+	default:
+		return fmt.Errorf("The calendar's server had a problem (HTTP %d).", status)
+	}
+}
+
 func (a *App) fetchCalDAVCalendar(ctx context.Context, input CalDAVInput, importedAt time.Time) (calendarcore.EventSet, string, error) {
 	endpoint, parsedURL, err := sanitizeCalDAVEndpoint(input.Endpoint)
 	if err != nil {
 		return calendarcore.EventSet{}, "", err
 	}
 	if input.Password != "" && strings.TrimSpace(input.Username) == "" {
-		return calendarcore.EventSet{}, "", errors.New("CalDAV password requires a username")
+		return calendarcore.EventSet{}, "", errors.New("Enter the user name that goes with the password.")
 	}
 	zoneID := strings.TrimSpace(input.ZoneID)
 	if zoneID == "" {
@@ -613,13 +630,13 @@ func (a *App) fetchCalDAVCalendar(ctx context.Context, input CalDAVInput, import
 	}
 	label := strings.TrimSpace(input.Label)
 	if label == "" {
-		label = "CalDAV " + parsedURL.Hostname()
+		label = "Calendar from " + parsedURL.Hostname()
 	}
 	coverageStart, coverageEnd := calendarcore.CoverageAround(importedAt)
 	body := calDAVReportBody(coverageStart, coverageEnd)
 	request, err := http.NewRequestWithContext(ctx, "REPORT", endpoint, strings.NewReader(body))
 	if err != nil {
-		return calendarcore.EventSet{}, "", errors.New("build CalDAV request")
+		return calendarcore.EventSet{}, "", errors.New("The calendar's address could not be read.")
 	}
 	request.Header.Set("Depth", "1")
 	request.Header.Set("Content-Type", "application/xml; charset=utf-8")
@@ -633,19 +650,19 @@ func (a *App) fetchCalDAVCalendar(ctx context.Context, input CalDAVInput, import
 	}
 	response, err := client.Do(request)
 	if err != nil {
-		return calendarcore.EventSet{}, "", errors.New("CalDAV request failed")
+		return calendarcore.EventSet{}, "", errors.New("The calendar could not be reached.")
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusMultiStatus && response.StatusCode != http.StatusOK {
-		return calendarcore.EventSet{}, "", fmt.Errorf("CalDAV server returned HTTP %d", response.StatusCode)
+		return calendarcore.EventSet{}, "", calDAVRefusal(response.StatusCode)
 	}
 	limited := io.LimitReader(response.Body, maxCalDAVResponseBytes+1)
 	data, err := io.ReadAll(limited)
 	if err != nil {
-		return calendarcore.EventSet{}, "", errors.New("read CalDAV response")
+		return calendarcore.EventSet{}, "", errCalDAVUnreadable
 	}
 	if len(data) > maxCalDAVResponseBytes {
-		return calendarcore.EventSet{}, "", fmt.Errorf("CalDAV response exceeds %d bytes", maxCalDAVResponseBytes)
+		return calendarcore.EventSet{}, "", errCalDAVTooLarge
 	}
 	documents, err := extractCalendarData(data)
 	if err != nil {
@@ -668,7 +685,7 @@ func (a *App) fetchCalDAVCalendar(ctx context.Context, input CalDAVInput, import
 	for _, document := range documents {
 		parsed, err := calendarcore.ParseICS([]byte(document), options)
 		if err != nil {
-			return calendarcore.EventSet{}, "", fmt.Errorf("CalDAV calendar-data: %w", err)
+			return calendarcore.EventSet{}, "", errCalDAVUnreadable
 		}
 		if len(set.Sources) == 0 {
 			set.Sources = parsed.Sources
@@ -676,14 +693,14 @@ func (a *App) fetchCalDAVCalendar(ctx context.Context, input CalDAVInput, import
 		for _, event := range parsed.Events {
 			if existing, found := seen[event.EventID]; found {
 				if !sameCalendarEvent(existing, event) {
-					return calendarcore.EventSet{}, "", fmt.Errorf("CalDAV returned conflicting event %s", event.EventID)
+					return calendarcore.EventSet{}, "", errCalDAVUnreadable
 				}
 				continue
 			}
 			seen[event.EventID] = event
 			set.Events = append(set.Events, event)
 			if len(set.Events) > calendarcore.MaxMaterializedEvents {
-				return calendarcore.EventSet{}, "", fmt.Errorf("CalDAV materializes more than %d events", calendarcore.MaxMaterializedEvents)
+				return calendarcore.EventSet{}, "", errCalDAVTooLarge
 			}
 		}
 	}
@@ -710,11 +727,11 @@ func (a *App) fetchCalDAVCalendar(ctx context.Context, input CalDAVInput, import
 func sanitizeCalDAVEndpoint(raw string) (string, *url.URL, error) {
 	parsed, err := url.ParseRequestURI(strings.TrimSpace(raw))
 	if err != nil || parsed.Host == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
-		return "", nil, errors.New("CalDAV endpoint must be an absolute URL without credentials, query, or fragment")
+		return "", nil, errors.New("Paste the calendar's whole address, starting with https://.")
 	}
 	parsed.Scheme = strings.ToLower(parsed.Scheme)
 	if parsed.Scheme != "https" && !(parsed.Scheme == "http" && calendarLoopbackHost(parsed.Hostname())) {
-		return "", nil, errors.New("CalDAV endpoint must use HTTPS except on loopback")
+		return "", nil, errors.New("The calendar's address has to start with https://.")
 	}
 	if parsed.Path == "" {
 		parsed.Path = "/"
@@ -756,7 +773,7 @@ func extractCalendarData(data []byte) ([]string, error) {
 			break
 		}
 		if err != nil {
-			return nil, errors.New("CalDAV response is not valid XML")
+			return nil, errCalDAVUnreadable
 		}
 		start, ok := token.(xml.StartElement)
 		switch {
@@ -773,18 +790,18 @@ func extractCalendarData(data []byte) ([]string, error) {
 		}
 		var contents string
 		if err := decoder.DecodeElement(&contents, &start); err != nil {
-			return nil, errors.New("CalDAV calendar-data is invalid")
+			return nil, errCalDAVUnreadable
 		}
 		total += len(contents)
 		if total > calendarcore.MaxDocumentBytes {
-			return nil, fmt.Errorf("CalDAV calendar-data exceeds %d bytes", calendarcore.MaxDocumentBytes)
+			return nil, errCalDAVTooLarge
 		}
 		if strings.TrimSpace(contents) != "" {
 			documents = append(documents, contents)
 		}
 	}
 	if !multistatus || (len(documents) == 0 && responses > 0) {
-		return nil, errors.New("CalDAV response did not contain calendar-data")
+		return nil, errCalDAVUnreadable
 	}
 	return documents, nil
 }

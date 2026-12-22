@@ -1,5 +1,5 @@
 import { count, normalizeNightsFigure, type NightsFigure } from "./activityNights";
-import { findWailsMethod, type WailsRoot } from "./wailsBridge";
+import { findWailsMethod, needsApp, type WailsRoot } from "./wailsBridge";
 
 // Activity from a Google export (ADR-0059). The desktop reads only when each
 // activity happened, keeps the minutes when asked, and compares the nights
@@ -81,7 +81,7 @@ export function canImportActivityExport(root: WailsRoot = globalThis as unknown 
 
 async function call(name: string, input: unknown, root: WailsRoot): Promise<unknown> {
   const method = findWailsMethod(root, [name]);
-  if (!method) throw new Error("Importing activity needs the ZeitBoard desktop app.");
+  if (!method) throw new Error(needsApp);
   return method(input);
 }
 

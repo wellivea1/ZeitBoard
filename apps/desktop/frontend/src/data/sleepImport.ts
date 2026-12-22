@@ -1,4 +1,4 @@
-import { findWailsMethod, type WailsRoot } from "./wailsBridge";
+import { findWailsMethod, needsApp, unreadableAnswer, type WailsRoot } from "./wailsBridge";
 
 export type SleepImportStatus = "ready" | "duplicate" | "invalid" | "imported";
 
@@ -184,10 +184,10 @@ export async function previewNativeSleepImport(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<SleepImportReport> {
   const method = findWailsMethod(root, ["PreviewSleepImportFile"]);
-  if (!method) throw new Error("Native sleep import is unavailable.");
+  if (!method) throw new Error(needsApp);
   const report = normalizeSleepImportReport(await method());
   if (!report || (!report.canceled && !report.importToken)) {
-    throw new Error("Sleep import preview returned an invalid native selection.");
+    throw new Error(unreadableAnswer);
   }
   return report;
 }
@@ -197,9 +197,9 @@ export async function importNativeSleepData(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<SleepImportReport> {
   const method = findWailsMethod(root, ["ImportSleepDataFile"]);
-  if (!method) throw new Error("Native sleep import is unavailable.");
+  if (!method) throw new Error(needsApp);
   const report = normalizeSleepImportReport(await method({ importToken }));
-  if (!report || report.canceled) throw new Error("Sleep import returned an invalid report.");
+  if (!report || report.canceled) throw new Error(unreadableAnswer);
   return report;
 }
 
@@ -208,9 +208,9 @@ export async function previewSleepImport(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<SleepImportReport> {
   const method = findWailsMethod(root, ["PreviewSleepImport"]);
-  if (!method) throw new Error("Sleep import preview is available in the ZeitBoard desktop app.");
+  if (!method) throw new Error(needsApp);
   const report = normalizeSleepImportReport(await method(input));
-  if (!report) throw new Error("Sleep import preview returned an invalid report.");
+  if (!report) throw new Error(unreadableAnswer);
   return report;
 }
 
@@ -219,9 +219,9 @@ export async function importSleepData(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<SleepImportReport> {
   const method = findWailsMethod(root, ["ImportSleepData"]);
-  if (!method) throw new Error("Sleep import is available in the ZeitBoard desktop app.");
+  if (!method) throw new Error(needsApp);
   const report = normalizeSleepImportReport(await method(input));
-  if (!report) throw new Error("Sleep import returned an invalid report.");
+  if (!report) throw new Error(unreadableAnswer);
   return report;
 }
 

@@ -6,16 +6,16 @@ export type EffectiveTheme = Exclude<ThemePreference, "auto">;
 // treatment claim; the regression only checks blue-channel minimization and
 // simulated through-lens contrast.
 export const themePresets: { id: ThemePreference; label: string; hint: string }[] = [
-  { id: "auto", label: "Auto", hint: "Follows the system light/dark setting." },
-  { id: "light", label: "Paper", hint: "Warm light theme for daytime." },
-  { id: "dark", label: "Dark", hint: "Low-glare evening theme." },
-  { id: "black", label: "Pitch black", hint: "True black for OLED and night logging." },
+  { id: "auto", label: "Auto", hint: "Follows Windows' light or dark setting." },
+  { id: "light", label: "Paper", hint: "Warm and light, for daytime." },
+  { id: "dark", label: "Dark", hint: "Dim, for the evening." },
+  { id: "black", label: "Pitch black", hint: "Fully black, for the middle of the night." },
   {
     id: "amber",
     label: "Amber (glasses)",
-    hint: "Blue-minimized palette designed to stay legible through dark amber lenses.",
+    hint: "Almost no blue, and readable through dark amber glasses.",
   },
-  { id: "contrast", label: "High contrast", hint: "Maximum contrast, strong borders." },
+  { id: "contrast", label: "High contrast", hint: "Strongest contrast, with clear borders." },
 ];
 
 const STORAGE_KEY = "zeitboard-theme";

@@ -204,7 +204,7 @@ func TestATimeThatDoesNotFitIsNotApproved(t *testing.T) {
 			result, err := app.DecideBackendProposal(BackendProposalDecisionInput{
 				ProposalID: "proposal_server_01", Decision: "approved", Token: "one-use-token",
 			})
-			if err != nil || result.Status != "ok" || result.DecisionRecorded || result.DecisionNote != "Not approved. "+test.why {
+			if err != nil || result.Status != "ok" || result.DecisionRecorded || result.DecisionNote != "Not accepted. "+test.why {
 				t.Fatalf("decided %#v, %v", result, err)
 			}
 			if got := held.decided(); len(got) != 0 {

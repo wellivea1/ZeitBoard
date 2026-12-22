@@ -85,7 +85,7 @@ func (a *App) DecideLocalProposal(input LocalProposalDecisionInput) (LocalPropos
 // has changed since, none is decided (ADR-0052).
 func (a *App) DecideLocalProposals(input LocalProposalsDecisionInput) (LocalProposalsDecisionDTO, error) {
 	if len(input.ProposalIDs) == 0 || len(input.ProposalIDs) > maxLocalProposalBatch {
-		return LocalProposalsDecisionDTO{}, fmt.Errorf("choose 1 to %d suggestions", maxLocalProposalBatch)
+		return LocalProposalsDecisionDTO{}, fmt.Errorf("Choose between 1 and %d suggestions.", maxLocalProposalBatch)
 	}
 	return a.decideLocalProposals(input.ProposalIDs, input.Decision)
 }
@@ -126,9 +126,9 @@ func (a *App) decideLocalProposals(proposalIDs []string, decisionKind string) (L
 	a.calendarWriter.nudge()
 	result := LocalProposalsDecisionDTO{Decisions: make([]LocalProposalDecisionDTO, 0, len(records))}
 	for _, record := range records {
-		message := "Proposal rejected; no calendar block was written."
+		message := "Declined. Nothing was added to your plan."
 		if record.Decision == storage.ProposalApproved {
-			message = "Proposal approved and written to ZeitBoard placements."
+			message = "Accepted, and added to your plan."
 		}
 		result.Decisions = append(result.Decisions, LocalProposalDecisionDTO{
 			ProposalID: record.ProposalID, Decision: record.Decision, EventID: record.EventID, Message: message,
@@ -136,11 +136,11 @@ func (a *App) decideLocalProposals(proposalIDs []string, decisionKind string) (L
 	}
 	result.Message = result.Decisions[0].Message
 	if len(records) > 1 {
-		verb := "rejected"
+		verb := "declined"
 		if decisionKind == storage.ProposalApproved {
-			verb = "approved and written to ZeitBoard placements"
+			verb = "accepted, and added to your plan"
 		}
-		result.Message = fmt.Sprintf("%d proposals %s together.", len(records), verb)
+		result.Message = fmt.Sprintf("%d suggestions %s.", len(records), verb)
 	}
 	return result, nil
 }
@@ -203,7 +203,7 @@ func (a *App) UndoLocalProposalDecision(input LocalProposalUndoInput) (LocalProp
 		ProposalID: record.ProposalID,
 		Decision:   record.Decision,
 		EventID:    record.EventID,
-		Message:    "Decision undone; any linked ZeitBoard placement was removed.",
+		Message:    "Undone. Any time it added is out of your plan again.",
 	}, nil
 }
 
@@ -344,8 +344,8 @@ func (a *App) buildLocalProposals(now time.Time) (localProposalBuild, error) {
 			Confidence:       confidenceTitle(proposal.Confidence.Level),
 			ExplanationCodes: append([]string(nil), proposal.ExplanationCodes...),
 			ReasonLabels:     reasonLabels(proposal.ExplanationCodes),
-			CreatedLabel:     "Proposed by Scheduler from local sleep entries and fixed calendar events",
-			ExpiresLabel:     "Refreshes at " + displayClock().Format(expiresAt.In(locationOrUTC(zoneID)), "3:04 PM MST"),
+			CreatedLabel:     "Suggested from your sleep and your calendar",
+			ExpiresLabel:     "Worked out again at " + displayClock().Format(expiresAt.In(locationOrUTC(zoneID)), "3:04 PM MST"),
 			Decision:         "pending",
 			CanUndo:          false,
 		})
@@ -400,9 +400,9 @@ func decidedProposalDTO(record storage.ProposalDecisionRecord) (ProposalDTO, err
 	if err != nil {
 		return ProposalDTO{}, err
 	}
-	decisionTitle := "Rejected"
+	decisionTitle := "Declined"
 	if record.Decision == storage.ProposalApproved {
-		decisionTitle = "Approved"
+		decisionTitle = "Accepted"
 	}
 	return ProposalDTO{
 		ID:               record.ProposalID,
@@ -412,12 +412,12 @@ func decidedProposalDTO(record storage.ProposalDecisionRecord) (ProposalDTO, err
 		To:               formatRange(domain.TimeRange{Start: start, End: end}),
 		StartAt:          start.UTC.Format(time.RFC3339),
 		EndAt:            end.UTC.Format(time.RFC3339),
-		RhythmContext:    "saved decision for this exact window",
+		RhythmContext:    "the time you decided on",
 		Confidence:       confidenceTitle(domain.ConfidenceLevel(record.Confidence)),
 		ExplanationCodes: append([]string(nil), record.ExplanationCodes...),
 		ReasonLabels:     reasonLabels(record.ExplanationCodes),
 		CreatedLabel:     decisionTitle + " " + displayClock().Format(record.DecidedAt.In(locationOrUTC(record.ZoneID)), "Jan 2, 3:04 PM MST"),
-		ExpiresLabel:     "Decision is retained until you undo it",
+		ExpiresLabel:     "Stays until you undo it",
 		Decision:         record.Decision,
 		CanUndo:          true,
 	}, nil

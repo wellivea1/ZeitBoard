@@ -187,7 +187,7 @@ describe("OutlookPanel", () => {
   // that costs the drawing nothing.
   it("states every stretch in words as well as in colour", () => {
     render(<OutlookPanel data={base} />);
-    expect(screen.getByText(/Boundary uncertain, Wed 11:20 PM to 1:50 AM/)).toBeInTheDocument();
+    expect(screen.getByText(/Could go either way, Wed 11:20 PM to 1:50 AM/)).toBeInTheDocument();
     expect(screen.getByText(/Likely asleep, Thu 1:50 AM to 8:10 AM/)).toBeInTheDocument();
   });
 

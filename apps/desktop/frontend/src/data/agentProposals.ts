@@ -4,7 +4,13 @@
 // service there are none.
 
 import { clockTime, dayInSentence, relativeDay } from "../utils/relativeTime";
-import { findWailsMethod, hasDesktopBridge, type WailsRoot } from "./wailsBridge";
+import {
+  findWailsMethod,
+  hasDesktopBridge,
+  needsApp,
+  unreadableAnswer,
+  type WailsRoot,
+} from "./wailsBridge";
 
 export const agentProposalsChangedEvent = "zeitboard:agent-proposals-changed";
 
@@ -40,7 +46,7 @@ export interface ProposedStatus {
 
 interface AgentProposalBase {
   proposalId: string;
-  /** "Record dose", "Add task": the card title, from the action registry. */
+  /** "Record a dose", "Add a task": the card title, from the action registry. */
   title: string;
   state: AgentProposalState;
   createdAt: string;
@@ -203,7 +209,7 @@ export async function loadAgentProposals(
   if (!method)
     return hasDesktopBridge(root)
       ? unavailable(
-          "The desktop service for assistant proposals is unavailable. Restart the app to retry.",
+          "The assistant's suggestions could not be read. Restart ZeitBoard to try again.",
         )
       : noAgentProposals;
   try {
@@ -212,7 +218,7 @@ export async function loadAgentProposals(
   } catch {
     // Reported below.
   }
-  return unavailable("Could not read the assistant's proposals.");
+  return unavailable("The assistant's suggestions could not be read.");
 }
 
 /** Accepting makes the owner's own record; declining makes nothing. */
@@ -222,9 +228,9 @@ export async function decideAgentProposal(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<AgentProposalsData> {
   const method = findWailsMethod(root, ["DecideAgentProposal"]);
-  if (!method) throw new Error("Assistant proposals need the ZeitBoard desktop service.");
+  if (!method) throw new Error(needsApp);
   const normalized = normalizeAgentProposals(await method({ proposalId, decision }));
-  if (!normalized) throw new Error("The desktop service returned an invalid response.");
+  if (!normalized) throw new Error(unreadableAnswer);
   return normalized;
 }
 

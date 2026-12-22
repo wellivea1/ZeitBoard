@@ -141,7 +141,7 @@ func TestStoredEntriesDriveOverviewRhythmAndProposals(t *testing.T) {
 	if overview.PredictedNextSleepWindow == "" || overview.PredictedNextSleepWindow == "No forecast yet" {
 		t.Fatalf("overview did not expose predicted window: %#v", overview)
 	}
-	if !strings.Contains(overview.DriftEstimate, "observed sleep cycle") {
+	if !strings.Contains(overview.DriftEstimate, " each day") {
 		t.Fatalf("unsafe drift wording: %q", overview.DriftEstimate)
 	}
 	if len(overview.MedicationEvents) != 0 {
@@ -397,7 +397,7 @@ func TestAddSleepEntryValidatesCivilRange(t *testing.T) {
 		ZoneID:         defaultZoneID,
 		Classification: storage.SleepClassificationPrincipal,
 	})
-	if err == nil || !strings.Contains(err.Error(), "after sleep start") {
+	if err == nil || !strings.Contains(err.Error(), "after falling asleep") {
 		t.Fatalf("expected end-after-start validation, got %v", err)
 	}
 }

@@ -153,7 +153,7 @@ export function TasksScreen({ embedded }: { embedded?: boolean } = {}) {
         setEditorVersion((version) => version + 1);
       }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "The task action failed. Try again.");
+      setError(reason instanceof Error ? reason.message : "That could not be saved. Try again.");
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -197,7 +197,8 @@ export function TasksScreen({ embedded }: { embedded?: boolean } = {}) {
       <section className="task-workspace" aria-label="Tasks and decisions">
         {available && readError && (
           <p role="alert">
-            Latest refresh failed. Showing the last loaded tasks; your draft is kept. {readError}
+            Your tasks could not be read again just now. These are the last ones read, and what you
+            were typing is kept. {readError}
           </p>
         )}
         {available && (
@@ -236,8 +237,7 @@ export function TasksScreen({ embedded }: { embedded?: boolean } = {}) {
               <section className="task-delete-confirmation" aria-label={`Delete ${deleting.title}`}>
                 <strong>Delete “{deleting.title}” permanently?</strong>
                 <p>
-                  This removes the task and syncs its deletion to your enrolled devices. You can
-                  mark it done instead to keep it.
+                  This deletes the task from all your devices. To keep it, mark it done instead.
                 </p>
                 {error && <p role="alert">{error}</p>}
                 <div className="page-actions">

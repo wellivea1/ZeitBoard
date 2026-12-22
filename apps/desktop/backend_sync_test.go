@@ -223,7 +223,7 @@ func TestConfigureBackendSyncRejectsInsecureRemoteTLS(t *testing.T) {
 		EnrollmentSecret:   "enroll-secret",
 		InsecureSkipVerify: true,
 	})
-	if err == nil || !strings.Contains(err.Error(), "localhost development") {
+	if err == nil || !strings.Contains(err.Error(), "on this computer can go without") {
 		t.Fatalf("expected localhost-only TLS bypass error, got %v", err)
 	}
 }
@@ -303,7 +303,7 @@ func TestSyncNowSurfacesPushConflictWithoutCrashing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if status.Status != "error" || !strings.Contains(status.LastError, "HTTP 409") || status.PendingPushCount != 1 {
+	if status.Status != "error" || !strings.Contains(status.LastError, "changed on your server meanwhile") || status.PendingPushCount != 1 {
 		t.Fatalf("conflict should be surfaced as sync status error: %#v", status)
 	}
 }
@@ -417,7 +417,7 @@ func TestPullRetainsOrphanCorrectionAndReportsWaitingForSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if status.Status != "error" || !strings.Contains(status.LastError, "waiting for the records they belong to") {
+	if status.Status != "error" || !strings.Contains(status.LastError, "waits for the rest of it") {
 		t.Fatalf("orphan correction must remain visible as waiting: %#v", status)
 	}
 	if status.PulledCount != 1 || status.SkippedCount != 1 {
@@ -533,7 +533,7 @@ func TestBackendProposalsListAndCrossDeviceDecision(t *testing.T) {
 	if proposal.Status != "pending" || proposal.DecisionToken != "one-use-token" {
 		t.Fatalf("pending proposal should carry the decision token: %#v", proposal)
 	}
-	if proposal.Title != "Place task “File taxes”" || proposal.Confidence != "Medium" {
+	if proposal.Title != "File taxes" || proposal.Confidence != "Medium" {
 		t.Fatalf("proposal should be humanized from the payload and named by the task's title: %#v", proposal)
 	}
 	if len(proposal.ReasonLabels) == 0 {
@@ -866,7 +866,7 @@ func serverRhythmProjection(summary string) *estimation.RhythmProjection {
 }
 
 // A proposal for a task this computer does not hold names no task. The Plan
-// page once showed `Place task "task_555ca22008a4590d"` for an assistant
+// page once showed "task_555ca22008a4590d" as the title of an assistant
 // proposal, while the rail named the same task by its title.
 func TestAProposalForATaskNotHeldHereNamesNoTask(t *testing.T) {
 	record := backendProposalRecord{
@@ -876,7 +876,7 @@ func TestAProposalForATaskNotHeldHereNamesNoTask(t *testing.T) {
 			"start_at": "2026-10-25T22:30:00Z", "end_at": "2026-10-26T00:00:00Z",
 		}}}}),
 	}
-	if title := backendProposalDTO(record, map[string]string{"task_other_01": "File taxes"}).Title; title != "Place task" {
+	if title := backendProposalDTO(record, map[string]string{"task_other_01": "File taxes"}).Title; title != "A task that is not on this computer" {
 		t.Errorf("titled %q", title)
 	}
 }

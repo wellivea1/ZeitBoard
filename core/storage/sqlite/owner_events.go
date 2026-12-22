@@ -30,8 +30,8 @@ const (
 )
 
 var (
-	ErrOwnerEventNotFound = errors.New("that event is no longer here")
-	ErrOwnerEventChanged  = errors.New("that event changed meanwhile; look at it again before changing it")
+	ErrOwnerEventNotFound = errors.New("That event is no longer here.")
+	ErrOwnerEventChanged  = errors.New("That event changed meanwhile. Open it again before changing it.")
 )
 
 func (s *Store) initializeOwnerEvents(ctx context.Context) error {

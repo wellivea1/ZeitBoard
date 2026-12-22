@@ -94,8 +94,8 @@ describe("SharingScreen", () => {
   // "Sync is off" and "your server's portal is off" are different problems with
   // different fixes, and the screen has to say which.
   it.each([
-    ["off", "Turn on backend sync", "Sync is off"],
-    ["unavailable", "portal is switched off", "Portal switched off"],
+    ["off", "Connect it in Settings", "No server yet"],
+    ["unavailable", "Turn shared pages on there", "Shared pages are off"],
   ])("distinguishes the %s state", async (status, message, transport) => {
     mount({
       GetBackendShareLinks: async () => ({
@@ -145,7 +145,7 @@ describe("SharingScreen", () => {
     fireEvent.change(screen.getByLabelText(/Passcode/), { target: { value: "long-enough" } });
     fireEvent.click(screen.getByRole("button", { name: "Create link" }));
 
-    expect(await screen.findByText(/can show it again/i)).toBeVisible();
+    expect(await screen.findByText(/cannot be shown again/i)).toBeVisible();
     expect(screen.getByText("https://share.example.test/p/opaque-token")).toBeVisible();
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({ label: "Clinician", passcode: "long-enough" }),
@@ -154,7 +154,7 @@ describe("SharingScreen", () => {
 
   // Revoking stops access. Erasing removes the record that the link existed,
   // and must not be reachable by the same single click.
-  it("asks for the link id before erasing the record", async () => {
+  it("asks for DELETE before erasing the record", async () => {
     const erase = vi.fn(async () => connected({ links: [] }));
     mount({ GetBackendShareLinks: async () => connected(), EraseBackendShareLink: erase });
     render(<SharingScreen />);
@@ -164,13 +164,13 @@ describe("SharingScreen", () => {
     const confirm = within(panel).getByRole("button", { name: "Delete record" });
     expect(confirm).toBeDisabled();
 
-    fireEvent.change(within(panel).getByLabelText("Type prof_abc123 to confirm"), {
+    fireEvent.change(within(panel).getByLabelText("Type DELETE to confirm"), {
       target: { value: "wrong" },
     });
     expect(confirm).toBeDisabled();
 
-    fireEvent.change(within(panel).getByLabelText("Type prof_abc123 to confirm"), {
-      target: { value: "prof_abc123" },
+    fireEvent.change(within(panel).getByLabelText("Type DELETE to confirm"), {
+      target: { value: "DELETE" },
     });
     expect(confirm).toBeEnabled();
     fireEvent.click(confirm);
@@ -217,7 +217,7 @@ describe("SharingScreen", () => {
     fireEvent.change(screen.getByLabelText(/Passcode/), { target: { value: "long-enough" } });
     fireEvent.click(doses);
     fireEvent.click(screen.getByRole("button", { name: "Create link" }));
-    await screen.findByText(/can show it again/i);
+    await screen.findByText(/cannot be shown again/i);
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({
         grants: expect.objectContaining({ wakingWindows: true, skippedDoses: true }),

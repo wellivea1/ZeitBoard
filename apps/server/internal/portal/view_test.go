@@ -39,7 +39,7 @@ func TestFreshnessLadder(t *testing.T) {
 	if stale.Unavailable {
 		t.Error("7-hour-old snapshot was withheld; it should show with a caution")
 	}
-	if !strings.Contains(stale.Detail, "not refreshed recently") {
+	if !strings.Contains(stale.Detail, "not been updated for a while") {
 		t.Errorf("stale detail does not warn the reader: %q", stale.Detail)
 	}
 
@@ -206,7 +206,7 @@ func TestPastWindowsAreNotRendered(t *testing.T) {
 	if view.LikelyAwake {
 		t.Error("state says awake though no window contains now")
 	}
-	if !strings.Contains(view.Detail, "next likely waking window") {
+	if !strings.Contains(view.Detail, "next likely to be awake") {
 		t.Errorf("detail does not point at the next window: %q", view.Detail)
 	}
 }

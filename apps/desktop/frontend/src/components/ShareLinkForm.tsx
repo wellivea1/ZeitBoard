@@ -39,11 +39,10 @@ export function ShareLinkForm({
     return (
       <section className="sharing-created" aria-labelledby="sharing-created-title">
         <p className="section-kicker">Copy it now</p>
-        <h3 id="sharing-created-title">Your link exists once</h3>
+        <h3 id="sharing-created-title">This address is shown once</h3>
         <p>
-          Your server keeps only a scrambled copy of this address, so nothing — not this app, not
-          the server — can show it again. Copy it now and send it with the passcode by a different
-          route.
+          Your server keeps only a scrambled copy, so it cannot be shown again. Copy it now, and
+          send the passcode separately.
         </p>
         <output className="sharing-created-url">{created.linkUrl}</output>
         {created.expiresLabel && <p className="sharing-created-expiry">{created.expiresLabel}</p>}

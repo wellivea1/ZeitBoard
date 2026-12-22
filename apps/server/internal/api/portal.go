@@ -71,9 +71,9 @@ func WithPortal(cfg PortalConfig) Option {
 // sharingDisclosure is required by exposure-gate item 7. It states the
 // measured uncertainty and the residual risk of live sharing in the same
 // breath as the link, so an owner cannot create one without seeing both.
-const sharingDisclosure = "Anyone with this link and passcode can see broad windows when you are likely awake, and can watch those windows change over time. " +
-	"The estimate is often off by about 2 hours and sometimes more. " +
-	"Screenshots and anything a recipient remembers cannot be revoked."
+const sharingDisclosure = "Anyone with this link and its passcode can see roughly when you are likely to be awake, and can watch how that changes over time. " +
+	"The forecast is often off by about 2 hours, and sometimes more. " +
+	"You can revoke the link, but not a screenshot or what someone remembers."
 
 type createPortalProfileRequest struct {
 	Label         string        `json:"label"`

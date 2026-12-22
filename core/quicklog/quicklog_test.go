@@ -62,7 +62,7 @@ func TestAPredictedOnsetIsOfferedAndLabelled(t *testing.T) {
 	if !wake.SuggestionIsPrediction {
 		t.Fatal("the prediction is not marked as one; a reader would take it for a record")
 	}
-	if !strings.Contains(wake.Reason, "prediction, not a record") {
+	if !strings.Contains(wake.Reason, "when the forecast expected it") {
 		t.Errorf("reason %q does not say the prefill is a guess", wake.Reason)
 	}
 }
@@ -91,9 +91,9 @@ func TestImplausiblePairsStopAndAsk(t *testing.T) {
 		{"shorter than a night", -90 * time.Minute, quicklog.OutcomeConfirmShort, "nap"},
 		// Past the fourteen-hour ceiling core/inference uses. Almost always a
 		// missed wake tap rather than a very long night.
-		{"longer than any episode", -16 * time.Hour, quicklog.OutcomeConfirmLong, "wake tap was missed"},
+		{"longer than any episode", -16 * time.Hour, quicklog.OutcomeConfirmLong, "Check both times"},
 		// Old enough that "now" says nothing about when they woke.
-		{"left running for a day", -30 * time.Hour, quicklog.OutcomeConfirmStale, "probably not when you woke"},
+		{"left running for a day", -30 * time.Hour, quicklog.OutcomeConfirmStale, "When did you wake?"},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			wake := quicklog.ResolveWake(quicklog.WakeInput{Now: now, Pending: pendingAt(testCase.offset)})
@@ -158,7 +158,7 @@ func TestASecondSleepTapReplacesAndSaysSo(t *testing.T) {
 	if !second.Replaced.StartedAt.Equal(now) {
 		t.Errorf("replaced time = %s, want the first tap", second.Replaced.StartedAt)
 	}
-	if !strings.Contains(second.Reason, "replacing") {
+	if !strings.Contains(second.Reason, "The earlier time is dropped") {
 		t.Errorf("reason %q does not mention the replacement", second.Reason)
 	}
 	if !second.Pending.StartedAt.Equal(now.Add(20 * time.Minute)) {

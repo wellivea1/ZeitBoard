@@ -249,7 +249,7 @@ func estimateOrderedEpisodes(episodes, every []domain.SleepSession, asOf time.Ti
 			Interval:    sleepInterval,
 			Confidence:  model.confidence,
 			EstimateID:  id,
-			Explanation: "Robust projection from recent principal sleep-start trajectory; bounds widen with forecast distance.",
+			Explanation: "Likely sleep. The range widens the further ahead it is.",
 		})
 		estimate.PredictedWakingWindows = append(estimate.PredictedWakingWindows, domain.AvailabilityWindow{
 			ID:          domain.AvailabilityWindowID(fmt.Sprintf("%s-wake-%d", id, horizon)),
@@ -257,7 +257,7 @@ func estimateOrderedEpisodes(episodes, every []domain.SleepSession, asOf time.Ti
 			Interval:    wakeInterval,
 			Confidence:  model.confidence,
 			EstimateID:  id,
-			Explanation: "Conservative waking window between uncertain wake and next projected sleep.",
+			Explanation: "Likely awake, leaving out the hours that could go either way.",
 		})
 	}
 	return estimate, model, nil
@@ -333,14 +333,14 @@ func fitOrderedEpisodes(episodes, every []domain.SleepSession, config Config) (f
 	if period < config.MinimumPeriod || period > config.MaximumPeriod {
 		return fittedEpisodeModel{}, &EstimationRefusal{
 			Code: RefusalUnsupportedInput,
-			Message: fmt.Sprintf("Your recent nights read as a cycle of %.1f hours. ZeitBoard has only been checked on cycles of %.0f to %.0f hours.",
+			Message: fmt.Sprintf("By your recent nights, your day is %.1f hours long. ZeitBoard has only been checked for days of %.0f to %.0f hours.",
 				period.Hours(), config.MinimumPeriod.Hours(), config.MaximumPeriod.Hours()),
 		}
 	}
 	confidence := assessConfidence(episodes, fit.residualMAD, fit.slopeChange)
 	if len(episodes) < offered {
 		confidence.Reasons = append(confidence.Reasons,
-			fmt.Sprintf("fitted to the %d nights since a gap the cycles could not be counted across", len(episodes)))
+			fmt.Sprintf("only the %d nights since a gap in your records are used", len(episodes)))
 	}
 	return fittedEpisodeModel{onset: fit, period: period, confidence: confidence, episodes: episodes, indices: counted.indices}, nil
 }
@@ -634,11 +634,11 @@ func assessConfidence(episodes []domain.SleepSession, residualMADHours, slopeCha
 			confirmed++
 		}
 	}
-	reasons := []string{fmt.Sprintf("%d usable principal sleep episodes", len(episodes))}
+	reasons := []string{fmt.Sprintf("%d nights of main sleep are used", len(episodes))}
 	if confirmed > 0 {
-		reasons = append(reasons, fmt.Sprintf("%d user-confirmed sleep starts", confirmed))
+		reasons = append(reasons, fmt.Sprintf("you entered or confirmed %d of them", confirmed))
 	}
-	reasons = append(reasons, fmt.Sprintf("robust residual spread about %s", hoursDuration(residualMADHours).Round(time.Minute)))
+	reasons = append(reasons, fmt.Sprintf("they fall within about %d minutes of a steady rhythm", int(hoursDuration(residualMADHours).Round(5*time.Minute)/time.Minute)))
 	level := domain.ConfidenceLow
 	if len(episodes) >= 12 && residualMADHours <= 0.5 {
 		level = domain.ConfidenceHigh
@@ -647,10 +647,10 @@ func assessConfidence(episodes []domain.SleepSession, residualMADHours, slopeCha
 	}
 	if !math.IsNaN(slopeChangeHours) && slopeChangeHours >= 0.5 {
 		level = domain.ConfidenceLow
-		reasons = append(reasons, fmt.Sprintf("recent and earlier sleep-start slopes differ by about %s per cycle", hoursDuration(slopeChangeHours).Round(time.Minute)))
+		reasons = append(reasons, fmt.Sprintf("your rhythm has changed speed by about %d minutes a day", int(hoursDuration(slopeChangeHours).Round(5*time.Minute)/time.Minute)))
 	} else if !math.IsNaN(slopeChangeHours) && slopeChangeHours >= 0.25 && level == domain.ConfidenceHigh {
 		level = domain.ConfidenceMedium
-		reasons = append(reasons, "recent sleep-start drift differs from the earlier segment")
+		reasons = append(reasons, "your rhythm has changed speed a little")
 	}
 	return domain.InferenceConfidence{Level: level, Reasons: reasons}
 }

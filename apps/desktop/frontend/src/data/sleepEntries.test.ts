@@ -189,7 +189,7 @@ describe("sleep entry adapter", () => {
     });
     expect(unsaid?.entries[0]?.canUndo).toBe(false);
     await expect(undoSleepCorrection("obs_sleep_01", "token", {})).rejects.toThrow(
-      "Undoing a sleep edit is unavailable.",
+      /ZeitBoard app, not in a preview/,
     );
   });
 

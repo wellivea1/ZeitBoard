@@ -184,9 +184,7 @@ describe("BackendProposalsProvider", () => {
     fireEvent.click(button);
 
     expect(decide).toHaveBeenCalledTimes(1);
-    expect(
-      await screen.findByText("Another proposal decision is already in progress."),
-    ).toBeVisible();
+    expect(await screen.findByText("Your last answer is still being saved.")).toBeVisible();
 
     resolveDecision({ ...summary, status: "ok", proposals: [] });
     await waitFor(() => expect(screen.getByText("approved")).toBeVisible());

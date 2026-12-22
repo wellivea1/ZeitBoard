@@ -103,11 +103,6 @@ function useHomeMedications() {
   return { data, busy, available, log };
 }
 
-// The contract's wording is complete; a footer only needs the number.
-function compactDrift(label: string) {
-  return label.replace(/ minutes per observed sleep cycle$/, " min per cycle");
-}
-
 export function HomeScreen() {
   const { overview, mode, outlook, loading } = useHomeProjection();
   // It starts today and runs 72 hours ahead, so like the lead it is read again
@@ -157,7 +152,7 @@ export function HomeScreen() {
             {hasEstimate && overview.freshness.trusted && (
               <span>{overview.freshness.ageLabel}</span>
             )}
-            {hasEstimate && <span>Drift {compactDrift(overview.drift.label)}</span>}
+            {hasEstimate && <span>Moving {overview.drift.label}</span>}
             {hasEstimate && <a href="#/rhythm">How this is worked out</a>}
           </p>
         </div>
@@ -191,14 +186,13 @@ export function HomeScreen() {
           </section>
           <Notice id="home.estimate">
             <p>
-              Estimated from your sleep records, not measured: nothing here reads circadian phase.
+              This is worked out from the sleep you record. It does not measure your body clock.
             </p>
             <p>
-              The model's fit to recent records is rated{" "}
-              <strong>{overview.confidence.level}</strong>, but that rating has not ranked forecasts
-              reliably. Go by the range and the age of your records.
+              The times are ranges: the wider the range, the less sure the forecast. It is only as
+              good as your latest records.
             </p>
-            <p>Kept on this computer, and synced only to your own server if you turn sync on.</p>
+            <p>Your records stay on this computer, and on your own server if you connect one.</p>
           </Notice>
           <HomeSharing freshness={overview.freshness} />
         </>

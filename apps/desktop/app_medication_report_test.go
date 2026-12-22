@@ -80,13 +80,13 @@ func TestMedicationClinicianReportUsesRealRecordsAndEnforcesRedaction(t *testing
 	if report.Summary.RecordedScheduled != 2 || report.Summary.RecordedTaken != 1 || report.Summary.RecordedSkipped != 1 || report.Summary.ExcludedEvents != 1 {
 		t.Fatalf("recorded adherence counts = %#v", report.Summary)
 	}
-	if len(report.Adherence) != 1 || report.Adherence[0].MedicationLabel != "Medication 1" || !strings.Contains(report.Adherence[0].Summary, "No unlogged dose is counted as missed") {
+	if len(report.Adherence) != 1 || report.Adherence[0].MedicationLabel != "Medication 1" || !strings.Contains(report.Adherence[0].Summary, "A dose nobody recorded is not counted as missed") {
 		t.Fatalf("adherence summary = %#v", report.Adherence)
 	}
 	if len(report.Associations) != 1 || report.Associations[0].Status != "available" || len(report.Associations[0].Context) != 1 {
 		t.Fatalf("association = %#v", report.Associations)
 	}
-	if !strings.Contains(report.Associations[0].Message, "does not establish cause") || report.Associations[0].Context[0].Note != "" {
+	if !strings.Contains(report.Associations[0].Message, "does not show that the medication caused it") || report.Associations[0].Context[0].Note != "" {
 		t.Fatalf("association boundary = %#v", report.Associations[0])
 	}
 	if !reportLegendHas(report.Actogram.Legend, "medication_taken") || !reportLegendHas(report.Actogram.Legend, "medication_skipped") || !reportLegendHas(report.Actogram.Legend, "medication_start") || !reportLegendHas(report.Actogram.Legend, "context_forced_schedule") || reportLegendHas(report.Actogram.Legend, "forecast") {
@@ -117,8 +117,8 @@ func TestMedicationClinicianReportUsesRealRecordsAndEnforcesRedaction(t *testing
 	if strings.TrimSpace(exported.HTML) != exported.HTML {
 		t.Fatal("printable export was not returned as a canonical HTML document")
 	}
-	if !strings.Contains(exported.HTML, "Clinical chart text alternative for every calendar row") ||
-		!strings.Contains(exported.HTML, "Clinician-entered medication guidance omitted") {
+	if !strings.Contains(exported.HTML, "The chart as text, one day to a row") ||
+		!strings.Contains(exported.HTML, "Clinician&#39;s instructions") {
 		t.Fatal("printable export omitted its full chart alternative or mandatory redaction")
 	}
 	for _, private := range []string{"Private & clinical label", "private taken note", "private light intervention context"} {
@@ -230,7 +230,7 @@ func TestMedicationClinicianReportDoublePlotShowsEachDayThenTheNext(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(html, `class="track double"`) || !strings.Contains(html, "double plot, 48 hours a row") {
+	if !strings.Contains(html, `class="track double"`) || !strings.Contains(html, ", and shows two days") {
 		t.Fatal("export does not draw the double plot")
 	}
 	// Nine hours on the axis, each over its rule: midnight a quarter of a day in.
@@ -277,7 +277,7 @@ func TestMedicationClinicianReportDriftUsesOnlySelectedRange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if report.Drift.Status != "estimated" || !strings.Contains(report.Drift.SlopeLabel, "+30") || len(report.Drift.Points) != 7 {
+	if report.Drift.Status != "estimated" || !strings.Contains(report.Drift.SlopeLabel, "30 minutes later") || len(report.Drift.Points) != 7 {
 		t.Fatalf("selected-range drift = %#v", report.Drift)
 	}
 	for _, point := range report.Drift.Points {

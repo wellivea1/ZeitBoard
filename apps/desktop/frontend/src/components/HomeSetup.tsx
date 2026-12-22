@@ -23,7 +23,7 @@ const ways: Way[] = [
   },
   {
     title: "Sync from your phone",
-    body: "The Android companion reads Health Connect and sends each night through your own ZeitBoard server.",
+    body: "The Android app can record sleep and read it from your watch. Nights reach this computer through your own server.",
     link: { href: "#/settings/sync", label: "Set up sync" },
   },
 ];

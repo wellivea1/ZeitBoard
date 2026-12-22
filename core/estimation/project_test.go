@@ -20,7 +20,7 @@ func TestProjectDerivesDriftFromTheEngine(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := projection.SlopeLabel; got != "+60 min per cycle" {
+	if got := projection.SlopeLabel; got != "about 60 minutes later each day" {
 		t.Fatalf("slope label = %q", got)
 	}
 	if len(projection.DriftPoints) != 12 {
@@ -90,7 +90,7 @@ func TestAChartIsDrawnFromTheNightsSinceAGap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if projection.SlopeLabel != "+180 min per cycle" {
+	if projection.SlopeLabel != "about 180 minutes later each day" {
 		t.Errorf("slope label = %q, want the 27-hour rhythm's", projection.SlopeLabel)
 	}
 	if len(projection.DriftPoints) != len(since) || projection.DriftPoints[0].ID != "drift-since-00" {
@@ -114,7 +114,7 @@ func TestProjectReportsEarlierDriftSign(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := projection.SlopeLabel; got != "-60 min per cycle" {
+	if got := projection.SlopeLabel; got != "about 60 minutes earlier each day" {
 		t.Fatalf("slope label = %q", got)
 	}
 	if projection.DriftConfidence != "High" && projection.DriftConfidence != "Medium" && projection.DriftConfidence != "Low" {
@@ -185,7 +185,7 @@ func TestProjectWritesItsLabelsOnTheCallersClock(t *testing.T) {
 		t.Errorf("twenty-four-hour onset = %q", got)
 	}
 	for _, row := range twentyFour.ForecastRows {
-		if strings.Contains(row.StartLabel, "M ") || strings.HasSuffix(row.WakeLabel, "M latest") {
+		if strings.Contains(row.StartLabel, "M ") || strings.HasSuffix(row.WakeLabel, "M at the latest") {
 			t.Errorf("forecast row on a twelve-hour clock: %q, %q", row.StartLabel, row.WakeLabel)
 		}
 	}

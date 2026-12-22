@@ -1,3 +1,4 @@
+import { decisionButton, decisionState } from "../data/decisionWords";
 import { reviewIsPending, reviewStatus } from "../data/reviewQueue";
 import { usePendingApprovalsCount } from "../state/approvalQueue";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
@@ -30,7 +31,7 @@ interface ChatMessage {
 }
 
 const examplePrompts = [
-  "What's my next good window?",
+  "When is my next free stretch?",
   "Which days this week am I awake in office hours?",
   "When am I likely to fall asleep tonight?",
 ];
@@ -45,7 +46,7 @@ function backendLabel(status: AssistantStatus | undefined): { text: string; mode
       return { text: "ChatGPT · choose a model", mode: "connected" };
     return { text: "ChatGPT · not signed in", mode: "connected" };
   }
-  if (!status.configured) return { text: "Connected · no provider", mode: "connected" };
+  if (!status.configured) return { text: "Connected · no assistant set up", mode: "connected" };
   return { text: `Connected: ${status.provider ?? "provider"}`, mode: "connected" };
 }
 
@@ -136,7 +137,7 @@ function ActionCard({
               disabled={busy}
               onClick={() => onDecide(proposal, "rejected")}
             >
-              Reject
+              {decisionButton("rejected")}
             </button>
             <button
               className="button primary"
@@ -144,11 +145,11 @@ function ActionCard({
               disabled={busy}
               onClick={() => onDecide(proposal, "approved")}
             >
-              Approve
+              {decisionButton("approved")}
             </button>
           </>
         ) : (
-          <span className="task-chip">{reviewStatus(proposal)}</span>
+          <span className="task-chip">{decisionState(reviewStatus(proposal))}</span>
         )}
       </footer>
     </article>
@@ -165,7 +166,7 @@ function ChatEmpty({
 }) {
   let text: ReactNode;
   if (!status?.enabled) {
-    text = status?.message ?? "Connect your self-hosted backend in Settings to start chatting.";
+    text = status?.message ?? "Connect your own server under Settings › Sync to start.";
   } else if (usesChatGPTPlan(status) && !status.configured) {
     text = (
       <>
@@ -175,7 +176,7 @@ function ChatEmpty({
     );
   } else {
     text =
-      "Ask about your rhythm, or have the assistant propose schedule changes — every change waits for your approval.";
+      "Ask about your sleep or your plans, or ask it to find a time for something. Nothing changes until you accept it.";
   }
   return (
     <div className="assistant-empty">
@@ -302,7 +303,7 @@ export function AssistantRail({ open, onClose }: { open: boolean; onClose: () =>
     void decideProposal(proposal, decision).then(
       (result) =>
         noteFor(result.decisionNote ?? (result.status === "error" ? (result.message ?? "") : "")),
-      () => noteFor("The decision could not be recorded."),
+      () => noteFor("Your answer could not be saved. Try again."),
     );
   };
 
@@ -394,7 +395,9 @@ export function AssistantRail({ open, onClose }: { open: boolean; onClose: () =>
               value={draft}
               rows={1}
               maxLength={2000}
-              placeholder={status?.enabled ? "Message the assistant" : "Assistant offline"}
+              placeholder={
+                status?.enabled ? "Message the assistant" : "The assistant is not available"
+              }
               disabled={busy || !status?.enabled}
               aria-label="Message the assistant"
               onChange={(event) => setDraft(event.target.value)}
@@ -417,20 +420,20 @@ export function AssistantRail({ open, onClose }: { open: boolean; onClose: () =>
               </button>
             </p>
           )}
-          <p className="assistant-disclaimer">
-            Manages your schedule via approvals. Not medical advice.
-          </p>
+          <p className="assistant-disclaimer">It suggests, and you decide. Not medical advice.</p>
         </>
       ) : (
         <div className="assistant-transcript assistant-queue" role="tabpanel">
           {queue.status === "off" && (
-            <p className="assistant-empty">Turn on backend sync to see synced proposals here.</p>
+            <p className="assistant-empty">Connect your own server to see its suggestions here.</p>
           )}
           {queue.status === "error" && (
-            <p className="assistant-empty">{queue.message ?? "The queue is unreachable."}</p>
+            <p className="assistant-empty">
+              {queue.message ?? "Your server could not be reached."}
+            </p>
           )}
           {queue.status === "ok" && pendingQueue.length === 0 && (
-            <p className="assistant-empty">Nothing waiting for approval.</p>
+            <p className="assistant-empty">Nothing is waiting for you.</p>
           )}
           {pendingQueue.map((proposal) => (
             <ActionCard

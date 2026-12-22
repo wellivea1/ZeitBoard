@@ -43,8 +43,8 @@ export function BatchReview({ onClose }: { onClose: () => void }) {
     <section className="batch-review" aria-labelledby="batch-review-title">
       <h3 id="batch-review-title">Review together</h3>
       <p>
-        Each was planned leaving room for the others, so they are decided in one step. If anything
-        changes first, none is, and you can review them again.
+        They were planned around each other, so they are accepted or declined together. If anything
+        changes first, none is, and you can look again.
       </p>
       <ul>
         {local.pending.map((proposal) => {
@@ -80,7 +80,7 @@ export function BatchReview({ onClose }: { onClose: () => void }) {
           onClick={() => void decide("approved")}
         >
           {local.busyProposalId === "batch"
-            ? "Recording…"
+            ? "Saving…"
             : `${decisionButton("approved")} ${chosen.length}`}
         </button>
         <button

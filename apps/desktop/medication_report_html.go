@@ -24,7 +24,6 @@ type medicationReportHTMLDriftPoint struct {
 	Day        string
 	OnsetLabel string
 	Source     string
-	Confidence string
 	X          float64
 	ObservedY  float64
 	FitY       float64
@@ -151,7 +150,7 @@ func medicationReportHTMLDrift(drift MedicationClinicalDriftDTO) ([]medicationRe
 			x += float64(index) / float64(len(drift.Points)-1) * 680
 		}
 		points = append(points, medicationReportHTMLDriftPoint{
-			Day: point.Day, OnsetLabel: point.OnsetLabel, Source: point.Source, Confidence: point.Confidence,
+			Day: point.Day, OnsetLabel: point.OnsetLabel, Source: point.Source,
 			X: math.Round(x*100) / 100, ObservedY: math.Round(mapY(point.OnsetHour)*100) / 100, FitY: math.Round(mapY(point.FitHour)*100) / 100,
 			BandLowY: math.Round(mapY(point.BandLowHour)*100) / 100, BandHighY: math.Round(mapY(point.BandHighHour)*100) / 100,
 		})
@@ -178,7 +177,7 @@ const medicationClinicalReportTemplate = `<!doctype html>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
-  <title>Sleep and medication context report</title>
+  <title>Sleep and medication report</title>
   <style>
     :root { color-scheme: light; font-family: Inter, "Segoe UI", Arial, sans-serif; color: #17211c; background: #fff; }
     * { box-sizing: border-box; }
@@ -250,27 +249,27 @@ const medicationClinicalReportTemplate = `<!doctype html>
 <body>
 <main>
   <header>
-    <h1>Sleep and medication context report</h1>
-    <p>Owner-generated local record for clinical review. This artifact contains observations and descriptive projections, not instructions.</p>
+    <h1>Sleep and medication report</h1>
+    <p>Made by the person it describes, from their own records in ZeitBoard. It shows what was recorded and gives no instructions.</p>
     <dl class="report-meta">
-      <div><dt>Row-date range</dt><dd>{{.Report.Range.Label}}</dd></div>
-      <div><dt>Clinical row</dt><dd>{{.Report.Range.DayStartLabel}}{{if .Double}}; double plot, 48 hours a row{{end}}</dd></div>
-      <div><dt>Generated</dt><dd>{{.Report.GeneratedLabel}}</dd></div>
-      <div><dt>Completeness</dt><dd>{{title .Report.Status}}</dd></div>
+      <div><dt>Days covered</dt><dd>{{.Report.Range.Label}}</dd></div>
+      <div><dt>Each row runs</dt><dd>{{.Report.Range.DayStartLabel}}{{if .Double}}, and shows two days{{end}}</dd></div>
+      <div><dt>Made on</dt><dd>{{.Report.GeneratedLabel}}</dd></div>
+      <div><dt>Sleep records</dt><dd>{{if eq .Report.Status "ready"}}Every day has some{{else if eq .Report.Status "partial"}}Some days have none{{else}}None in these days{{end}}</dd></div>
     </dl>
-    <p class="print-help">Open this file in a browser and use Print to create a PDF. No network connection is used.</p>
-    <p class="notice"><strong>Interpretation boundary.</strong> {{.Report.Notice}}</p>
-    <h2>Applied redactions</h2>
+    <p class="print-help">To make a PDF, open this file in a browser and print it. It works without the internet.</p>
+    <p class="notice"><strong>How to read this.</strong> {{.Report.Notice}}</p>
+    <h2>Left out of this report</h2>
     <ul class="redactions">{{range .Report.Redactions}}<li>{{.}}</li>{{end}}</ul>
   </header>
 
   <section>
-    <h2>Range summary</h2>
+    <h2>In short</h2>
     <div class="summary-grid">
-      <div><strong>{{.Report.Summary.CalendarRows}}</strong><span>calendar rows</span></div>
-      <div><strong>{{.Report.Summary.ObservedSleepSegments}}</strong><span>recorded sleep segments</span></div>
-      <div><strong>{{.Report.Summary.NoDataRows}}</strong><span>rows with no sleep data</span></div>
-      <div><strong>{{.Report.Summary.MedicationEvents}}</strong><span>included medication events</span></div>
+      <div><strong>{{.Report.Summary.CalendarRows}}</strong><span>days</span></div>
+      <div><strong>{{.Report.Summary.ObservedSleepSegments}}</strong><span>recorded sleeps</span></div>
+      <div><strong>{{.Report.Summary.NoDataRows}}</strong><span>days with no recorded sleep</span></div>
+      <div><strong>{{.Report.Summary.MedicationEvents}}</strong><span>doses shown</span></div>
     </div>
     <p>{{.Report.Message}}</p>
   </section>
@@ -278,14 +277,14 @@ const medicationClinicalReportTemplate = `<!doctype html>
   {{range .Months}}
   <section class="month">
     <div class="month-heading"><h2>{{.Label}}</h2></div>
-    <div class="axis"><span>Row date</span><svg class="ticks" viewBox="0 0 240 8" aria-hidden="true">{{range $.Ticks}}<text x="{{.X}}" y="7" text-anchor="{{.Anchor}}">{{.Label}}</text>{{end}}</svg></div>
+    <div class="axis"><span>Date</span><svg class="ticks" viewBox="0 0 240 8" aria-hidden="true">{{range $.Ticks}}<text x="{{.X}}" y="7" text-anchor="{{.Anchor}}">{{.Label}}</text>{{end}}</svg></div>
     {{range .Rows}}
     <div class="actogram-row{{if .Weekend}} weekend{{end}}">
       <span class="date">{{.DayLabel}}</span>
       <div class="track{{if $.Double}} double{{end}}">
-        <svg viewBox="0 0 240 12" role="img" aria-label="{{.CivilDate}}: {{if .NoData}}no recorded sleep{{else}}{{len .Sleep}} sleep segment(s){{end}}, {{len .Annotations}} annotation(s)">
+        <svg viewBox="0 0 240 12" role="img" aria-label="{{.CivilDate}}: {{if .NoData}}no recorded sleep{{else}}{{len .Sleep}} recorded or forecast sleeps{{end}}, {{len .Annotations}} other marks">
           {{if .NoData}}<text class="no-data" x="4" y="9">no data</text>{{end}}
-          {{range .Sleep}}<rect class="{{.Kind}}" x="{{chartX .StartPercent}}" y="3" width="{{chartW .WidthPercent}}" height="6"><title>{{.StartLabel}} to {{.WakeLabel}}; {{.Source}}; {{.Confidence}} confidence</title></rect>{{end}}
+          {{range .Sleep}}<rect class="{{.Kind}}" x="{{chartX .StartPercent}}" y="3" width="{{chartW .WidthPercent}}" height="6"><title>{{.StartLabel}} to {{.WakeLabel}}; {{.Source}}</title></rect>{{end}}
           {{range .Annotations}}<line class="annotation {{.Kind}}" x1="{{chartX .PositionPercent}}" x2="{{chartX .PositionPercent}}" y1="1" y2="11"><title>{{.Label}} at {{.AtLabel}}{{with .Detail}}; {{.}}{{end}}</title></line>{{end}}
         </svg>
       </div>
@@ -296,13 +295,13 @@ const medicationClinicalReportTemplate = `<!doctype html>
   {{end}}
 
   <table class="sr-only">
-    <caption>Clinical chart text alternative for every calendar row</caption>
-    <thead><tr><th>Date</th><th>Sleep and forecast segments</th><th>Recorded timing annotations</th></tr></thead>
+    <caption>The chart as text, one day to a row</caption>
+    <thead><tr><th>Date</th><th>Sleep and forecast</th><th>Doses and disruptions</th></tr></thead>
     <tbody>
       {{range .TextRows}}
       <tr>
         <td>{{.CivilDate}}</td>
-        <td>{{if .Sleep}}{{range $index, $segment := .Sleep}}{{if $index}}; {{end}}{{$segment.StartLabel}} to {{$segment.WakeLabel}}, {{$segment.Source}}, {{$segment.Confidence}} confidence{{end}}{{else}}No recorded sleep{{end}}</td>
+        <td>{{if .Sleep}}{{range $index, $segment := .Sleep}}{{if $index}}; {{end}}{{$segment.StartLabel}} to {{$segment.WakeLabel}}, {{$segment.Source}}{{end}}{{else}}No recorded sleep{{end}}</td>
         <td>{{if .Annotations}}{{range $index, $annotation := .Annotations}}{{if $index}}; {{end}}{{$annotation.Label}} at {{$annotation.AtLabel}}{{with $annotation.Detail}}, {{.}}{{end}}{{end}}{{else}}None{{end}}</td>
       </tr>
       {{end}}
@@ -311,58 +310,58 @@ const medicationClinicalReportTemplate = `<!doctype html>
 
   <section>
     <h2>Sleep-onset drift</h2>
-    <p><strong>{{.Report.Drift.SlopeLabel}}</strong> | {{.Report.Drift.Confidence}} confidence. {{.Report.Drift.Summary}}</p>
+    <p>{{.Report.Drift.Summary}}</p>
     {{if .DriftPoints}}
-    <svg class="drift-chart" viewBox="0 0 720 180" role="img" aria-label="Observed sleep-onset drift and robust fitted trajectory">
-      <polygon class="drift-band" points="{{.DriftBand}}"><title>Ordinal uncertainty band from the current robust fit</title></polygon>
+    <svg class="drift-chart" viewBox="0 0 720 180" role="img" aria-label="When sleep began each day, and the trend through it">
+      <polygon class="drift-band" points="{{.DriftBand}}"><title>The range around the trend</title></polygon>
       {{range .ObservedSegments}}<line class="drift-observed" x1="{{.X1}}" y1="{{.Y1}}" x2="{{.X2}}" y2="{{.Y2}}" />{{end}}
       {{range .FitSegments}}<line class="drift-fit" x1="{{.X1}}" y1="{{.Y1}}" x2="{{.X2}}" y2="{{.Y2}}" />{{end}}
-      {{range .DriftPoints}}<circle class="drift-point" cx="{{.X}}" cy="{{.ObservedY}}" r="2.4"><title>{{.Day}} {{.OnsetLabel}}; {{.Source}}; {{.Confidence}} confidence</title></circle>{{end}}
+      {{range .DriftPoints}}<circle class="drift-point" cx="{{.X}}" cy="{{.ObservedY}}" r="2.4"><title>{{.Day}} {{.OnsetLabel}}; {{.Source}}</title></circle>{{end}}
     </svg>
     <table>
-      <thead><tr><th>Date</th><th>Observed onset</th><th>Source</th><th>Confidence</th></tr></thead>
-      <tbody>{{range .DriftPoints}}<tr><td>{{.Day}}</td><td>{{.OnsetLabel}}</td><td>{{.Source}}</td><td>{{.Confidence}}</td></tr>{{end}}</tbody>
+      <thead><tr><th>Date</th><th>Sleep began</th><th>Source</th></tr></thead>
+      <tbody>{{range .DriftPoints}}<tr><td>{{.Day}}</td><td>{{.OnsetLabel}}</td><td>{{.Source}}</td></tr>{{end}}</tbody>
     </table>
-    {{else}}<p>No drift series is available for the current effective sleep data.</p>{{end}}
+    {{else}}<p>There are too few nights in these days to draw a trend.</p>{{end}}
   </section>
 
   {{if .Report.Adherence}}
   <section>
-    <h2>Recorded adherence in rhythm context</h2>
-    <p>Only events explicitly marked scheduled contribute to taken/skipped counts. Absence of a log is never converted into a missed dose.</p>
+    <h2>Doses recorded, beside sleep</h2>
+    <p>Only doses marked as scheduled are counted as taken or skipped here. A dose nobody recorded is not counted as missed.</p>
     <table>
-      <thead><tr><th>Medication</th><th>Recorded scheduled</th><th>Taken</th><th>Skipped</th><th>As-needed records</th><th>Interpretation</th></tr></thead>
+      <thead><tr><th>Medication</th><th>Scheduled doses recorded</th><th>Taken</th><th>Skipped</th><th>As needed</th><th>In words</th></tr></thead>
       <tbody>{{range .Report.Adherence}}<tr><td>{{.MedicationLabel}}</td><td>{{.RecordedScheduled}}</td><td>{{.Taken}}</td><td>{{.Skipped}}</td><td>{{.AsNeeded}}</td><td>{{.Summary}}</td></tr>{{end}}</tbody>
     </table>
-    <h3>Event detail</h3>
+    <h3>Each dose</h3>
     <table>
-      <thead><tr><th>Civil time</th><th>Medication</th><th>Status</th><th>Schedule record</th><th>Wake context</th><th>Sleep context</th><th>Confidence</th><th>Note</th></tr></thead>
-      <tbody>{{range .Report.Events}}<tr><td>{{.CivilTime}}</td><td>{{.MedicationLabel}}</td><td>{{title .Status}}</td><td>{{.ScheduleContext}}</td><td>{{.WakeContext}}</td><td>{{.SleepContext}}</td><td>{{.Confidence}}</td><td>{{if .Note}}{{.Note}}{{else}}-{{end}}</td></tr>{{end}}</tbody>
+      <thead><tr><th>Time</th><th>Medication</th><th>Status</th><th>Schedule</th><th>After waking</th><th>Before sleep</th><th>Note</th></tr></thead>
+      <tbody>{{range .Report.Events}}<tr><td>{{.CivilTime}}</td><td>{{.MedicationLabel}}</td><td>{{title .Status}}</td><td>{{.ScheduleContext}}</td><td>{{.WakeContext}}</td><td>{{.SleepContext}}</td><td>{{if .Note}}{{.Note}}{{else}}-{{end}}</td></tr>{{end}}</tbody>
     </table>
   </section>
   {{end}}
 
   {{if .Report.Associations}}
   <section>
-    <h2>Temporal association around recorded starts</h2>
-    <p>These descriptive before/after segments do not isolate a medication effect. Simultaneous self-reported context is listed so it cannot be silently ignored.</p>
+    <h2>Sleep before and after a medication was started</h2>
+    <p>This does not show that a medication caused a change. Disruptions in the same weeks are listed, because they may have played a part.</p>
     {{range .Report.Associations}}
     <article class="association">
-      <h3>{{.MedicationLabel}} | start recorded {{.StartedLabel}}</h3>
+      <h3>{{.MedicationLabel}}, started {{.StartedLabel}}</h3>
       <p>{{.Message}}</p>
       <table>
-        <thead><tr><th>Segment</th><th>Usable episodes</th><th>Range</th><th>Descriptive slope</th><th>Confidence</th></tr></thead>
-        <tbody><tr><td>Before</td><td>{{.Before.EpisodeCount}}</td><td>{{.Before.RangeLabel}}</td><td>{{.Before.SlopeLabel}}</td><td>{{.Before.Confidence}}</td></tr><tr><td>After</td><td>{{.After.EpisodeCount}}</td><td>{{.After.RangeLabel}}</td><td>{{.After.SlopeLabel}}</td><td>{{.After.Confidence}}</td></tr></tbody>
+        <thead><tr><th></th><th>Nights</th><th>Dates</th><th>Sleep began</th></tr></thead>
+        <tbody><tr><td>Before</td><td>{{.Before.EpisodeCount}}</td><td>{{.Before.RangeLabel}}</td><td>{{.Before.SlopeLabel}}</td></tr><tr><td>After</td><td>{{.After.EpisodeCount}}</td><td>{{.After.RangeLabel}}</td><td>{{.After.SlopeLabel}}</td></tr></tbody>
       </table>
-      <h3>Simultaneous context and possible confounding</h3>
-      {{if .Context}}<ul class="context-list">{{range .Context}}<li><strong>{{.KindLabel}}</strong> | {{.RangeLabel}} | {{.TimingLabel}}{{with .Note}} | private note: {{.}}{{end}}</li>{{end}}</ul>{{else}}<p>No included self-reported context overlaps the descriptive comparison window.</p>{{end}}
+      <h3>Disruptions in the same weeks</h3>
+      {{if .Context}}<ul class="context-list">{{range .Context}}<li><strong>{{.KindLabel}}</strong>, {{.RangeLabel}}. {{.TimingLabel}}.{{with .Note}} Note: {{.}}{{end}}</li>{{end}}</ul>{{else}}<p>None noted.</p>{{end}}
     </article>
     {{end}}
   </section>
   {{end}}
 
   <footer class="footer">
-    <h2>Provenance and limitations</h2>
+    <h2>Where this comes from, and its limits</h2>
     <ul>{{range .Report.Provenance}}<li>{{.}}</li>{{end}}</ul>
     <p>{{.Report.Notice}}</p>
   </footer>

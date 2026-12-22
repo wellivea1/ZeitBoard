@@ -39,7 +39,7 @@ export function ShareLinkList({
         {data.status === "off"
           ? "Links you make appear here once sync is set up."
           : data.status === "unavailable"
-            ? "Links you make appear here once your server's portal is on."
+            ? "Links you make appear here once shared pages are turned on, on your server."
             : "Links you have made appear here when ZeitBoard's server answers."}
       </p>
     );
@@ -141,7 +141,7 @@ export function ShareLinkList({
             <ConfirmDelete
               question={`Delete the record of ${link.label}?`}
               action="Delete record"
-              word={link.profileId}
+              
               busy={busy}
               onConfirm={() => {
                 onErase(link.profileId, link.profileId);

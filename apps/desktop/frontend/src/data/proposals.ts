@@ -6,7 +6,13 @@ import {
 } from "./taskConflicts";
 import { proposalFixtures, unplacedTaskFixture } from "./fixture";
 import type { ConfidenceLevel } from "./overview";
-import { findWailsMethod, hasDesktopBridge, type WailsRoot } from "./wailsBridge";
+import {
+  findWailsMethod,
+  hasDesktopBridge,
+  needsApp,
+  unreadableAnswer,
+  type WailsRoot,
+} from "./wailsBridge";
 
 export type ProposalOrigin = "scheduler" | "assistant" | "sync_conflict";
 
@@ -241,11 +247,10 @@ export async function loadProposals(
 ): Promise<ProposalsResult> {
   const method = findWailsMethod(root, methodNames);
   if (!method && !hasDesktopBridge(root)) return { data: proposalsFixture, source: "fixture" };
-  if (!method)
-    throw new Error("The desktop proposal service is unavailable. It is retried shortly.");
+  if (!method) throw new Error(needsApp);
   const result = await method();
   const proposals = normalizeProposals(result);
-  if (!proposals) throw new Error("Proposal service returned an invalid response.");
+  if (!proposals) throw new Error(unreadableAnswer);
   return { data: proposals, source: proposals.fixtureMode ? "fixture" : "local" };
 }
 
@@ -275,10 +280,10 @@ export async function decideLocalProposal(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<LocalProposalDecisionResult> {
   const method = findWailsMethod(root, ["DecideLocalProposal"]);
-  if (!method) throw new Error("Local proposal decisions require the ZeitBoard desktop service.");
+  if (!method) throw new Error(needsApp);
   const result = normalizeDecisionResult(await method({ proposalId, decision }));
   if (!result || result.decision !== decision) {
-    throw new Error("Local proposal decision returned an invalid response.");
+    throw new Error(unreadableAnswer);
   }
   return result;
 }
@@ -294,7 +299,7 @@ export async function decideLocalProposals(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<LocalProposalDecisionResult[]> {
   const method = findWailsMethod(root, ["DecideLocalProposals"]);
-  if (!method) throw new Error("Local proposal decisions require the ZeitBoard desktop service.");
+  if (!method) throw new Error(needsApp);
   const value = await method({ proposalIds, decision });
   const decisions =
     isRecord(value) && Array.isArray(value.decisions)
@@ -304,7 +309,7 @@ export async function decideLocalProposals(
     decisions.length !== proposalIds.length ||
     decisions.some((result) => !result || result.decision !== decision)
   ) {
-    throw new Error("Local proposal decision returned an invalid response.");
+    throw new Error(unreadableAnswer);
   }
   return decisions as LocalProposalDecisionResult[];
 }
@@ -314,10 +319,10 @@ export async function undoLocalProposalDecision(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<LocalProposalDecisionResult> {
   const method = findWailsMethod(root, ["UndoLocalProposalDecision"]);
-  if (!method) throw new Error("Local proposal undo requires the ZeitBoard desktop service.");
+  if (!method) throw new Error(needsApp);
   const result = normalizeDecisionResult(await method({ proposalId }));
   if (!result || result.decision !== "undone") {
-    throw new Error("Local proposal undo returned an invalid response.");
+    throw new Error(unreadableAnswer);
   }
   return result;
 }

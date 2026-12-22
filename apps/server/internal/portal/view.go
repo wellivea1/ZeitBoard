@@ -207,20 +207,20 @@ func BuildView(snapshot Snapshot, now time.Time) AvailabilityView {
 	case snapshot.Status == StatusRefused:
 		view.Unavailable = true
 		view.Headline = "Availability cannot be estimated right now"
-		view.Detail = "There is not enough recent, consistent history to estimate a waking pattern. You can still reach out and agree on a time directly."
+		view.Detail = "There is not enough to go by just now. You can still reach out and agree on a time directly."
 		return view
 	case snapshot.Status == StatusInsufficientData || len(snapshot.Windows) == 0:
 		view.Unavailable = true
 		// Nothing here is the link's doing: the grant stands, and the evidence
 		// is too old or too thin to claim a current state. Saying "this link
 		// does not show" sent the owner to check permissions that were fine.
-		view.Headline = "There are no current waking windows to show"
+		view.Headline = "When they are likely awake is not known right now"
 		view.Detail = "This link is working. You can still reach out and agree on a time directly."
 		return view
 	case snapshot.withheld(now):
 		view.Unavailable = true
 		view.Headline = "This availability is out of date"
-		view.Detail = "The last update is too old to go by, so it is not shown. An out-of-date estimate is worse than none."
+		view.Detail = "The last update is too old to go by, so it is not shown."
 		return view
 	}
 
@@ -262,15 +262,15 @@ func BuildView(snapshot Snapshot, now time.Time) AvailabilityView {
 		view.Detail = "Based on recent sleep records. Being awake does not mean being free to answer."
 	case len(upcoming) > 0:
 		view.Headline = "Likely not awake right now"
-		view.Detail = fmt.Sprintf("The next likely waking window starts %s.", lowerFirst(upcoming[0].DayLabel)+" at "+startOnly(snapshot.Windows, now, location))
+		view.Detail = fmt.Sprintf("They are next likely to be awake %s.", lowerFirst(upcoming[0].DayLabel)+" from "+startOnly(snapshot.Windows, now, location))
 	default:
 		view.Unavailable = true
 		view.Headline = "Availability is not being shared right now"
-		view.Detail = "There are no upcoming waking windows to show."
+		view.Detail = "There is nothing to show yet."
 	}
 
 	if view.Stale {
-		view.Detail += " This estimate has not refreshed recently, so treat it with extra caution."
+		view.Detail += " This has not been updated for a while, so take it with care."
 	}
 	return view
 }

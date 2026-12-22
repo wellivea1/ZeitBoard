@@ -165,7 +165,7 @@ type assistantProposalSummary struct {
 	Payload       json.RawMessage `json:"payload"`
 }
 
-const assistantOffMessage = "The assistant runs on your self-hosted backend. Connect it under Settings › Sync to start chatting."
+const assistantOffMessage = "The assistant runs on your own server. Connect it under Settings › Sync to start."
 
 // GetAssistantStatus reports whether the assistant surface is usable and which
 // provider the backend discloses. It makes no network call when sync is off.
@@ -175,12 +175,12 @@ func (a *App) GetAssistantStatus() (AssistantStatusDTO, error) {
 		if !cfg.Enabled {
 			return AssistantStatusDTO{Enabled: false, Message: assistantOffMessage}, nil
 		}
-		return AssistantStatusDTO{Enabled: false, Message: sanitizeBackendError(err)}, nil
+		return AssistantStatusDTO{Enabled: false, Message: serverErrorWords(err)}, nil
 	}
 	client := a.newPassiveBackendClient(cfg, token)
 	var response assistantStatusResponse
 	if err := client.getJSON(a.applicationContext(), "/v1/status", &response); err != nil {
-		return AssistantStatusDTO{Enabled: false, Message: sanitizeBackendError(err)}, nil
+		return AssistantStatusDTO{Enabled: false, Message: serverErrorWords(err)}, nil
 	}
 	return AssistantStatusDTO{
 		Enabled:    true,
@@ -197,17 +197,17 @@ func (a *App) GetAssistantStatus() (AssistantStatusDTO, error) {
 func (a *App) SendAssistantMessage(input AssistantMessageInput) (AssistantReplyDTO, error) {
 	message := strings.TrimSpace(input.Message)
 	if message == "" {
-		return AssistantReplyDTO{}, errors.New("message is required")
+		return AssistantReplyDTO{}, errors.New("Write a message first.")
 	}
 	if utf8.RuneCountInString(message) > 2000 {
-		return AssistantReplyDTO{}, errors.New("message is too long (2000 characters max)")
+		return AssistantReplyDTO{}, errors.New("Keep the message to 2,000 characters.")
 	}
 	cfg, token, err := a.requireBackendSync()
 	if err != nil {
 		if !cfg.Enabled {
 			return AssistantReplyDTO{Available: false, Result: "unavailable", Answer: assistantOffMessage, Proposals: []BackendProposalDTO{}}, nil
 		}
-		return AssistantReplyDTO{Available: false, Result: "unavailable", Answer: sanitizeBackendError(err), Proposals: []BackendProposalDTO{}}, nil
+		return AssistantReplyDTO{Available: false, Result: "unavailable", Answer: serverErrorWords(err), Proposals: []BackendProposalDTO{}}, nil
 	}
 
 	ctx := a.applicationContext()
@@ -229,7 +229,7 @@ func (a *App) SendAssistantMessage(input AssistantMessageInput) (AssistantReplyD
 	request := assistantMessageRequest{SchemaVersion: "v1", Message: message, Context: planning}
 	if err := client.postJSON(ctx, "/v1/assistant/message", request, &response); err != nil {
 		a.recordBackendSyncError(cfg, err)
-		return AssistantReplyDTO{Available: false, Result: "unavailable", Answer: sanitizeBackendError(err), Proposals: []BackendProposalDTO{}}, nil
+		return AssistantReplyDTO{Available: false, Result: "unavailable", Answer: serverErrorWords(err), Proposals: []BackendProposalDTO{}}, nil
 	}
 
 	reply := AssistantReplyDTO{

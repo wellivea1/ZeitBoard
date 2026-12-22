@@ -103,7 +103,7 @@ export function QuickLogBar({
           onClick={() => void run(beginQuickSleep)}
         >
           <Icon name="moon" />
-          {state.pending ? "Going to sleep (again)" : "I am going to sleep"}
+          {state.pending ? "Mark it again, from now" : "I am going to sleep"}
         </button>
         <button
           className="button primary"
@@ -130,7 +130,7 @@ export function QuickLogBar({
           <strong>{state.pendingLabel}</strong>
           <small>
             {state.pendingStale
-              ? "That was a while ago, so tapping “I woke up” will ask for the real times rather than assume now."
+              ? "That was a while ago, so “I woke up” will ask when you woke."
               : "Tap “I woke up” when you get up and the night is recorded."}
           </small>
         </p>
@@ -192,7 +192,10 @@ export function QuickLogBar({
               Fell asleep
               {question.isPrediction && (
                 /* Never let a forecast pass for a record. */
-                <em className="quick-log-predicted"> (predicted — check this)</em>
+                <em className="quick-log-predicted">
+                  {" "}
+                  (from the forecast; change it if it is wrong)
+                </em>
               )}
             </span>
             <input

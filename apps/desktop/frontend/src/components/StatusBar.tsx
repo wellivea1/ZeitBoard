@@ -63,14 +63,16 @@ export function StatusBar() {
         <p className="status-standing" role="status">
           <strong>{loaded.reportedLabel}</strong>
           <small>
-            Said {loaded.saidLabel}, until {loaded.untilLabel}.{" "}
-            {loaded.shared ? "Share links you allowed may show it." : "Kept to your own devices."}{" "}
+            Set {loaded.saidLabel}, until {loaded.untilLabel}.{" "}
+            {loaded.shared
+              ? "The links you allowed may show it."
+              : "Only your own devices show it."}{" "}
             {deliveryWords(loaded)}
           </small>
         </p>
       ) : (
         <p className="status-standing">
-          <small>Nothing reported. The forecast speaks for itself.</small>
+          <small>Nothing set. People you share a link with see only the forecast.</small>
         </p>
       )}
       <div className="status-actions">
@@ -99,7 +101,7 @@ export function StatusBar() {
         )}
       </div>
       <label className="status-lasting">
-        <span>The next one lasts</span>
+        <span>How long the next one lasts</span>
         <select
           value={minutes}
           disabled={busy}

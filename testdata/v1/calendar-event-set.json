@@ -13,7 +13,7 @@
     },
     {
       "source_id": "calendar_source_zeitboard",
-      "label": "ZeitBoard placements",
+      "label": "Times you accepted",
       "kind": "zeitboard",
       "read_only": false,
       "coverage_start_at": "2025-03-14T00:00:00Z",

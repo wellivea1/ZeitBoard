@@ -30,7 +30,7 @@ describe("CalendarSourcesPanel", () => {
       },
       {
         sourceId: "calendar_source_zeitboard",
-        label: "ZeitBoard placements",
+        label: "Times you accepted",
         kind: "zeitboard",
         readOnly: false,
         visibleEvents: 1,
@@ -314,7 +314,7 @@ describe("CalendarSourcesPanel fetched calendars", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Refresh Work" }));
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
-    expect(screen.queryByLabelText("Collection URL")).toBeNull();
+    expect(screen.queryByLabelText("Calendar address")).toBeNull();
   });
 
   // A calendar from an account takes accepted times with the account's own
@@ -443,6 +443,6 @@ describe("CalendarSourcesPanel fetched calendars", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Refresh Team" }));
     await waitFor(() => expect(refresh).toHaveBeenCalledWith({ sourceId: fromAccount.sourceId }));
-    expect(screen.queryByLabelText("Collection URL")).toBeNull();
+    expect(screen.queryByLabelText("Calendar address")).toBeNull();
   });
 });

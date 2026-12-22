@@ -82,7 +82,7 @@ export function hasOwnerEventService(root: WailsRoot = globalThis as unknown as 
   return Boolean(findWailsMethod(root, ["AddOwnerEvent"]));
 }
 
-const notHere = "Events are added in the ZeitBoard desktop app.";
+const notHere = "Events are added in the ZeitBoard app.";
 
 async function keep(
   name: "AddOwnerEvent" | "ChangeOwnerEvent",

@@ -51,7 +51,7 @@ describe("CalendarImportPanel", () => {
     fireEvent.change(screen.getByLabelText("Calendar file (.ics)"), {
       target: { files: [selected] },
     });
-    await waitFor(() => expect(screen.getByText(/stays on this device/)).toBeVisible());
+    await waitFor(() => expect(screen.getByText(/stays on this computer/)).toBeVisible());
     expect(screen.getByRole("button", { name: "Import" })).toBeDisabled();
 
     fireEvent.click(screen.getByRole("button", { name: "Preview" }));
@@ -80,7 +80,7 @@ describe("CalendarImportPanel", () => {
     render(<CalendarImportPanel available onChanged={onChanged} />);
 
     fireEvent.click(screen.getByRole("tab", { name: "CalDAV account" }));
-    fireEvent.change(screen.getByLabelText("Collection URL"), {
+    fireEvent.change(screen.getByLabelText("Calendar address"), {
       target: { value: "https://calendar.example.test/dav/" },
     });
     fireEvent.change(screen.getByLabelText("Username"), { target: { value: "owner" } });

@@ -47,6 +47,6 @@ describe("ClaudePackagesCard", () => {
   it("cannot save outside the desktop app", () => {
     render(<ClaudePackagesCard />);
     expect(screen.getByRole("button", { name: "Save the skill" })).toBeDisabled();
-    expect(screen.getByText("Saving them needs the ZeitBoard desktop app.")).toBeVisible();
+    expect(screen.getByText("Saving them needs the ZeitBoard app.")).toBeVisible();
   });
 });

@@ -178,7 +178,7 @@ func (p Policy) Assess(in Inputs) Assessment {
 		return Assessment{
 			State:       StateWithheld,
 			Reason:      ReasonNoEvidence,
-			Explanation: "There is no sleep history recorded yet, so there is nothing to base a current state on.",
+			Explanation: "No sleep is recorded yet.",
 		}
 	}
 
@@ -196,19 +196,19 @@ func (p Policy) Assess(in Inputs) Assessment {
 	case withheld && due.forecast:
 		assessment.State = StateWithheld
 		assessment.Reason = ReasonExpectedSleepUnrecorded
-		assessment.Explanation = "A sleep was expected to be over by now and no record of it has arrived, so the current state is unknown."
+		assessment.Explanation = "A sleep should have ended by now and none is recorded since, so ZeitBoard cannot tell whether you are awake or asleep."
 
 	case withheld:
 		assessment.State = StateWithheld
 		assessment.Reason = ReasonEvidenceStale
 		assessment.Explanation = fmt.Sprintf(
-			"The newest sleep record is %s old, so the current state is not shown. An out-of-date answer is worse than none.",
+			"Your latest sleep record is %s old, too old to tell whether you are awake or asleep now.",
 			describeAge(age))
 
 	case in.SourcesConfigured > 0 && in.SourcesReporting == 0:
 		assessment.State = StateWithheld
 		assessment.Reason = ReasonNoSourcesReporting
-		assessment.Explanation = "No configured source is reporting, so the current state cannot be confirmed."
+		assessment.Explanation = "None of your sleep sources is reporting, so ZeitBoard cannot tell whether you are awake or asleep."
 
 	case now.Before(due.cautionAt):
 		assessment.State = StateCurrent
@@ -218,13 +218,13 @@ func (p Policy) Assess(in Inputs) Assessment {
 	case due.forecast:
 		assessment.State = StateStale
 		assessment.Reason = ReasonSleepRecordDue
-		assessment.Explanation = "A sleep was expected to be over by now and no record of it has arrived yet, so treat this with extra caution."
+		assessment.Explanation = "A sleep should have ended by now and is not recorded yet, so take these times with care."
 
 	default:
 		assessment.State = StateStale
 		assessment.Reason = ReasonEvidenceAging
 		assessment.Explanation = fmt.Sprintf(
-			"The newest sleep record is %s old, so treat this with extra caution.",
+			"Your latest sleep record is %s old, so take these times with care.",
 			describeAge(age))
 	}
 	return assessment

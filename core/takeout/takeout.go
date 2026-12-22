@@ -33,11 +33,11 @@ const entryBudget = 1 << 20
 
 var (
 	// ErrNoActivity is a file with nothing that reads as My Activity.
-	ErrNoActivity = errors.New("no Google My Activity was found in this file")
+	ErrNoActivity = errors.New("This file holds no Google My Activity.")
 
 	// ErrHTMLExport is My Activity exported as web pages, whose times are
 	// written for reading rather than for a program.
-	ErrHTMLExport = errors.New("this export holds My Activity as web pages; export it again with My Activity set to JSON")
+	ErrHTMLExport = errors.New("This export holds My Activity as web pages. Export it again with My Activity set to JSON.")
 
 	// ErrTooLarge is an export with more entries than MaxEntries.
 	ErrTooLarge = fmt.Errorf("this export has more than %d activity entries", MaxEntries)

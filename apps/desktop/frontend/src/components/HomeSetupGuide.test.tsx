@@ -35,7 +35,7 @@ describe("HomeSetupGuide", () => {
     expect(screen.getByRole("heading", { name: "Who you need to reach, done" })).toBeVisible();
     // A done step drops its explanation; what is left keeps one.
     expect(note).not.toHaveTextContent("Home marks when a clinic");
-    expect(note).toHaveTextContent("On Android, the companion reads Health Connect");
+    expect(note).toHaveTextContent("The Android app has the same two sleep buttons");
     expect(screen.getByRole("link", { name: "Change" })).toHaveAttribute(
       "href",
       "#/settings/reaching",

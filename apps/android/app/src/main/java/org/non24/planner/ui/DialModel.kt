@@ -13,7 +13,7 @@ import org.non24.planner.domain.TimeWindow
 // What the Now dial draws, worked out apart from the drawing so it can be
 // tested: the next 24 hours as three states, the recorded nights inside them,
 // and the words around the dial. The states are the ones the desktop draws —
-// likely asleep, likely awake, and uncertain where the model cannot say which
+// likely asleep, likely awake, and uncertain where the forecast cannot say which
 // side of a boundary an instant is on.
 
 internal enum class DialState { ASLEEP, UNCERTAIN, AWAKE }

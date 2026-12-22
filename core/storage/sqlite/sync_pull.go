@@ -666,7 +666,7 @@ func insertSyncedSleepCorrectionTx(
 		`SELECT 1 FROM local_sleep_observations WHERE observation_id = ?`,
 		record.TargetObservationID).Scan(&exists)
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, fmt.Errorf("%w: %s", ErrSleepObservationMissing, record.TargetObservationID)
+		return false, ErrSleepObservationMissing
 	}
 	if err != nil {
 		return false, err

@@ -63,7 +63,7 @@ func TestAnOverdueRecordIsACautionForTheGrace(t *testing.T) {
 		if !got.MayClaimCurrentState() {
 			t.Fatalf("%s past the latest likely wake: the claim was dropped inside the grace", past)
 		}
-		if !strings.Contains(got.Explanation, "caution") {
+		if !strings.Contains(got.Explanation, "with care") {
 			t.Fatalf("the caution is not said: %q", got.Explanation)
 		}
 	}
@@ -83,8 +83,8 @@ func TestUnrecordedExpectedSleepWithholds(t *testing.T) {
 		if got.MayClaimCurrentState() {
 			t.Fatalf("%s past the latest likely wake: a claim was still made", past)
 		}
-		if strings.Contains(strings.ToLower(got.Explanation), "awake") {
-			t.Errorf("explanation should not assert wakefulness: %q", got.Explanation)
+		if !strings.Contains(got.Explanation, "cannot tell whether you are awake or asleep") {
+			t.Errorf("explanation should say the state is not known, and claim neither: %q", got.Explanation)
 		}
 	}
 }

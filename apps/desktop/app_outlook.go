@@ -243,7 +243,7 @@ func outlookRefusalError(state localEstimateState) error {
 	}
 	message := state.Message
 	if message == "" {
-		message = "There is no rhythm estimate to project forward yet."
+		message = "There is no forecast yet."
 	}
 	return errors.New(message)
 }
@@ -400,13 +400,13 @@ func officeDTO(window outlook.OfficeWindow, location *time.Location, start time.
 		if len(window.Reachable) > 1 {
 			dto.ReachableLabel += fmt.Sprintf(" and %d more", len(window.Reachable)-1)
 		}
-		dto.Detail = fmt.Sprintf("Predicted awake for %s of this window.", formatDuration(window.ReachableFor))
+		dto.Detail = fmt.Sprintf("Likely awake for %s of these hours.", formatDuration(window.ReachableFor))
 	case "partial":
 		dto.Detail = fmt.Sprintf(
-			"Possibly awake for up to %s, but this falls where the sleep boundary is uncertain.",
+			"You may be awake for up to %s of these hours, but the forecast cannot say for sure.",
 			formatDuration(window.PossibleFor))
 	default:
-		dto.Detail = "Predicted asleep for all of this window."
+		dto.Detail = "Likely asleep for all of these hours."
 	}
 	return dto
 }
@@ -428,11 +428,11 @@ func officeStatus(window outlook.OfficeWindow) string {
 func conflictLabel(kind outlook.ConflictKind) string {
 	switch kind {
 	case outlook.ConflictInsidePredictedSleep:
-		return "Falls entirely inside predicted sleep"
+		return "While you are likely to be asleep"
 	case outlook.ConflictOverlapsPredictedSleep:
-		return "Overlaps predicted sleep"
+		return "Partly while you are likely to be asleep"
 	case outlook.ConflictNearBoundary:
-		return "Sits where the sleep boundary is uncertain"
+		return "When you may be asleep"
 	default:
 		return ""
 	}
@@ -441,17 +441,17 @@ func conflictLabel(kind outlook.ConflictKind) string {
 func unplacedLabel(reason string) string {
 	switch reason {
 	case "no_available_interval":
-		return "No window long enough in the next three days"
+		return "No free stretch long enough in the next three days"
 	case "outside_forecast_horizon":
-		return "Its deadline is past the forecast"
+		return "It has to be done after the forecast ends"
 	case "estimate_unavailable":
-		return "No usable estimate"
+		return "There is no forecast to plan with"
 	case "invalid_constraints":
 		return "Its limits rule each other out"
 	case "days_full":
 		return "The days ahead are full at your pace"
 	default:
-		return "Not placed"
+		return "No time yet"
 	}
 }
 

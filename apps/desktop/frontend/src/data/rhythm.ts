@@ -75,18 +75,18 @@ export interface RhythmResult {
 export const rhythmUnavailable: RhythmData = {
   fixtureMode: false,
   status: "unavailable",
-  message: "The desktop service could not load your rhythm. It retries by itself.",
+  message: "Your rhythm could not be worked out just now. This is tried again by itself.",
   actogram: {
-    summary: "Rhythm unavailable",
+    summary: "No forecast just now",
     observedRows: [],
     forecastRows: [],
     now: { label: "", day: "", civilDate: "", hour: 0 },
   },
   drift: {
-    title: "Sleep-onset drift",
+    title: "How your sleep moves",
     slopeLabel: "Unavailable",
     confidence: "Low",
-    summary: "No estimate available",
+    summary: "Not enough nights yet",
     yMinHour: 0,
     yMaxHour: 48,
     points: [],

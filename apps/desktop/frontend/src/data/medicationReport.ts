@@ -1,4 +1,4 @@
-import { findWailsMethod, type WailsRoot } from "./wailsBridge";
+import { findWailsMethod, needsApp, unreadableAnswer, type WailsRoot } from "./wailsBridge";
 
 export const medicationReportExportConfirmation = "EXPORT";
 
@@ -139,7 +139,7 @@ export interface MedicationClinicalReport {
     medicationLabel: string;
     civilTime: string;
     status: "taken" | "skipped";
-    scheduleContext: "Recorded scheduled event" | "As-needed / not marked scheduled";
+    scheduleContext: "Scheduled" | "As needed";
     wakeContext: string;
     sleepContext: string;
     confidence: string;
@@ -541,8 +541,7 @@ export function normalizeMedicationClinicalReport(
     const civilTime = text(item.civilTime);
     const status = item.status === "taken" || item.status === "skipped" ? item.status : undefined;
     const scheduleContext =
-      item.scheduleContext === "Recorded scheduled event" ||
-      item.scheduleContext === "As-needed / not marked scheduled"
+      item.scheduleContext === "Scheduled" || item.scheduleContext === "As needed"
         ? item.scheduleContext
         : undefined;
     const wakeContext = text(item.wakeContext);
@@ -684,9 +683,9 @@ export function normalizeMedicationClinicalReport(
     ) ||
     new Set(normalizedPoints.map((point) => point.id)).size !== normalizedPoints.length ||
     new Set(redactions).size !== redactions.length ||
-    !redactions.includes("Personal diagnostic information omitted") ||
-    !redactions.includes("Calendar and location information omitted") ||
-    !redactions.includes("Clinician-entered medication guidance omitted")
+    !redactions.includes("Diagnoses") ||
+    !redactions.includes("Calendar and location") ||
+    !redactions.includes("Clinician's instructions")
   ) {
     return undefined;
   }
@@ -754,9 +753,9 @@ export async function loadMedicationClinicalReport(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<MedicationClinicalReport> {
   const method = findWailsMethod(root, ["GetMedicationClinicianReport"]);
-  if (!method) throw new Error("Clinician reports require the ZeitBoard desktop service.");
+  if (!method) throw new Error(needsApp);
   const report = normalizeMedicationClinicalReport(await method(input));
-  if (!report) throw new Error("Clinician report service returned an invalid response.");
+  if (!report) throw new Error(unreadableAnswer);
   return report;
 }
 
@@ -766,9 +765,9 @@ export async function exportMedicationClinicalReport(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<MedicationClinicalReportExport> {
   const method = findWailsMethod(root, ["ExportMedicationClinicianReport"]);
-  if (!method) throw new Error("Clinician reports require the ZeitBoard desktop service.");
+  if (!method) throw new Error(needsApp);
   const value = await method({ report, confirmation });
-  if (!isRecord(value)) throw new Error("Clinician report export returned an invalid response.");
+  if (!isRecord(value)) throw new Error(unreadableAnswer);
   const fileName = text(value.fileName);
   const html = text(value.html);
   const generatedAt = timestamp(value.generatedAt);
@@ -788,11 +787,11 @@ export async function exportMedicationClinicalReport(
     rowCount === undefined ||
     eventCount === undefined ||
     !redactions ||
-    !redactions.includes("Personal diagnostic information omitted") ||
-    !redactions.includes("Calendar and location information omitted") ||
-    !redactions.includes("Clinician-entered medication guidance omitted")
+    !redactions.includes("Diagnoses") ||
+    !redactions.includes("Calendar and location") ||
+    !redactions.includes("Clinician's instructions")
   ) {
-    throw new Error("Clinician report export returned an invalid response.");
+    throw new Error(unreadableAnswer);
   }
   return { fileName, html, generatedAt, generatedLabel, rowCount, eventCount, redactions };
 }

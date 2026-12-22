@@ -36,7 +36,7 @@ import (
 )
 
 const (
-	disclaimer    = "Estimates describe observed sleep-wake timing and uncertainty. This application does not provide medical advice."
+	disclaimer    = "The forecast is worked out from the sleep you recorded. It is not medical advice."
 	deleteConfirm = "DELETE"
 
 	// removeConfirm is typed back to remove what was brought in from
@@ -369,10 +369,10 @@ func NewApp() *App {
 	if dir, dirErr := desktopDataDir(); dirErr == nil {
 		app.configDir = dir
 		if appearanceErr := app.loadAppearanceFromDisk(); appearanceErr != nil {
-			app.appearanceErr = "Stored appearance settings could not be read; local settings remain unchanged."
+			app.appearanceErr = "Your display settings could not be read, so this window keeps the ones it has."
 		}
 		if reachingErr := app.loadReachingFromDisk(); reachingErr != nil {
-			app.reachingErr = "Stored reaching hours could not be read, so the default schedule is in use."
+			app.reachingErr = "Your list of people and places could not be read, so typical office hours are used."
 		}
 	} else if app.storeErr == nil {
 		app.storeErr = dirErr
@@ -643,10 +643,10 @@ func (a *App) CorrectSleepEntry(input SleepCorrectionInput) (SleepEntryDTO, erro
 		return SleepEntryDTO{}, err
 	}
 	if input.ReviewToken != review.Token() {
-		return SleepEntryDTO{}, errors.New("This sleep record changed. Reload the log and review its current source and edits before saving.")
+		return SleepEntryDTO{}, errors.New("This night changed meanwhile. Reload the log and open it again before you save.")
 	}
 	if input.ZoneID != review.Observation.ZoneID {
-		return SleepEntryDTO{}, errors.New("A correction must use the source observation's time zone.")
+		return SleepEntryDTO{}, errors.New("A correction has to be in the time zone the night was recorded in.")
 	}
 	record := storage.SleepCorrectionRecord{
 		CorrectionID:            newLocalID("corr_sleep"),
@@ -680,7 +680,7 @@ func (a *App) SuppressSleepEntry(input SleepSuppressInput) (SleepEntryDTO, error
 		return SleepEntryDTO{}, err
 	}
 	if input.ReviewToken != review.Token() || review.NeedsReview {
-		return SleepEntryDTO{}, errors.New("Review the current source and conflicting edits before suppressing this entry.")
+		return SleepEntryDTO{}, errors.New("This night has changes that disagree. Choose the times to keep before you leave it out.")
 	}
 	interval := review.Effective.Intervals[0].Interval
 	start, end, classification := interval.Start.UTC, interval.End.UTC, string(review.Effective.EffectiveClassification())
@@ -764,7 +764,7 @@ func (a *App) localOverview(ctx context.Context, now time.Time) (OverviewDTO, er
 	}[presenceNow(latest, assessment, now)]
 	timeSinceWake := "Not available"
 	if interval.Contains(now) {
-		timeSinceWake = "Sleep entry overlaps the current time"
+		timeSinceWake = "Your latest sleep is still going on"
 	} else if now.After(lastWake.UTC) {
 		timeSinceWake = formatDuration(now.Sub(lastWake.UTC))
 	}
@@ -775,7 +775,7 @@ func (a *App) localOverview(ctx context.Context, now time.Time) (OverviewDTO, er
 		Confidence: state.Estimate.Confidence,
 		EstimateID: state.Estimate.ID,
 	}
-	usefulWindow := "No reliable proposal"
+	usefulWindow := "No suggested time"
 	if currentAvailability.Interval.End.UTC.After(currentAvailability.Interval.Start.UTC) {
 		task := domain.FlexibleTask{
 			ID:                "local-flexible-task",
@@ -812,11 +812,11 @@ func (a *App) localOverview(ctx context.Context, now time.Time) (OverviewDTO, er
 		CurrentEstimatedState:    currentState,
 		TimeSinceWake:            timeSinceWake,
 		PredictedNextSleepWindow: formatRange(nextSleep),
-		DriftEstimate:            fmt.Sprintf("%+.0f minutes per observed sleep cycle", state.Estimate.ObservedDriftPerCycle.Minutes()),
+		DriftEstimate:            estimation.DriftWords(state.Estimate.ObservedDriftPerCycle),
 		Confidence:               string(state.Estimate.Confidence.Level),
 		ConfidenceReasons:        state.Estimate.Confidence.Reasons,
 		NextUsefulTaskWindow:     usefulWindow,
-		SharingStatus:            "No active trusted view; local data only",
+		SharingStatus:            "Not shared with anyone",
 		MedicationEvents:         []MedicationEventDTO{},
 		FixtureMode:              false,
 		Disclaimer:               disclaimer,
@@ -890,7 +890,7 @@ func freshnessDTO(assessment freshness.Assessment) FreshnessDTO {
 		Trusted:     assessment.State == freshness.StateCurrent,
 	}
 	if assessment.HasEvidence {
-		dto.AgeLabel = "Newest record " + formatDuration(assessment.EvidenceAge) + " ago"
+		dto.AgeLabel = "Latest sleep recorded " + formatDuration(assessment.EvidenceAge) + " ago"
 	}
 	return dto
 }
@@ -1003,7 +1003,7 @@ func (a *App) AddTask(input TaskInput) (TasksDTO, error) {
 func (a *App) ListTasks() (TasksDTO, error) {
 	store, err := a.requireStore()
 	if err != nil {
-		return TasksDTO{Status: "unavailable", Message: "Task planning needs the desktop app service.", Tasks: []TaskDTO{}}, nil
+		return TasksDTO{Status: "unavailable", Message: "Your tasks could not be read. Restart ZeitBoard to try again.", Tasks: []TaskDTO{}}, nil
 	}
 	records, err := store.ListTasks(a.applicationContext())
 	if err != nil {
@@ -1198,13 +1198,31 @@ func taskDTO(record storage.TaskRecord) TaskDTO {
 
 func (a *App) requireStore() (*storage.Store, error) {
 	if a.storeErr != nil {
-		return nil, a.storeErr
+		return nil, recordsClosed(a.storeErr)
 	}
 	if a.store == nil {
-		return nil, errors.New("local store is not open")
+		return nil, errRecordsClosed
 	}
 	return a.store, nil
 }
+
+// errRecordsClosed is said where the records could not be opened and nothing
+// more useful is known.
+var errRecordsClosed = errors.New("ZeitBoard could not open its records. Restart it to try again.")
+
+// recordsClosed is why the records could not be opened, for the owner. What
+// the database said is kept inside it for whoever debugs it.
+func recordsClosed(cause error) error {
+	if words, ok := ownerSentence(cause.Error()); ok {
+		return errors.New(words)
+	}
+	return closedRecords{cause}
+}
+
+type closedRecords struct{ cause error }
+
+func (closedRecords) Error() string   { return errRecordsClosed.Error() }
+func (e closedRecords) Unwrap() error { return e.cause }
 
 // nightsNeeded is said where there is nothing to count yet.
 const nightsNeeded = "ZeitBoard looks ahead once it has seven nights of main sleep."
@@ -1244,8 +1262,8 @@ func overviewUnavailable(state localEstimateState, now time.Time) OverviewDTO {
 		DriftEstimate:            "No forecast yet",
 		Confidence:               string(domain.ConfidenceLow),
 		ConfidenceReasons:        []string{message},
-		NextUsefulTaskWindow:     "No reliable proposal",
-		SharingStatus:            "No active trusted view; local data only",
+		NextUsefulTaskWindow:     "No suggested time",
+		SharingStatus:            "Not shared with anyone",
 		MedicationEvents:         []MedicationEventDTO{},
 		FixtureMode:              false,
 		Disclaimer:               disclaimer,
@@ -1277,8 +1295,8 @@ func rhythmWithoutEstimate(state localEstimateState, source, status string, refu
 			ZoneID:    localZoneID(),
 			Hour:      localClockHour(localNow),
 		},
-		DriftTitle:      "Sleep-onset drift",
-		SlopeLabel:      "Not enough data",
+		DriftTitle:      "How your sleep moves",
+		SlopeLabel:      "Not enough nights yet",
 		DriftConfidence: "Low",
 		DriftSummary:    message,
 		YMinHour:        0,
@@ -1417,27 +1435,27 @@ func correctionSummary(correction storage.SleepCorrectionRecord, zoneID string) 
 	// A provider's word that its record is gone, or back, is no edit.
 	if sleepv1.IsSourcePresence(correction) {
 		if *correction.Changes.Excluded {
-			return "Removed at the source"
+			return "Removed in Health Connect"
 		}
-		return "Back at the source"
+		return "Back in Health Connect"
 	}
 	changes := correction.Changes
 	var parts []string
 	location := locationOrUTC(zoneID)
 	if changes.StartAt != nil {
-		parts = append(parts, "start "+displayClock().Format(changes.StartAt.In(location), "Jan 2, 3:04 PM"))
+		parts = append(parts, "fell asleep "+displayClock().Format(changes.StartAt.In(location), "Jan 2, 3:04 PM"))
 	}
 	if changes.EndAt != nil {
-		parts = append(parts, "wake "+displayClock().Format(changes.EndAt.In(location), "Jan 2, 3:04 PM"))
+		parts = append(parts, "woke up "+displayClock().Format(changes.EndAt.In(location), "Jan 2, 3:04 PM"))
 	}
 	if changes.SleepClassification != nil {
-		parts = append(parts, "classification "+*changes.SleepClassification)
+		parts = append(parts, sleepKindWords(*changes.SleepClassification))
 	}
 	if changes.Excluded != nil && *changes.Excluded {
-		parts = append(parts, "excluded from estimates")
+		parts = append(parts, "left out of the forecast")
 	}
 	if len(parts) == 0 {
-		return "No visible changes"
+		return "Nothing changed"
 	}
 	return strings.Join(parts, "; ")
 }
@@ -1449,7 +1467,7 @@ func parseSleepInput(input SleepEntryInput) (time.Time, time.Time, string, strin
 	}
 	location, err := time.LoadLocation(zoneID)
 	if err != nil {
-		return time.Time{}, time.Time{}, "", "", fmt.Errorf("load time zone %q: %w", zoneID, err)
+		return time.Time{}, time.Time{}, "", "", errors.New("ZeitBoard does not know that time zone.")
 	}
 	classification := strings.TrimSpace(input.Classification)
 	if classification == "" {
@@ -1467,30 +1485,37 @@ func parseSleepInput(input SleepEntryInput) (time.Time, time.Time, string, strin
 		return time.Time{}, time.Time{}, "", "", fmt.Errorf("wake time: %w", err)
 	}
 	if !end.After(start) {
-		return time.Time{}, time.Time{}, "", "", errors.New("wake time must be after sleep start")
+		return time.Time{}, time.Time{}, "", "", errors.New("Waking has to come after falling asleep.")
 	}
 	return start.UTC(), end.UTC(), zoneID, classification, nil
 }
 
+// errSkippedTime is a clock time that never came, on the night the clocks went
+// forward.
+var errSkippedTime = errors.New("The clocks went forward and skipped that time. Choose another.")
+
 func parseCivilTime(value string, location *time.Location) (time.Time, error) {
 	if value == "" {
-		return time.Time{}, errors.New("civil time is required")
+		return time.Time{}, errors.New("Choose a date and a time.")
 	}
 	for _, layout := range []string{"2006-01-02T15:04", "2006-01-02T15:04:05"} {
 		if parsed, err := time.Parse(layout, value); err == nil {
 			resolved, resolveErr := domain.ResolveCivilTime(location, parsed.Year(), parsed.Month(), parsed.Day(), parsed.Hour(), parsed.Minute(), parsed.Second())
-			return resolved.Time.Add(time.Duration(parsed.Nanosecond())), resolveErr
+			if resolveErr != nil {
+				return time.Time{}, errSkippedTime
+			}
+			return resolved.Time.Add(time.Duration(parsed.Nanosecond())), nil
 		}
 	}
 	if parsed, err := time.Parse(time.RFC3339, value); err == nil {
 		_, offset := parsed.Zone()
 		_, actual := parsed.In(location).Zone()
 		if offset != actual {
-			return time.Time{}, errors.New("UTC offset does not match the selected time zone")
+			return time.Time{}, errors.New("That time does not match its time zone. Choose it again.")
 		}
 		return parsed, nil
 	}
-	return time.Time{}, errors.New("use a local date and time")
+	return time.Time{}, errors.New("Choose a date and a time.")
 }
 
 func validInputClassification(value string) bool {
@@ -1499,7 +1524,7 @@ func validInputClassification(value string) bool {
 
 func requireDeleteConfirmation(value string) error {
 	if value != deleteConfirm {
-		return errors.New("type DELETE to confirm permanent erasure")
+		return errors.New("Type DELETE to confirm.")
 	}
 	return nil
 }
@@ -1686,16 +1711,46 @@ func rhythmContext(
 	for _, window := range availability {
 		if window.Interval.Contains(proposal.Window.Start.UTC) {
 			if wake != nil && window.Interval.Contains(planningNow) && wake.At.UTC.Before(proposal.Window.Start.UTC) {
-				return "about " + formatDuration(proposal.Window.Start.UTC.Sub(wake.At.UTC).Round(5*time.Minute)) + " after you woke"
+				return "about " + roundedDuration(proposal.Window.Start.UTC.Sub(wake.At.UTC)) + " after you woke"
 			}
 			offset := proposal.Window.Start.UTC.Sub(window.Interval.Start.UTC)
 			if offset < 5*time.Minute {
-				return "at the start of a predicted waking window"
+				return "around when you are likely to wake"
 			}
-			return "about " + formatDuration(offset) + " into a predicted waking window"
+			return "about " + roundedDuration(offset) + " after you are likely to wake"
 		}
 	}
-	return "within a predicted waking window"
+	return "while you are likely to be awake"
+}
+
+// roundedDuration is a length as a person would say it of their day, to the
+// half hour. The waking it is measured from is itself a range of hours, so
+// "3 hours 43 minutes" claimed what nobody knows.
+func roundedDuration(value time.Duration) string {
+	if quarters := value.Round(15 * time.Minute); quarters < time.Hour {
+		return formatDuration(max(quarters, 15*time.Minute))
+	}
+	halves := int(value.Round(30*time.Minute) / (30 * time.Minute))
+	switch {
+	case halves <= 2:
+		return "an hour"
+	case halves%2 == 1:
+		return fmt.Sprintf("%d½ hours", halves/2)
+	default:
+		return fmt.Sprintf("%d hours", halves/2)
+	}
+}
+
+// sleepKindWords names what kind of sleep a record is.
+func sleepKindWords(classification string) string {
+	switch classification {
+	case storage.SleepClassificationPrincipal:
+		return "main sleep"
+	case storage.SleepClassificationNap:
+		return "nap"
+	default:
+		return "not sure whether main sleep or nap"
+	}
 }
 
 func confidenceTitle(level domain.ConfidenceLevel) string {
@@ -1714,15 +1769,13 @@ func reasonLabels(codes []string) []string {
 	for _, code := range codes {
 		switch code {
 		case scheduling.CodeWithinPredictedWakingWindow:
-			labels = append(labels, "In a predicted waking window")
+			labels = append(labels, "You are likely to be awake")
 		case scheduling.CodeAvoidsFixedEvent:
-			labels = append(labels, "Avoids a fixed event")
+			labels = append(labels, "Clear of your calendar")
 		case scheduling.CodeWithinTaskBounds:
-			labels = append(labels, "Within the task's time bounds")
+			labels = append(labels, "Within the task's limits")
 		case scheduling.CodeUncertaintyBufferApplied:
-			labels = append(labels, "Kept a buffer from window edges")
-		default:
-			labels = append(labels, code)
+			labels = append(labels, "Not close to when you may be asleep")
 		}
 	}
 	return labels
@@ -1751,6 +1804,15 @@ func provenanceLabel(provenance storage.SleepObservationProvenance) string {
 	method := strings.ReplaceAll(provenance.AcquisitionMethod, "_", " ")
 	status := strings.ReplaceAll(provenance.EvidenceStatus, "_", " ")
 	return method + " / " + status
+}
+
+// zoneWords is "New York time" for a zone named after a place, and the zone's
+// own name for one that is not.
+func zoneWords(zoneID string) string {
+	if slash := strings.LastIndex(zoneID, "/"); slash >= 0 {
+		return strings.ReplaceAll(zoneID[slash+1:], "_", " ") + " time"
+	}
+	return zoneID
 }
 
 func locationOrUTC(zoneID string) *time.Location {

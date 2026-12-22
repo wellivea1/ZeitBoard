@@ -133,7 +133,7 @@ export function BackendProposalsProvider({ children }: { children: ReactNode }) 
           publish({
             ...dataRef.current,
             status: "error",
-            message: "Could not reach ZeitBoard's server.",
+            message: "Your server could not be reached.",
             proposals: dataRef.current.proposals,
             pagination: dataRef.current.pagination,
           });
@@ -243,11 +243,11 @@ export function BackendProposalsProvider({ children }: { children: ReactNode }) 
       .then((loaded) => {
         if (!isCurrentRequest()) return;
         if (loaded.status !== "ok") {
-          setLoadOlderError(loaded.message ?? "Could not load older synced proposals.");
+          setLoadOlderError(loaded.message ?? "Older suggestions could not be loaded.");
           return;
         }
         if (loaded.pagination.hasMore && loaded.pagination.nextCursor === cursor) {
-          setLoadOlderError("The backend returned a pagination cursor that did not advance.");
+          setLoadOlderError("Older suggestions could not be loaded.");
           return;
         }
 
@@ -261,7 +261,7 @@ export function BackendProposalsProvider({ children }: { children: ReactNode }) 
       .catch((reason: unknown) => {
         if (!isCurrentRequest()) return;
         setLoadOlderError(
-          reason instanceof Error ? reason.message : "Could not load older synced proposals.",
+          reason instanceof Error ? reason.message : "Older suggestions could not be loaded.",
         );
       })
       .finally(() => {
@@ -285,13 +285,13 @@ export function BackendProposalsProvider({ children }: { children: ReactNode }) 
         return {
           ...dataRef.current,
           status: "error",
-          message: "This proposal expired or cannot be decided. Refresh the queue.",
+          message: "This suggestion is no longer waiting. Reload the list.",
         };
       if (busyRef.current) {
         return {
           ...dataRef.current,
           status: "error",
-          message: "Another proposal decision is already in progress.",
+          message: "Your last answer is still being saved.",
           proposals: dataRef.current.proposals,
           pagination: dataRef.current.pagination,
         };
@@ -310,7 +310,7 @@ export function BackendProposalsProvider({ children }: { children: ReactNode }) 
           token: proposal.decisionToken!,
         });
         if (loaded.status === "error")
-          setDecisionError(loaded.message ?? "The decision could not be recorded.");
+          setDecisionError(loaded.message ?? "Your answer could not be saved. Try again.");
         else if (loaded.decisionNote) setDecisionError(loaded.decisionNote);
         const retained =
           loaded.status === "error" ? retainKnownProposals(dataRef.current, loaded) : loaded;

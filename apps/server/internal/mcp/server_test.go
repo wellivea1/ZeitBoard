@@ -39,7 +39,7 @@ func TestReadToolsReturnProjectedServerDTOs(t *testing.T) {
 		if name == "get_overview" && !bytes.Contains(result.StructuredContent, []byte(`"status":"estimated"`)) {
 			t.Fatalf("overview did not return estimated projection: %s", result.StructuredContent)
 		}
-		if name == "get_rhythm" && !bytes.Contains(result.StructuredContent, []byte(`"slopeLabel":"+50 min per cycle"`)) {
+		if name == "get_rhythm" && !bytes.Contains(result.StructuredContent, []byte(`"slopeLabel":"about 50 minutes later each day"`)) {
 			t.Fatalf("rhythm did not return engine slope: %s", result.StructuredContent)
 		}
 	}
@@ -83,8 +83,8 @@ func TestProposeToolCreatesPendingProposalOnly(t *testing.T) {
 		strings.Contains(string(listed.StructuredContent), "decisionToken") {
 		t.Fatalf("listed proposals = %s, %v", listed.StructuredContent, err)
 	}
-	if !strings.Contains(response.Answer, "human approval") {
-		t.Fatalf("proposal answer should mention human approval: %q", response.Answer)
+	if !strings.Contains(response.Answer, "until you accept or decline it") {
+		t.Fatalf("proposal answer should say it waits for the owner: %q", response.Answer)
 	}
 }
 

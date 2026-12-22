@@ -173,7 +173,7 @@ func TestVisitorQueueCurrentWireContractAndConfirmedDecision(t *testing.T) {
 		t.Fatal("terminal pagination or history status omitted")
 	}
 	result, err := app.DecideBackendVisitorRequest(DecideBackendVisitorRequestInput{ProposalID: "visitor-1", Decision: "approved", Token: "synthetic-decision-token", StartAt: "2026-11-01T01:30:00-04:00", EndAt: "2026-11-01T01:30:00-05:00"})
-	if err != nil || !result.DecisionRecorded || result.Status != "error" || !strings.Contains(result.Message, "Decision recorded") {
+	if err != nil || !result.DecisionRecorded || result.Status != "error" || !strings.Contains(result.Message, "Your answer is recorded") {
 		t.Fatalf("confirmed decision lost to failed refresh: %v", err)
 	}
 }

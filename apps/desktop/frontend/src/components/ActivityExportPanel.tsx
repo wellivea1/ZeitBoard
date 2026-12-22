@@ -232,7 +232,7 @@ export function ActivityExportPanel() {
         </div>
       )}
       {!available && (
-        <p className="form-status">Opening an export needs the ZeitBoard desktop app.</p>
+        <p className="form-status">Exports are opened in the ZeitBoard app, not in a preview.</p>
       )}
       {error && (
         <p className="form-error" role="alert">

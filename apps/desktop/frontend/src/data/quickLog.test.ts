@@ -148,7 +148,7 @@ describe("taps", () => {
   });
 
   it("fails rather than pretending a tap landed", async () => {
-    await expect(completeQuickSleep({})).rejects.toThrow(/desktop app/);
+    await expect(completeQuickSleep({})).rejects.toThrow(/ZeitBoard app, not in a preview/);
   });
 
   it("fails when the answer cannot be trusted", async () => {

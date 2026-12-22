@@ -85,7 +85,7 @@ describe("the sleep form", () => {
 
   it("refuses a wake before sleep, an empty time and an unknown zone", () => {
     expect(sleepFormInput(form("2026-10-25T06:00", "2026-10-25T05:00"))).toEqual({
-      problem: "Wake time must be after sleep start.",
+      problem: "Waking has to come after falling asleep.",
     });
     expect(sleepFormInput(form("", "2026-10-25T05:00"))).toEqual({
       problem: "Enter when you fell asleep.",

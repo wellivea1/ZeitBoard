@@ -1,5 +1,5 @@
 import { localZone } from "../utils/civilTime";
-import { findWailsMethod, type WailsRoot } from "./wailsBridge";
+import { findWailsMethod, needsApp, type WailsRoot } from "./wailsBridge";
 
 // Reaching hours are when the people this person needs to reach are available —
 // the clinic, the pharmacy, the family abroad — not the person's own schedule.
@@ -73,7 +73,7 @@ export const reachingHoursUnavailable: ReachingHoursEnvelope = {
   revision: 0,
   conflict: false,
   phrases: {},
-  message: "Open the ZeitBoard desktop app to set when people are reachable.",
+  message: "Open the ZeitBoard app to set when people are reachable.",
 };
 
 const reachingHoursUnreadable: ReachingHoursEnvelope = {
@@ -188,7 +188,7 @@ export async function saveReachingHours(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<ReachingHoursEnvelope> {
   const method = findWailsMethod(root, ["SaveReachingHours"]);
-  if (!method) throw new Error("Reaching hours need the ZeitBoard desktop app.");
+  if (!method) throw new Error(needsApp);
   const normalized = normalizeReachingHours(await method({ state, baseRevision }));
   if (!normalized) throw new Error("The list could not be saved.");
   return normalized;

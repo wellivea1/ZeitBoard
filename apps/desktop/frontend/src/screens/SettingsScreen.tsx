@@ -107,7 +107,9 @@ export function SettingsScreen({
       },
       (error) => {
         setLocalAgentError(
-          error instanceof Error ? error.message : "Could not read desktop-local agent status.",
+          error instanceof Error
+            ? error.message
+            : "This could not be read just now. It is tried again by itself.",
         );
       },
     );
@@ -145,7 +147,9 @@ export function SettingsScreen({
       },
       (error) => {
         setBackendSyncError(
-          error instanceof Error ? error.message : "Could not read backend sync status.",
+          error instanceof Error
+            ? error.message
+            : "This could not be read just now. Open Settings again to retry.",
         );
       },
     );
@@ -164,18 +168,16 @@ export function SettingsScreen({
       const exported = await saveSleepDataExport();
       setExportedSleepData(exported);
       if (exported.canceled) {
-        setDataControlStatus("Export canceled.");
+        setDataControlStatus("Nothing was exported.");
         return;
       }
       setDataControlStatus(
-        `${exported.saved ? "Saved" : "Prepared"} ${exported.observationCount} ${
-          exported.observationCount === 1 ? "observation" : "observations"
-        } and ${exported.correctionCount} ${
-          exported.correctionCount === 1 ? "correction" : "corrections"
-        }${exported.saved ? ` to ${exported.fileName}` : ` from ${exported.generatedLabel}`}.`,
+        exported.saved ? `Saved to ${exported.fileName}.` : "Your sleep data is ready below.",
       );
     } catch (error) {
-      setDataControlError(error instanceof Error ? error.message : "Could not export sleep data.");
+      setDataControlError(
+        error instanceof Error ? error.message : "Your sleep could not be exported. Try again.",
+      );
     } finally {
       setDataControlBusy(false);
     }
@@ -193,9 +195,11 @@ export function SettingsScreen({
       notifySleepDataChanged();
       setExportedSleepData(null);
       setDeleteAllConfirmation("");
-      setDataControlStatus("All sleep records and corrections on this computer were deleted.");
+      setDataControlStatus("All the sleep on this computer is deleted.");
     } catch (error) {
-      setDataControlError(error instanceof Error ? error.message : "Could not delete sleep data.");
+      setDataControlError(
+        error instanceof Error ? error.message : "Your sleep could not be deleted. Try again.",
+      );
     } finally {
       setDataControlBusy(false);
     }
@@ -215,7 +219,9 @@ export function SettingsScreen({
       refreshLocalAgentStatus();
       setBackendSyncMessage(success(status));
     } catch (error) {
-      setBackendSyncError(error instanceof Error ? error.message : "Backend sync action failed.");
+      setBackendSyncError(
+        error instanceof Error ? error.message : "That did not finish. Try again.",
+      );
     } finally {
       setBackendSyncBusy(false);
     }
@@ -240,8 +246,7 @@ export function SettingsScreen({
           ...backendSyncForm,
           serverCertificate: serverCertificate?.pem ?? "",
         }),
-      () =>
-        "Backend sync enabled. Synced server estimates are available when the backend is reachable.",
+      () => "Connected. Your records are being synced.",
     ).finally(() => {
       setBackendSyncForm((form) => ({ ...form, enrollmentSecret: "" }));
     });
@@ -250,17 +255,19 @@ export function SettingsScreen({
   const handleDisableBackendSync = () =>
     void runBackendSyncAction(
       disableBackendSync,
-      () => "Backend sync disabled. Estimates remain local and no sync calls will be made.",
+      () => "Sync is off. Everything stays on this computer.",
     );
 
   const handleSyncNow = () =>
     void runBackendSyncAction(syncNow, (status) => {
       if (status.status === "error") {
-        setBackendSyncError(status.lastError || "Backend sync failed.");
+        setBackendSyncError(
+          status.lastError || "The sync did not finish. It is tried again by itself.",
+        );
         return "";
       }
-      if (!status.enabled) return "Backend sync is off.";
-      return `Sync complete: ${status.pushedCount} pushed, ${status.pulledCount} pulled.`;
+      if (!status.enabled) return "Sync is off.";
+      return `Up to date. Sent ${status.pushedCount}, received ${status.pulledCount}.`;
     });
 
   return (

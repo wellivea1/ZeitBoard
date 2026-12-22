@@ -119,7 +119,7 @@ export function ActivityNightsPanel() {
     <section className="panel activity-nights-panel" aria-labelledby="activity-nights-title">
       <div className="panel-heading">
         <div>
-          <p className="section-kicker">In the shadow</p>
+          <p className="section-kicker">Beside your records</p>
           <h2 id="activity-nights-title">
             {sources.length > 1 ? "Nights your activity suggests" : source.heading}
           </h2>

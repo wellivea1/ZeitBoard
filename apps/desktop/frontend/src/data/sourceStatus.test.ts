@@ -55,7 +55,7 @@ describe("what the phone found", () => {
     });
     const held = sourceStatusWording({ ...reading, held: 2, backgroundReads: false }, now);
     expect(held.detail).toBe(
-      "Read today at 2:10 PM. Its newest night ends on Tue, Sep 22 at 7:40 AM. 2 nights are held on the phone: their time zone differs from home. It reads only while ZeitBoard is open on the phone.",
+      "Read today at 2:10 PM. Its newest night ends on Tue, Sep 22 at 7:40 AM. 2 nights stay on the phone, because Health Connect did not say which time zone they were in. It reads only while ZeitBoard is open on the phone.",
     );
     const empty = sourceStatusWording({ ...reading, newestRecordEnd: undefined }, now);
     expect(empty.detail).toBe("Read today at 2:10 PM. It holds no sleep from the last 30 days.");
@@ -78,7 +78,7 @@ describe("what the phone found", () => {
     expect(
       sourceStatusWording({ ...reading, outcome: "permission_missing", since }, now),
     ).toMatchObject({
-      label: "Permission off",
+      label: "Not allowed",
       state: "error",
       detail:
         "The phone has not been allowed to read sleep since yesterday at 10:10 AM. Allow it in ZeitBoard on the phone.",
@@ -89,18 +89,19 @@ describe("what the phone found", () => {
         "Health Connect has not been available on the phone since yesterday at 10:10 AM. It may need installing or updating.",
     });
     expect(sourceStatusWording({ ...reading, outcome: "read_failed" }, now)).toMatchObject({
-      label: "Read failed",
-      detail: "The last read, today at 2:10 PM, failed. The phone tries again within the hour.",
+      label: "Could not be read",
+      detail:
+        "The last read, today at 2:10 PM, did not finish. The phone tries again within the hour.",
     });
   });
 
-  it("gives the likely cause of a stale estimate", () => {
+  it("gives the likely cause of an out-of-date forecast", () => {
     expect(sourceNote([], now)).toBeUndefined();
     expect(sourceNote([reading], now)).toBe(
       "The phone read Health Connect today at 2:10 PM and found no sleep after Tue, Sep 22 at 7:40 AM.",
     );
     expect(sourceNote([{ ...reading, held: 1 }], now)).toContain(
-      "1 night is held on the phone: its time zone differs from home.",
+      "1 night stays on the phone, because Health Connect did not say which time zone it was in.",
     );
     expect(
       sourceNote([{ ...reading, reportedAt: hoursAgo(30), backgroundReads: false }], now),

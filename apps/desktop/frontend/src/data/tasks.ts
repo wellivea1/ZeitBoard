@@ -1,6 +1,6 @@
 import { normalizeOpenHours, type OpenHours } from "./reachingHours";
 import { notifySleepDataChanged } from "./sleepDataEvents";
-import { findWailsMethod, hasDesktopBridge, type WailsRoot } from "./wailsBridge";
+import { findWailsMethod, hasDesktopBridge, needsApp, type WailsRoot } from "./wailsBridge";
 
 // User-owned flexible tasks (ADR-0018): real planning items the scheduler
 // proposes windows for. Titles are private user text and stay local.
@@ -54,7 +54,7 @@ type UnknownRecord = Record<string, unknown>;
 
 const unavailable: TasksData = {
   status: "unavailable",
-  message: "This browser preview is read-only. Open the ZeitBoard desktop app to manage tasks.",
+  message: "This is a preview. Your tasks are kept in the ZeitBoard app.",
   tasks: [],
 };
 
@@ -198,7 +198,7 @@ async function mutateTasks(
   failure: string,
 ): Promise<TasksData> {
   const method = findWailsMethod(root, names);
-  if (!method) throw new Error("Task planning needs the ZeitBoard desktop app.");
+  if (!method) throw new Error(needsApp);
   const result = await method(input);
   const normalized = normalizeTasks(result);
   if (!normalized || normalized.status !== "ok") throw new Error(failure);
@@ -230,7 +230,7 @@ export function setTaskDone(
     root,
     ["SetTaskDone"],
     { taskId, revision, done },
-    "The task status could not change.",
+    "The task could not be changed.",
   );
 }
 

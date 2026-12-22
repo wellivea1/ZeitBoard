@@ -88,9 +88,8 @@ export function ClockSettings() {
       <div>
         <h2 id="clock-title">Clock</h2>
         <p className="settings-copy">
-          How every time is written, in the window and in what ZeitBoard prepares for you. Records
-          are kept the same either way. Your phone follows the clock you choose here through your
-          own server, and a clock chosen there is followed here.
+          How times are written, here and in what ZeitBoard makes for you. Your phone uses the same
+          choice.
         </p>
       </div>
       {setting && (

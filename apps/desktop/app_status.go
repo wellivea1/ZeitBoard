@@ -116,7 +116,7 @@ func (a *App) reportedStatusLocked() (ReportedStatusDTO, error) {
 	dto := ReportedStatusDTO{Status: "ok", Delivery: "this_computer", Settings: settings, SettingsRevision: revision}
 	store, err := a.requireStore()
 	if err != nil {
-		dto.Status, dto.Message = "unavailable", "A status is reported from the ZeitBoard desktop app."
+		dto.Status, dto.Message = "unavailable", "A status is set in the ZeitBoard app."
 		return dto, nil
 	}
 	ctx := a.applicationContext()
@@ -158,7 +158,7 @@ func (a *App) ReportStatus(input ReportStatusInput) (ReportedStatusDTO, error) {
 		lifetime = time.Duration(input.Minutes) * time.Minute
 	}
 	if lifetime < 5*time.Minute || lifetime > presence.MaxLifetime {
-		return ReportedStatusDTO{}, errors.New("A status can stand for between five minutes and a day.")
+		return ReportedStatusDTO{}, errors.New("A status can last between five minutes and a day.")
 	}
 	settings, _ := a.loadStatusSettings()
 	shared := settings.ShareByDefault
@@ -299,11 +299,11 @@ func (a *App) SaveStatusSettings(input StatusSettingsInput) (ReportedStatusDTO, 
 	// here and not there would be undone by the next one to arrive.
 	current, _ := a.loadStatusSettings()
 	if err := a.sharedStatusChanges(a.applicationContext(), current, state); err != nil {
-		return ReportedStatusDTO{}, errors.New("Your choice could not be stored, so the previous one is still in use.")
+		return ReportedStatusDTO{}, errors.New("Your choice could not be saved, so the previous one is still in use.")
 	}
 	if a.configDir != "" {
 		if err := statusSettingsStore(filepath.Join(a.configDir, statusSettingsFileName)).write(state, revision+1); err != nil {
-			return ReportedStatusDTO{}, errors.New("Your choice could not be stored, so the previous one is still in use.")
+			return ReportedStatusDTO{}, errors.New("Your choice could not be saved, so the previous one is still in use.")
 		}
 	} else {
 		a.statusSettings, a.statusRevision = state, revision+1

@@ -138,7 +138,7 @@ export const outlookUnavailable: OutlookData = {
   status: "unavailable",
   freshness: {
     state: "withheld",
-    explanation: "The outlook is unavailable until your records can be read.",
+    explanation: "Your records could not be read just now. This is tried again by itself.",
     trusted: false,
   },
   horizonLabel: "Next 72 hours",
@@ -152,9 +152,8 @@ export const outlookUnavailable: OutlookData = {
   opportunities: [],
   awakeLabel: "0 minutes",
   uncertainLabel: "0 minutes",
-  withheldMessage: "Open the ZeitBoard desktop app to see the next three days.",
-  disclaimer:
-    "Estimates describe observed sleep-wake timing and uncertainty. This application does not provide medical advice.",
+  withheldMessage: "Open the ZeitBoard app to see the next three days.",
+  disclaimer: "ZeitBoard forecasts sleep from the sleep you record. It is not medical advice.",
 };
 
 function normalizeSegment(value: unknown): OutlookSegment | undefined {

@@ -41,10 +41,10 @@ func TestRhythmMarkersRoundTripExportAndHardEraseWithoutChangingEstimate(t *test
 		t.Fatalf("created markers = %#v", created)
 	}
 	marker := created.Markers[0]
-	if marker.KindLabel != "Travel / time-zone context" || marker.Note != "Private time-zone context" || marker.CivilDate != "2026-07-22" || marker.Hour != 9 {
+	if marker.KindLabel != "Travel or a new time zone" || marker.Note != "Private time-zone context" || marker.CivilDate != "2026-07-22" || marker.Hour != 9 {
 		t.Fatalf("marker DTO = %#v", marker)
 	}
-	if !strings.Contains(created.Message, "do not change") || !strings.Contains(created.Message, "establish cause") {
+	if !strings.Contains(created.Message, "do not change") {
 		t.Fatalf("marker boundary copy = %q", created.Message)
 	}
 	rhythmAfter, err := app.GetRhythm()

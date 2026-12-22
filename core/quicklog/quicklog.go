@@ -124,12 +124,12 @@ func ResolveWake(in WakeInput) Wake {
 		// confusion this project exists to avoid.
 		wake := Wake{
 			Outcome: OutcomeConfirmOnset,
-			Reason:  "There is no sleep to close, so the app does not know when you fell asleep. Enter it and the night is recorded.",
+			Reason:  "You did not mark going to sleep. When did you fall asleep?",
 		}
 		if !in.PredictedOnset.IsZero() && in.PredictedOnset.Before(now) {
 			wake.SuggestedStart = in.PredictedOnset.UTC()
 			wake.SuggestionIsPrediction = true
-			wake.Reason = "There is no sleep to close. The time below is the app's prediction, not a record — change it if it is wrong."
+			wake.Reason = "You did not mark going to sleep. This is when the forecast expected it. Change it to when you fell asleep."
 		}
 		return wake
 	}
@@ -138,7 +138,7 @@ func ResolveWake(in WakeInput) Wake {
 	if !now.After(start) {
 		return Wake{
 			Outcome: OutcomeReject,
-			Reason:  "The sleep you marked starts later than now, so this cannot be recorded.",
+			Reason:  "The time you marked for going to sleep is later than now. Take the mark back and enter the times.",
 			Start:   start,
 		}
 	}
@@ -149,13 +149,13 @@ func ResolveWake(in WakeInput) Wake {
 	switch {
 	case duration >= StaleAfter:
 		wake.Outcome = OutcomeConfirmStale
-		wake.Reason = "You marked sleep " + describe(duration) + " ago. Now is probably not when you woke, so enter the real times."
+		wake.Reason = "You marked going to sleep " + describe(duration) + " ago. When did you wake?"
 	case duration > MaximumEpisode:
 		wake.Outcome = OutcomeConfirmLong
-		wake.Reason = "That would be " + describe(duration) + " of sleep, which usually means the wake tap was missed. Check the times before recording."
+		wake.Reason = "That would be " + describe(duration) + " of sleep. Check both times first."
 	case duration < MinimumEpisode:
 		wake.Outcome = OutcomeConfirmShort
-		wake.Reason = "That is " + describe(duration) + ", short for a night. Record it as a nap, or correct the times."
+		wake.Reason = "That was " + describe(duration) + ", short for a night. Was it a nap?"
 	default:
 		wake.Outcome = OutcomeRecord
 		wake.Reason = "Recorded " + describe(duration) + " of sleep."
@@ -180,12 +180,12 @@ type SleepStart struct {
 func BeginSleep(now time.Time, zoneID string, existing *Pending) SleepStart {
 	start := SleepStart{
 		Pending: Pending{StartedAt: now.UTC(), ZoneID: zoneID},
-		Reason:  "Sleep marked. Tap \"I woke up\" when you get up and the night is recorded.",
+		Reason:  "Sleep well. Press I woke up when you get up.",
 	}
 	if existing != nil {
 		previous := *existing
 		start.Replaced = &previous
-		start.Reason = "Sleep marked again, replacing the one from " + previous.StartedAt.UTC().Format("15:04") + " UTC. Only this one will be recorded."
+		start.Reason = "Marked again, from now. The earlier time is dropped."
 	}
 	return start
 }

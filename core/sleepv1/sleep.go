@@ -49,7 +49,7 @@ const (
 // MaxSourceOffsetSeconds is the widest UTC offset a clock can stand on.
 const MaxSourceOffsetSeconds = 18 * 60 * 60
 
-var ErrCorrectionReviewRequired = errors.New("sleep corrections require review of the current source and manual edits")
+var ErrCorrectionReviewRequired = errors.New("This night has changes that disagree. Choose the times to keep first.")
 
 var identifierPattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{2,63}$`)
 
@@ -803,14 +803,14 @@ func evidenceStatus(value string) domain.EvidenceStatus {
 func sourceLabel(value string) string {
 	switch value {
 	case AcquisitionHealthConnect:
-		return "Health Connect sleep"
+		return "Health Connect"
 	case AcquisitionFileImport:
-		return "Imported sleep"
+		return "Imported"
 	case AcquisitionOSActivity:
 		return "Device activity"
 	case AcquisitionSynthetic:
-		return "Synthetic sleep"
+		return "Sample"
 	default:
-		return "Manual sleep log"
+		return "Logged by you"
 	}
 }

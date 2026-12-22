@@ -181,7 +181,7 @@ func (a *App) GetBackendShareLinks() (ShareLinksDTO, error) {
 	cfg, token, err := a.requireBackendSync()
 	if err != nil {
 		return shareLinksUnavailable("off",
-			"Sharing runs on your own server. Turn on backend sync in Settings to create a link."), nil
+			"Sharing runs on your own server. Connect it under Settings › Sync to make a link."), nil
 	}
 	return a.fetchBackendShareLinks(a.applicationContext(), cfg, token), nil
 }
@@ -194,9 +194,9 @@ func (a *App) fetchBackendShareLinks(ctx context.Context, cfg backendSyncConfig,
 			// The route does not exist at all when `portal.enabled` is false,
 			// which is the default and a legitimate configuration.
 			return shareLinksUnavailable("unavailable",
-				"Your server is reachable, but its portal is switched off. Enable it in the server configuration to share a link.")
+				"Your server does not offer shared pages yet. Turn on its portal, in the server's configuration, to share a link.")
 		}
-		return shareLinksUnavailable("error", sanitizeBackendError(err))
+		return shareLinksUnavailable("error", serverErrorWords(err))
 	}
 
 	links := make([]ShareLinkDTO, 0, len(response.Profiles))
@@ -342,9 +342,9 @@ func (a *App) CreateBackendShareLink(input CreateShareLinkInput) (CreatedShareLi
 	if err != nil {
 		return CreatedShareLinkDTO{
 			Status:  "error",
-			Message: "Sharing runs on your own server. Turn on backend sync in Settings first.",
+			Message: "Sharing runs on your own server. Connect it under Settings › Sync first.",
 			Links: shareLinksUnavailable("off",
-				"Sharing runs on your own server. Turn on backend sync in Settings to create a link."),
+				"Sharing runs on your own server. Connect it under Settings › Sync to make a link."),
 		}, nil
 	}
 	if err := validateShareLinkInput(input); err != nil {
@@ -374,7 +374,7 @@ func (a *App) CreateBackendShareLink(input CreateShareLinkInput) (CreatedShareLi
 	if err := client.postJSON(ctx, "/v1/portal/profiles", payload, &created); err != nil {
 		return CreatedShareLinkDTO{
 			Status:  "error",
-			Message: sanitizeBackendError(err),
+			Message: serverErrorWords(err),
 			Links:   a.fetchBackendShareLinks(ctx, cfg, token),
 		}, nil
 	}
@@ -435,16 +435,16 @@ func (a *App) PreviewBackendShareLink(input ShareLinkActionInput) (ShareLinkPrev
 	cfg, token, err := a.requireBackendSync()
 	if err != nil {
 		return ShareLinkPreviewDTO{Status: "off",
-			Message: "Sharing runs on your own server. Turn on backend sync in Settings to preview a link."}, nil
+			Message: "Sharing runs on your own server. Connect it under Settings › Sync to preview a link."}, nil
 	}
 	profileID := strings.TrimSpace(input.ProfileID)
 	if profileID == "" {
-		return ShareLinkPreviewDTO{Status: "error", Message: "No link was selected."}, nil
+		return ShareLinkPreviewDTO{Status: "error", Message: "Choose a link first."}, nil
 	}
 	var response backendSharePreviewResponse
 	path := "/v1/portal/profiles/" + url.PathEscape(profileID) + "/preview"
 	if err := a.newDesktopBackendClient(cfg, token).getJSON(a.applicationContext(), path, &response); err != nil {
-		return ShareLinkPreviewDTO{Status: "error", ProfileID: profileID, Message: sanitizeBackendError(err)}, nil
+		return ShareLinkPreviewDTO{Status: "error", ProfileID: profileID, Message: serverErrorWords(err)}, nil
 	}
 	if response.ProfileID != profileID || strings.TrimSpace(response.HTML) == "" {
 		return ShareLinkPreviewDTO{Status: "error", ProfileID: profileID,
@@ -469,7 +469,7 @@ func (a *App) UpdateBackendShareLink(input ShareLinkGrantsInput) (ShareLinksDTO,
 	cfg, token, err := a.requireBackendSync()
 	if err != nil {
 		return shareLinksUnavailable("off",
-			"Sharing runs on your own server. Turn on backend sync in Settings to manage links."), nil
+			"Sharing runs on your own server. Connect it under Settings › Sync to manage links."), nil
 	}
 	ctx := a.applicationContext()
 	fail := func(message string) (ShareLinksDTO, error) {
@@ -479,7 +479,7 @@ func (a *App) UpdateBackendShareLink(input ShareLinkGrantsInput) (ShareLinksDTO,
 	}
 	profileID := strings.TrimSpace(input.ProfileID)
 	if profileID == "" {
-		return fail("No link was selected.")
+		return fail("Choose a link first.")
 	}
 	if !validShareStatus(input.ReportedStatus) {
 		return fail("Choose how much of your reported status the link shows.")
@@ -496,7 +496,7 @@ func (a *App) UpdateBackendShareLink(input ShareLinkGrantsInput) (ShareLinksDTO,
 	}
 	path := "/v1/portal/profiles/" + url.PathEscape(profileID) + "/grants"
 	if err := a.newDesktopBackendClient(cfg, token).postJSON(ctx, path, payload, &response); err != nil {
-		return fail(sanitizeBackendError(err))
+		return fail(serverErrorWords(err))
 	}
 	return a.fetchBackendShareLinks(ctx, cfg, token), nil
 }
@@ -512,7 +512,7 @@ func (a *App) EraseBackendShareLink(input ShareLinkActionInput) (ShareLinksDTO, 
 	if strings.TrimSpace(input.Confirmation) != strings.TrimSpace(input.ProfileID) {
 		result, _ := a.GetBackendShareLinks()
 		result.Status = "error"
-		result.Message = "Type the link's id exactly to delete its record. Revoking is enough to stop access."
+		result.Message = "The link was not deleted. Try again, or revoke it: revoking is enough to stop it working."
 		return result, nil
 	}
 	return a.shareLinkAction(input.ProfileID, "erase", "")
@@ -522,12 +522,12 @@ func (a *App) shareLinkAction(profileID, action, _ string) (ShareLinksDTO, error
 	cfg, token, err := a.requireBackendSync()
 	if err != nil {
 		return shareLinksUnavailable("off",
-			"Sharing runs on your own server. Turn on backend sync in Settings to manage links."), nil
+			"Sharing runs on your own server. Connect it under Settings › Sync to manage links."), nil
 	}
 	if strings.TrimSpace(profileID) == "" {
 		result := a.fetchBackendShareLinks(a.applicationContext(), cfg, token)
 		result.Status = "error"
-		result.Message = "No link was selected."
+		result.Message = "Choose a link first."
 		return result, nil
 	}
 
@@ -538,7 +538,7 @@ func (a *App) shareLinkAction(profileID, action, _ string) (ShareLinksDTO, error
 	if err := client.postJSON(ctx, path, map[string]any{}, &response); err != nil {
 		result := a.fetchBackendShareLinks(ctx, cfg, token)
 		result.Status = "error"
-		result.Message = sanitizeBackendError(err)
+		result.Message = serverErrorWords(err)
 		return result, nil
 	}
 	return a.fetchBackendShareLinks(ctx, cfg, token), nil

@@ -24,7 +24,7 @@ const backendOutageHold = 2 * time.Minute
 
 // errBackendUnreachable is a request that got no answer at all. An answer,
 // even an error status, came back quickly and is not an outage.
-var errBackendUnreachable = errors.New("Could not reach ZeitBoard's server.")
+var errBackendUnreachable = errors.New("Your server could not be reached.")
 
 func (o *backendOutage) active(now time.Time) bool {
 	o.mu.Lock()

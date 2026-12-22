@@ -41,7 +41,7 @@ describe("the status the owner reports", () => {
     install({ GetReportedStatus: async () => nothing, ReportStatus });
     render(<StatusBar />);
 
-    expect(await screen.findByText(/Nothing reported/)).toBeVisible();
+    expect(await screen.findByText(/Nothing set/)).toBeVisible();
     const share = screen.getByLabelText("Let my share links show the next one");
     expect(share).not.toBeChecked();
     fireEvent.click(screen.getByRole("button", { name: "Trying to sleep" }));
@@ -55,8 +55,8 @@ describe("the status the owner reports", () => {
     );
     const said = await screen.findByRole("status");
     expect(said).toHaveTextContent("Trying to sleep");
-    expect(said).toHaveTextContent("Said Sat 3:00 AM, until Sat 1:00 PM.");
-    expect(said).toHaveTextContent("Kept to your own devices.");
+    expect(said).toHaveTextContent("Set Sat 3:00 AM, until Sat 1:00 PM.");
+    expect(said).toHaveTextContent("Only your own devices show it.");
     // Where it has got to is said, not assumed.
     expect(said).toHaveTextContent("Not yet on your server");
     expect(screen.getByRole("button", { name: "Trying to sleep" })).toHaveAttribute(
@@ -73,7 +73,7 @@ describe("the status the owner reports", () => {
 
     fireEvent.click(await screen.findByLabelText("Let my share links show the next one"));
     // And for how long, where the usual length is wrong for this one.
-    const lasting = screen.getByLabelText("The next one lasts");
+    const lasting = screen.getByLabelText("How long the next one lasts");
     expect(lasting).toHaveValue("0");
     fireEvent.change(lasting, { target: { value: "60" } });
     fireEvent.click(screen.getByRole("button", { name: "Do not disturb" }));
@@ -85,14 +85,16 @@ describe("the status the owner reports", () => {
       }),
     );
     // Both choices were for that report, and go back to the usual ones.
-    await waitFor(() => expect(screen.getByLabelText("The next one lasts")).toHaveValue("0"));
+    await waitFor(() =>
+      expect(screen.getByLabelText("How long the next one lasts")).toHaveValue("0"),
+    );
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "Share links you allowed may show it. It has reached your server.",
+      "The links you allowed may show it. It has reached your server.",
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     await waitFor(() => expect(ClearReportedStatus).toHaveBeenCalled());
-    expect(await screen.findByText(/Nothing reported/)).toBeVisible();
+    expect(await screen.findByText(/Nothing set/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
   });
 
@@ -100,12 +102,14 @@ describe("the status the owner reports", () => {
     install({
       GetReportedStatus: async () => nothing,
       ReportStatus: async () => {
-        throw "the store is closed";
+        throw "ZeitBoard could not open your records.";
       },
     });
     render(<StatusBar />);
     fireEvent.click(await screen.findByRole("button", { name: "Awake" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("The store is closed.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "ZeitBoard could not open your records.",
+    );
   });
 });
 

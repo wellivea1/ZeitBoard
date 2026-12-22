@@ -36,7 +36,7 @@ type RequestView struct {
 // The owner chose to allow those requests rather than cap them, so the honest
 // alternative to refusing is saying plainly that the estimate does not run
 // that far.
-const BeyondHorizonWarning = "That date is further ahead than this estimate can reach, so there is no availability to check it against. You can still ask, and they can still answer."
+const BeyondHorizonWarning = "That date is further ahead than the forecast reaches, so it cannot be checked against when they are likely to be awake. You can still ask, and they can still answer."
 
 func (h *Handler) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -302,7 +302,7 @@ func (h *Handler) requestView(request Request) RequestView {
 		view.StatusDetail = "They have your request. You will see the answer here."
 	case RequestApproved:
 		view.StatusLabel = "Accepted"
-		view.StatusDetail = "They picked a time inside the window you asked for."
+		view.StatusDetail = "They picked a time between the two you gave."
 		view.DecidedLabel = describeDay(request.DecidedStart, h.now(), location) + ", " +
 			describeRange(request.DecidedStart, request.DecidedEnd, location)
 	case RequestDeclined:

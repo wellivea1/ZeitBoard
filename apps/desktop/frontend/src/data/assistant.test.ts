@@ -15,7 +15,7 @@ const proposal = {
   proposalId: "proposal_srv_01",
   action: "propose_place_task",
   status: "pending",
-  title: "Place task “Call clinic”",
+  title: "Call clinic",
   window: "Thu Jul 10, 11:00 AM to 11:45 AM EDT",
   confidence: "Medium",
   reasonLabels: ["Fits the predicted waking window"],
@@ -49,7 +49,7 @@ describe("assistant adapter", () => {
   it("is honestly unavailable without the Wails bridge", async () => {
     const status = await loadAssistantStatus({});
     expect(status.enabled).toBe(false);
-    expect(status.message).toContain("desktop app");
+    expect(status.message).toContain("ZeitBoard app");
     const reply = await sendAssistantMessage("hello", {});
     expect(reply.available).toBe(false);
     expect(reply.result).toBe("unavailable");

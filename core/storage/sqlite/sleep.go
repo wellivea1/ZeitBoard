@@ -301,7 +301,7 @@ func (s *Store) ReadSleepObservationSnapshot(ctx context.Context, observationID 
 		return SleepObservationSnapshot{}, err
 	}
 	if !found {
-		return SleepObservationSnapshot{}, fmt.Errorf("%w: %s", ErrSleepObservationMissing, observationID)
+		return SleepObservationSnapshot{}, ErrSleepObservationMissing
 	}
 	corrections, err := sleepCorrectionsForObservation(ctx, tx, observationID)
 	if err != nil {
@@ -827,13 +827,13 @@ func validateSleepCorrection(record SleepCorrectionRecord) error {
 // ErrSleepObservationMissing marks operations whose target observation is not
 // in the local store — e.g. a synced correction whose observation was erased
 // locally. Callers may treat it as a permanent, skippable orphan.
-var ErrSleepObservationMissing = errors.New("sleep observation does not exist")
+var ErrSleepObservationMissing = errors.New("That night is no longer here.")
 
 func (s *Store) requireSleepObservation(ctx context.Context, observationID string) error {
 	var exists int
 	err := s.db.QueryRowContext(ctx, `SELECT 1 FROM local_sleep_observations WHERE observation_id = ?`, observationID).Scan(&exists)
 	if errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf("%w: %s", ErrSleepObservationMissing, observationID)
+		return ErrSleepObservationMissing
 	}
 	return err
 }

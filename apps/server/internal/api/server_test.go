@@ -350,8 +350,8 @@ func TestDirectProposalEndpointCreatesPendingProposalWithoutLLM(t *testing.T) {
 	if resp.Proposals[0].Status != store.ProposalPending || resp.Proposals[0].DecisionToken == "" {
 		t.Fatalf("proposal summary = %+v, want pending with one-use token", resp.Proposals[0])
 	}
-	if !bytes.Contains([]byte(resp.Answer), []byte("human approval")) {
-		t.Fatalf("direct proposal answer should mention human approval: %q", resp.Answer)
+	if !bytes.Contains([]byte(resp.Answer), []byte("until you accept or decline it")) {
+		t.Fatalf("direct proposal answer should say it waits for the owner: %q", resp.Answer)
 	}
 	count, err = h.st.CountProposals(context.Background())
 	if err != nil {
@@ -794,8 +794,8 @@ func TestProjectionEndpointsUseServerEstimateFromSyncedSleep(t *testing.T) {
 	if overview.Status != "estimated" || overview.FixtureMode {
 		t.Fatalf("overview response = %+v", overview)
 	}
-	if !strings.Contains(overview.DriftEstimate, "+50") {
-		t.Fatalf("overview drift = %q, want +50 minutes", overview.DriftEstimate)
+	if !strings.Contains(overview.DriftEstimate, "50 minutes later") {
+		t.Fatalf("overview drift = %q, want 50 minutes later", overview.DriftEstimate)
 	}
 	if overview.CurrentEstimatedState == "" || overview.TimeSinceWake == "" || overview.PredictedNextSleepWindow == "" {
 		t.Fatalf("overview missing speakable fields: %+v", overview)
@@ -831,8 +831,8 @@ func TestProjectionEndpointsUseServerEstimateFromSyncedSleep(t *testing.T) {
 	if rhythm.Status != "estimated" || rhythm.Projection.FixtureMode {
 		t.Fatalf("rhythm response = %+v", rhythm)
 	}
-	if !strings.Contains(rhythm.Projection.SlopeLabel, "+50") {
-		t.Fatalf("rhythm slope label = %q, want +50 minutes", rhythm.Projection.SlopeLabel)
+	if !strings.Contains(rhythm.Projection.SlopeLabel, "50 minutes later") {
+		t.Fatalf("rhythm slope label = %q, want 50 minutes later", rhythm.Projection.SlopeLabel)
 	}
 	if len(rhythm.Projection.ForecastRows) < 2 {
 		t.Fatalf("forecast rows = %d, want at least 2", len(rhythm.Projection.ForecastRows))

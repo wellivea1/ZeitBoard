@@ -58,7 +58,7 @@ func TestTheLogShowsARemovedNightAndANightAway(t *testing.T) {
 	}
 	log := entries()
 	if entry := log[removed.ObservationID]; !entry.RemovedAtSource || !entry.Suppressed || entry.NeedsReview ||
-		len(entry.History) != 1 || entry.History[0].Summary != "Removed at the source" {
+		len(entry.History) != 1 || entry.History[0].Summary != "Removed in Health Connect" {
 		t.Fatalf("the removed night reads %+v", entry)
 	}
 	if entry := log[away.ObservationID]; entry.RecordedAway != "Recorded 6 hours ahead of home" || entry.RemovedAtSource || entry.Suppressed {

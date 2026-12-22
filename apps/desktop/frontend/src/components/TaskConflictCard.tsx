@@ -21,7 +21,7 @@ const conflictFields: { label: string; value: (task: Task) => string }[] = [
   { label: "Finish by", value: (task) => exactTime(task.latestFinishAt) },
   { label: "After waking", value: (task) => task.afterWakeLabel || "No preference" },
   { label: "Can be done", value: (task) => task.openHoursLabel || "At any hour" },
-  { label: "Minimum confidence", value: (task) => task.minimumConfidence || "Low" },
+  { label: "How sure the forecast must be", value: (task) => task.minimumConfidence || "Low" },
 ];
 function TaskVersionDetails({ task }: { task: Task }) {
   return (
@@ -55,7 +55,7 @@ function TaskVersionDetails({ task }: { task: Task }) {
         <dd>{task.openHoursLabel || "At any hour"}</dd>
       </div>
       <div>
-        <dt>Minimum confidence</dt>
+        <dt>How sure the forecast must be</dt>
         <dd>{task.minimumConfidence || "Low"}</dd>
       </div>
       <div>
@@ -76,9 +76,12 @@ export function TaskConflictCard({ conflict }: { conflict: TaskConflict }) {
   const same = conflictFields.filter((field) => !differing.includes(field));
   return (
     <article className="proposal-card task-conflict-card" data-origin="sync_conflict">
-      <p className="section-kicker">Conflicting task edits</p>
+      <p className="section-kicker">This task has two versions</p>
       <h2>{conflict.local.title}</h2>
-      <p>Changed on two devices. Until you keep one version it stays out of planning and upload.</p>
+      <p>
+        It was changed on two devices. Until you choose one, it gets no suggested time and is not
+        synced.
+      </p>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -86,7 +89,7 @@ export function TaskConflictCard({ conflict }: { conflict: TaskConflict }) {
         }}
       >
         <fieldset disabled={busy}>
-          <legend>Compare all retained versions</legend>
+          <legend>Compare the versions</legend>
           <div className="task-conflict-versions">
             {versions.map((version) => {
               const id = `task-choice-${conflict.taskId}-${version.choiceId}`;
@@ -105,8 +108,8 @@ export function TaskConflictCard({ conflict }: { conflict: TaskConflict }) {
                   />
                   <label htmlFor={id}>
                     {version.choiceId === "local"
-                      ? "Keep local version"
-                      : `Use downloaded revision ${version.task.revision}`}
+                      ? "Keep this computer's version"
+                      : `Use version ${version.task.revision}, from another device`}
                   </label>
                   <dl className="task-version-details" id={`${id}-details`}>
                     {differing.map((field) => (
@@ -132,42 +135,42 @@ export function TaskConflictCard({ conflict }: { conflict: TaskConflict }) {
           )}
         </fieldset>
         <Notice id="tasks.conflict">
-          The version you keep is saved as a new revision and synced. Calendar placements stay as
-          they are, the versions you compared stay in history, and you can edit the task afterwards.
+          The version you choose goes to all your devices. Times you accepted stay as they are, and
+          you can edit the task afterwards.
         </Notice>
         <button className="button primary" type="submit" disabled={busy || !choice}>
-          {queue.busyProposalId === conflict.taskId ? "Saving review…" : "Save selected version"}
+          {queue.busyProposalId === conflict.taskId ? "Saving…" : "Keep this version"}
         </button>
       </form>
     </article>
   );
 }
+const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
 export function TaskConflictHistoryCard({ item }: { item: TaskConflictHistory }) {
   return (
     <details className="task-review-history">
       <summary>
-        Resolved task: {item.result.title} · {item.decidedLabel}
+        You chose a version of {item.result.title} · {item.decidedLabel}
       </summary>
-      <p>
-        {item.choice} kept as revision {item.result.revision}. No calendar placement was changed.
-      </p>
+      <p>You kept {lowerFirst(item.choice)}. Times you had accepted stayed as they were.</p>
       <div className="task-conflict-versions">
         <section>
-          <h3>Chosen result</h3>
+          <h3>What you chose</h3>
           <TaskVersionDetails task={item.result} />
         </section>
         <section>
-          <h3>Previous local version</h3>
+          <h3>This computer's version</h3>
           <TaskVersionDetails task={item.before.local} />
         </section>
         {item.before.downloaded.map((version) => (
           <section key={version.choiceId}>
-            <h3>Downloaded revision {version.task.revision}</h3>
+            <h3>The other device's version</h3>
             <TaskVersionDetails task={version.task} />
           </section>
         ))}
       </div>
-      <a href="#/plan/tasks">Open Tasks to edit the current version</a>
+      <a href="#/plan/tasks">Edit it under Your tasks</a>
     </details>
   );
 }

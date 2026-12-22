@@ -17,7 +17,7 @@ import (
 const (
 	medicationReportExportConfirmation = "EXPORT"
 	medicationReportMaximumRows        = 3660
-	medicationReportNotice             = "This report summarizes recorded sleep, medication events, and self-reported context. Estimated windows are uncertain. The report does not diagnose, establish treatment effects, recommend medication timing, or check interactions."
+	medicationReportNotice             = "This report summarizes the sleep, doses and disruptions this person recorded. Forecast times are ranges, not predictions of an exact hour. It does not diagnose, show that a treatment works, recommend when to take anything, or check interactions."
 )
 
 type MedicationClinicalReportInput struct {
@@ -221,7 +221,7 @@ func (a *App) GetMedicationClinicianReport(input MedicationClinicalReportInput) 
 
 func (a *App) ExportMedicationClinicianReport(input MedicationClinicalReportExportInput) (MedicationClinicalReportExportDTO, error) {
 	if strings.TrimSpace(input.Confirmation) != medicationReportExportConfirmation {
-		return MedicationClinicalReportExportDTO{}, errors.New("type EXPORT to confirm creation of a clinician report file")
+		return MedicationClinicalReportExportDTO{}, errors.New("Type EXPORT to confirm.")
 	}
 	report, err := a.medicationClinicianReportAt(a.applicationContext(), input.Report, a.currentTime().UTC().Truncate(time.Second))
 	if err != nil {
@@ -296,13 +296,13 @@ func (a *App) medicationClinicianReportAt(ctx context.Context, input MedicationC
 	associations := medicationReportAssociations(medications, aliases, markers, state.Sessions, reportRange, input)
 	drift := medicationReportDrift(state.Sessions, reportRange, now)
 	status := "ready"
-	message := fmt.Sprintf("%d calendar rows generated from effective local records.", len(rows))
+	message := fmt.Sprintf("%d %s.", len(rows), plural(len(rows), "day", "days"))
 	if observedSegments == 0 {
 		status = "insufficient"
-		message = "No recorded sleep overlaps this range. Calendar rows remain visible as no-data rows; no sleep was invented."
+		message = "No sleep is recorded in these days. They are shown empty."
 	} else if noDataRows > 0 {
 		status = "partial"
-		message = fmt.Sprintf("%d of %d calendar rows have no recorded sleep. Gaps remain visible and no sleep was invented.", noDataRows, len(rows))
+		message = fmt.Sprintf("%d of %d days have no recorded sleep and are shown empty.", noDataRows, len(rows))
 	}
 	redactions := medicationReportRedactions(input)
 	orientation, err := medicationReportOrientation(input.Orientation)
@@ -311,11 +311,11 @@ func (a *App) medicationClinicianReportAt(ctx context.Context, input MedicationC
 	}
 	axisStart := reportRange.dayStart
 	axisLabels := []string{formatReportClock(axisStart), formatReportClock((axisStart + 6) % 24), formatReportClock((axisStart + 12) % 24), formatReportClock((axisStart + 18) % 24), formatReportClock(axisStart)}
-	actogramSummary := "Single-plot clinical actogram. Each row is one civil day; forecast is included only when explicitly selected."
+	actogramSummary := "Actogram, one day to a row."
 	chartRows := rows
 	if orientation == medicationReportDoublePlot {
 		axisLabels = append(axisLabels[:4:4], axisLabels...)
-		actogramSummary = "Double-plot clinical actogram. Each row shows its civil day and then the next, so the right half repeats the row below; the right half of the last row lies past the range and is empty. Forecast is included only when explicitly selected."
+		actogramSummary = "Double-plotted actogram. Each row shows a day and the day after it, so its right half repeats the row below. The last row's right half is past the range and is empty."
 		chartRows = doubleMedicationReportRows(rows)
 	}
 	return MedicationClinicalReportDTO{
@@ -329,7 +329,7 @@ func (a *App) medicationClinicianReportAt(ctx context.Context, input MedicationC
 			ToDate:        reportRange.toDate.Format(time.DateOnly),
 			Label:         reportRange.fromDate.Format("Jan 2, 2006") + " to " + reportRange.toDate.Format("Jan 2, 2006"),
 			DayStartHour:  reportRange.dayStart,
-			DayStartLabel: formatReportClock(reportRange.dayStart) + " to " + formatReportClock(reportRange.dayStart) + " next day",
+			DayStartLabel: formatReportClock(reportRange.dayStart) + " to " + formatReportClock(reportRange.dayStart) + " the next day",
 			Orientation:   orientation,
 		},
 		Summary: MedicationClinicalReportSummaryDTO{
@@ -356,10 +356,10 @@ func (a *App) medicationClinicianReportAt(ctx context.Context, input MedicationC
 		Events:       eventRows,
 		Associations: associations,
 		Provenance: []string{
-			"Sleep bands use effective local sleep observations after append-only corrections; gaps are not filled.",
-			"Medication rows use effective user-recorded taken or skipped events; excluded events are counted but omitted.",
-			"Start comparisons use robust descriptive sleep-onset slopes on each side of a user-recorded medication start.",
-			"Rhythm context is self-reported and does not alter the estimate.",
+			"Sleep is shown as recorded, with this person's corrections applied. Gaps are not filled in.",
+			"Doses are those this person recorded as taken or skipped. Any they left out are counted but not shown.",
+			"Comparisons around a medication's start use the trend in sleep onset before and after the date this person recorded.",
+			"Disruptions are self-reported and do not change the forecast.",
 		},
 		Notice: medicationReportNotice,
 	}, nil
@@ -389,11 +389,11 @@ func resolveMedicationReportRange(input MedicationClinicalReportInput, now time.
 	case "custom":
 		fromDate, err = time.Parse(time.DateOnly, strings.TrimSpace(input.FromDate))
 		if err != nil {
-			return medicationReportRange{}, errors.New("report start must use YYYY-MM-DD")
+			return medicationReportRange{}, errors.New("Choose the first day of the report.")
 		}
 		toDate, err = time.Parse(time.DateOnly, strings.TrimSpace(input.ToDate))
 		if err != nil {
-			return medicationReportRange{}, errors.New("report end must use YYYY-MM-DD")
+			return medicationReportRange{}, errors.New("Choose the last day of the report.")
 		}
 	case "all":
 		fromDate, toDate = medicationReportAllDates(now, location, input.DayStartHour, sessions, medications, events, markers)
@@ -401,11 +401,11 @@ func resolveMedicationReportRange(input MedicationClinicalReportInput, now time.
 		return medicationReportRange{}, errors.New("report range mode must be custom or all")
 	}
 	if toDate.Before(fromDate) {
-		return medicationReportRange{}, errors.New("report end must not precede report start")
+		return medicationReportRange{}, errors.New("The last day cannot come before the first.")
 	}
 	rowCount := int(toDate.Sub(fromDate).Hours()/24) + 1
 	if rowCount < 1 || rowCount > medicationReportMaximumRows {
-		return medicationReportRange{}, fmt.Errorf("report range must contain 1 to %d calendar rows", medicationReportMaximumRows)
+		return medicationReportRange{}, fmt.Errorf("Choose between 1 and %d days.", medicationReportMaximumRows)
 	}
 	startAt, err := medicationReportRowStart(fromDate, location, input.DayStartHour)
 	if err != nil {
@@ -561,10 +561,10 @@ func addMedicationReportForecast(rows []MedicationClinicalActogramRowDTO, rowSta
 				Kind:          "forecast",
 				StartPercent:  roundReportPercent(startHour / 24 * 100),
 				WidthPercent:  roundReportPercent((endHour - startHour) / 24 * 100),
-				StartLabel:    displayClock().Format(start.In(reportRange.location), "Jan 2, 3:04 PM MST") + " earliest",
-				WakeLabel:     displayClock().Format(end.In(reportRange.location), "Jan 2, 3:04 PM MST") + " latest",
-				DurationLabel: compactMedicationDuration(end.Sub(start)) + " uncertain window",
-				Source:        "Current local forecast",
+				StartLabel:    displayClock().Format(start.In(reportRange.location), "Jan 2, 3:04 PM MST") + " at the earliest",
+				WakeLabel:     displayClock().Format(end.In(reportRange.location), "Jan 2, 3:04 PM MST") + " at the latest",
+				DurationLabel: compactMedicationDuration(end.Sub(start)) + " range",
+				Source:        "Forecast",
 				Confidence:    confidenceTitle(window.Confidence.Level),
 			})
 			legend["forecast"] = true
@@ -596,7 +596,7 @@ func addMedicationReportAnnotations(rows []MedicationClinicalActogramRowDTO, rep
 				Kind:    "medication_start",
 				Label:   aliases[medication.MedicationID] + " start",
 				AtLabel: displayClock().Format(medication.StartedAt.In(reportRange.location), "Jan 2, 3:04 PM MST"),
-				Detail:  "User-recorded start marker; temporal association only",
+				Detail:  "Start recorded by this person. Timing alone does not show an effect.",
 			})
 		}
 		for _, item := range events {
@@ -611,14 +611,14 @@ func addMedicationReportAnnotations(rows []MedicationClinicalActogramRowDTO, rep
 				Kind:    kind,
 				Label:   aliases[item.Event.MedicationID],
 				AtLabel: displayClock().Format(item.Event.DoseAt.In(reportRange.location), "Jan 2, 3:04 PM MST"),
-				Detail:  "User-recorded " + item.Event.Status + " event",
+				Detail:  "Recorded as " + item.Event.Status,
 			})
 		}
 	}
 	if input.IncludeRhythmContext {
 		for _, marker := range markers {
 			before := annotationCount
-			detail := "Self-reported context; does not alter the estimate"
+			detail := "Self-reported"
 			if input.IncludeRhythmContextNotes && marker.Note != "" {
 				detail += ": " + marker.Note
 			}
@@ -695,9 +695,9 @@ func medicationReportAdherence(events []storage.EffectiveMedicationEvent, medica
 		if input.IncludeMedicationNotes {
 			note = item.Event.Note
 		}
-		scheduleContext := "As-needed / not marked scheduled"
+		scheduleContext := "As needed"
 		if item.Event.Scheduled {
-			scheduleContext = "Recorded scheduled event"
+			scheduleContext = "Scheduled"
 		}
 		rows = append(rows, MedicationClinicalAdherenceEventDTO{
 			MedicationLabel: aliases[item.Event.MedicationID],
@@ -722,7 +722,7 @@ func medicationReportAdherence(events []storage.EffectiveMedicationEvent, medica
 			Taken:             entry.taken,
 			Skipped:           entry.skipped,
 			AsNeeded:          entry.asNeeded,
-			Summary:           fmt.Sprintf("%d of %d explicitly recorded scheduled events were marked taken; %d were marked skipped. No unlogged dose is counted as missed.", entry.taken, entry.scheduled, entry.skipped),
+			Summary:           fmt.Sprintf("Of %d scheduled %s recorded, %d %s taken and %d skipped. A dose nobody recorded is not counted as missed.", entry.scheduled, plural(entry.scheduled, "dose", "doses"), entry.taken, plural(entry.taken, "was", "were"), entry.skipped),
 		})
 	}
 	return result, rows, counts
@@ -775,9 +775,9 @@ func medicationReportAssociations(medications []storage.MedicationRecord, aliase
 		}
 		message := association.Message
 		if input.IncludeRhythmContext {
-			message += " Included self-reported context in the comparison window is listed separately as possible confounding, not explanation."
+			message += " Disruptions in the same weeks are listed beside it, as other things that may have played a part."
 		} else {
-			message += " Self-reported context was redacted from this report."
+			message += " Disruptions are left out of this report."
 		}
 		result = append(result, MedicationClinicalAssociationDTO{
 			MedicationLabel: aliases[medication.MedicationID],
@@ -793,14 +793,14 @@ func medicationReportAssociations(medications []storage.MedicationRecord, aliase
 }
 
 func medicationReportAssociationSegment(segment estimation.DriftSegment, location *time.Location) MedicationClinicalAssociationSegmentDTO {
-	rangeLabel := "Not enough episodes"
-	slopeLabel := "Unavailable"
+	rangeLabel := "Not enough nights"
+	slopeLabel := "Not known"
 	confidence := "Unknown"
 	if !segment.FromAt.IsZero() && !segment.ToAt.IsZero() {
 		rangeLabel = segment.FromAt.In(location).Format("Jan 2, 2006") + " to " + segment.ToAt.In(location).Format("Jan 2, 2006")
 	}
 	if segment.EpisodeCount >= 5 && !segment.FromAt.IsZero() {
-		slopeLabel = fmt.Sprintf("%+.0f min per observed cycle", segment.Drift.Minutes())
+		slopeLabel = estimation.DriftWords(segment.Drift)
 		confidence = confidenceTitle(segment.Confidence.Level)
 	}
 	return MedicationClinicalAssociationSegmentDTO{EpisodeCount: segment.EpisodeCount, RangeLabel: rangeLabel, SlopeLabel: slopeLabel, Confidence: confidence}
@@ -808,7 +808,7 @@ func medicationReportAssociationSegment(segment estimation.DriftSegment, locatio
 
 func medicationReportMarkerTiming(marker storage.RhythmMarkerRecord, startedAt time.Time) string {
 	if !marker.StartAt.After(startedAt) && (marker.EndAt == nil || !marker.EndAt.Before(startedAt)) {
-		return "Overlapped the recorded medication start"
+		return "Overlapped the start"
 	}
 	delta := marker.StartAt.Sub(startedAt)
 	direction := "after"
@@ -818,9 +818,9 @@ func medicationReportMarkerTiming(marker storage.RhythmMarkerRecord, startedAt t
 	}
 	days := int(math.Round(delta.Hours() / 24))
 	if days == 0 {
-		return "Began within 24 hours " + direction + " the recorded medication start"
+		return "Began within a day " + direction + " the start"
 	}
-	return fmt.Sprintf("Began %d %s %s the recorded medication start", days, plural(days, "day", "days"), direction)
+	return fmt.Sprintf("Began %d %s %s the start", days, plural(days, "day", "days"), direction)
 }
 
 func medicationReportDrift(sessions []domain.SleepSession, reportRange medicationReportRange, now time.Time) MedicationClinicalDriftDTO {
@@ -832,13 +832,13 @@ func medicationReportDrift(sessions []domain.SleepSession, reportRange medicatio
 	projection, err := (estimation.RobustEstimator{Clock: displayClock()}).Project(context.Background(), selected, asOf)
 	if err != nil {
 		status := "unavailable"
-		message := "Sleep-onset drift is unavailable for the selected range."
+		message := "There are too few nights in these days to say how sleep onset moves."
 		var refusal *estimation.EstimationRefusal
 		if errors.As(err, &refusal) {
 			status = string(refusal.Code)
 			message = refusal.Message
 		}
-		return MedicationClinicalDriftDTO{Status: status, SlopeLabel: "Unavailable", Confidence: "Unknown", Summary: message, Points: []MedicationClinicalDriftPointDTO{}}
+		return MedicationClinicalDriftDTO{Status: status, SlopeLabel: "Not known", Confidence: "Unknown", Summary: message, Points: []MedicationClinicalDriftPointDTO{}}
 	}
 	points := make([]MedicationClinicalDriftPointDTO, 0, len(projection.DriftPoints))
 	for _, point := range projection.DriftPoints {
@@ -891,27 +891,27 @@ func medicationReportAliases(medications []storage.MedicationRecord, includeLabe
 
 func medicationReportRedactions(input MedicationClinicalReportInput) []string {
 	redactions := []string{
-		"Personal diagnostic information omitted",
-		"Calendar and location information omitted",
-		"Clinician-entered medication guidance omitted",
+		"Diagnoses",
+		"Calendar and location",
+		"Clinician's instructions",
 	}
 	if !input.IncludeMedication {
-		redactions = append(redactions, "Medication events, labels, notes, and markers omitted")
+		redactions = append(redactions, "Medications and doses")
 	} else {
 		if !input.IncludeMedicationLabels {
-			redactions = append(redactions, "Medication labels, forms, and strength labels replaced with neutral aliases")
+			redactions = append(redactions, "Medication names, which are numbered instead")
 		}
 		if !input.IncludeMedicationNotes {
-			redactions = append(redactions, "Medication notes omitted")
+			redactions = append(redactions, "Notes on doses")
 		}
 	}
 	if !input.IncludeRhythmContext {
-		redactions = append(redactions, "Self-reported rhythm context omitted")
+		redactions = append(redactions, "Disruptions")
 	} else if !input.IncludeRhythmContextNotes {
-		redactions = append(redactions, "Private rhythm-context notes omitted")
+		redactions = append(redactions, "Notes on disruptions")
 	}
 	if !input.IncludeForecast {
-		redactions = append(redactions, "Forecast bands omitted")
+		redactions = append(redactions, "The forecast")
 	}
 	return redactions
 }
@@ -941,16 +941,16 @@ func medicationReportLegend(kinds map[string]bool) []MedicationClinicalLegendDTO
 	order := []string{"sleep_observed", "sleep_inferred", "sleep_nap", "forecast", "medication_taken", "medication_skipped", "medication_start", "context_travel", "context_illness", "context_disruption", "context_forced_schedule"}
 	labels := map[string]string{
 		"sleep_observed":          "Recorded sleep",
-		"sleep_inferred":          "Inferred sleep",
+		"sleep_inferred":          "Sleep from device activity",
 		"sleep_nap":               "Recorded nap",
-		"forecast":                "Current uncertain forecast",
-		"medication_taken":        "Recorded taken event",
-		"medication_skipped":      "Recorded skipped event",
-		"medication_start":        "User-recorded medication start",
-		"context_travel":          "Self-reported travel context",
-		"context_illness":         "Self-reported illness context",
-		"context_disruption":      "Self-reported sleep disruption",
-		"context_forced_schedule": "Self-reported forced schedule",
+		"forecast":                "Forecast, as a range",
+		"medication_taken":        "Dose taken",
+		"medication_skipped":      "Dose skipped",
+		"medication_start":        "Medication started",
+		"context_travel":          "Travel (self-reported)",
+		"context_illness":         "Illness (self-reported)",
+		"context_disruption":      "Broken sleep (self-reported)",
+		"context_forced_schedule": "Had to be up (self-reported)",
 	}
 	result := make([]MedicationClinicalLegendDTO, 0, len(kinds))
 	for _, kind := range order {

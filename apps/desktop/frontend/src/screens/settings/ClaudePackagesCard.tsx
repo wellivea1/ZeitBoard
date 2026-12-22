@@ -69,7 +69,7 @@ export function ClaudePackagesCard() {
           Save the skill
         </button>
       </div>
-      {!available && <p>Saving them needs the ZeitBoard desktop app.</p>}
+      {!available && <p>Saving them needs the ZeitBoard app.</p>}
       {error && (
         <p className="form-error" role="alert">
           {error}

@@ -424,7 +424,7 @@ func (s *Store) initialize(ctx context.Context) error {
 	} {
 		rows, err := s.db.QueryContext(ctx, query)
 		if err != nil {
-			return fmt.Errorf("unsupported local database schema: %w", err)
+			return errors.New("These records were made by another version of ZeitBoard, and this one cannot read them. Nothing was changed.")
 		}
 		if err := rows.Close(); err != nil {
 			return err

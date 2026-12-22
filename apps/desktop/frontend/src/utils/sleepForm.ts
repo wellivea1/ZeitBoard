@@ -96,7 +96,7 @@ export function sleepFormInput(form: SleepForm): { input: SleepEntryInput } | { 
   const end = fieldValue(form.end, form.zoneId, "when you woke");
   if ("problem" in end) return end;
   if (Date.parse(end.instant) <= Date.parse(start.instant)) {
-    return { problem: "Wake time must be after sleep start." };
+    return { problem: "Waking has to come after falling asleep." };
   }
   return {
     input: {

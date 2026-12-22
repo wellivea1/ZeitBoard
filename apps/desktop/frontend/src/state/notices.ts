@@ -29,12 +29,12 @@ export const noticeCatalog = {
     where: "Plan › Tasks",
   },
   "medications.boundary": {
-    title: "Logging only",
+    title: "What ZeitBoard does with medications",
     where: "Log › Medications",
   },
   "markers.boundary": {
-    title: "What a context marker does",
-    where: "Log › Context",
+    title: "What noting a disruption does",
+    where: "Log › Disruptions",
   },
   "rhythm.corrections": {
     title: "Corrections keep the original",

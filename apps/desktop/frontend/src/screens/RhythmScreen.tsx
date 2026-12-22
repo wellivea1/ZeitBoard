@@ -45,7 +45,7 @@ function SourcesPanel() {
             <p className="section-kicker">Corrections</p>
             <h2 id="correction-title">
               {correctedCount > 0
-                ? `${correctedCount} corrected ${correctedCount === 1 ? "entry" : "entries"}`
+                ? `${correctedCount} corrected ${correctedCount === 1 ? "night" : "nights"}`
                 : "No corrections yet"}
             </h2>
           </div>
@@ -57,13 +57,13 @@ function SourcesPanel() {
           <>
             <dl className="correction-diff">
               <div>
-                <dt>Source interval</dt>
+                <dt>As first recorded</dt>
                 <dd>
                   {corrected.startLabel} to {corrected.endLabel}
                 </dd>
               </div>
               <div>
-                <dt>Effective interval</dt>
+                <dt>As it counts now</dt>
                 <dd>
                   {corrected.effectiveStartLabel} to {corrected.effectiveEndLabel}
                 </dd>
@@ -85,7 +85,7 @@ function SourcesPanel() {
         <div className="panel-heading">
           <div>
             <p className="section-kicker">Sources</p>
-            <h2 id="local-sources-title">What the estimator sees</h2>
+            <h2 id="local-sources-title">What the forecast uses</h2>
           </div>
         </div>
         {data.status === "unavailable" ? (
@@ -95,20 +95,19 @@ function SourcesPanel() {
             {sources.map((source) => (
               <article className="conflict-row" key={`${source.source}-${source.provenance}`}>
                 <div>
-                  <p className="section-kicker">{source.provenance}</p>
                   <h3>{source.source}</h3>
                   <p>
-                    {source.total} {source.total === 1 ? "entry" : "entries"}
+                    {source.total} {source.total === 1 ? "record" : "records"}
                     {source.corrected > 0 && `, ${source.corrected} corrected`}
-                    {source.suppressed > 0 && `, ${source.suppressed} excluded from estimates`}
+                    {source.suppressed > 0 && `, ${source.suppressed} left out`}
                   </p>
                 </div>
                 <small>
                   {/* Not "all feed the estimate": the estimate reads only the
                       21 latest main sleeps. */}
                   {source.suppressed > 0
-                    ? "Excluded entries stay stored but do not feed the estimate"
-                    : "None excluded from the estimate"}
+                    ? "Nights you left out are kept, but not used"
+                    : "None left out"}
                 </small>
               </article>
             ))}
@@ -118,10 +117,9 @@ function SourcesPanel() {
         )}
         {suppressedCount + correctedCount > 0 && (
           <p className="diff-note">
-            Every change is kept: {correctedCount} correction{correctedCount === 1 ? "" : "s"}
-            {suppressedCount > 0 &&
-              `, ${suppressedCount} exclusion${suppressedCount === 1 ? "" : "s"}`}
-            , each recorded without altering the original.
+            You corrected {correctedCount}
+            {suppressedCount > 0 && ` and left out ${suppressedCount}`}. What was first recorded is
+            kept.
           </p>
         )}
         <SleepOverlapList overlaps={data.overlaps} count={data.overlapCount} />
@@ -140,10 +138,10 @@ function NoForecastPanel({ rhythm }: { rhythm: RhythmData }) {
         className="panel empty-state rhythm-empty-state"
         aria-labelledby="rhythm-empty-title"
       >
-        <h2 id="rhythm-empty-title">Rhythm unavailable</h2>
+        <h2 id="rhythm-empty-title">No forecast just now</h2>
         <p>
           {rhythm.message ??
-            "The desktop service could not load your rhythm. It retries by itself."}
+            "Your rhythm could not be worked out just now. This is tried again by itself."}
         </p>
         <a className="button primary" href="#/data-sources">
           Check Data Sources
@@ -171,7 +169,7 @@ function NoForecastPanel({ rhythm }: { rhythm: RhythmData }) {
 function contextLine(rhythm: RhythmData, mode: RhythmSource): string | undefined {
   const hasRhythm = rhythm.status === "estimated";
   if (rhythm.status === "unavailable") {
-    return "Your records could not be read. Saved observations have not been changed; this retries by itself.";
+    return "Your records could not be read just now. Nothing saved has changed, and this is tried again by itself.";
   }
   if (mode === "synced" && hasRhythm) return "Worked out on your own server.";
   if (mode === "fixture") {

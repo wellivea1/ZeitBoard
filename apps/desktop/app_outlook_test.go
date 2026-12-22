@@ -155,7 +155,7 @@ func TestOutlookOfficeWindowsAreLabelledHonestly(t *testing.T) {
 			if window.ReachableLabel != "" {
 				t.Errorf("office window %d is only possible but advertises a reachable time", i)
 			}
-			if !strings.Contains(window.Detail, "uncertain") {
+			if !strings.Contains(window.Detail, "cannot say for sure") {
 				t.Errorf("office window %d does not say why it is only possible: %q", i, window.Detail)
 			}
 		case "unreachable":

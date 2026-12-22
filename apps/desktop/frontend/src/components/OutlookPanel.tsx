@@ -20,7 +20,7 @@ import type { OutlookData, OutlookSegment, Presence } from "../data/outlook";
 const PRESENCE_LABELS: Record<Presence, string> = {
   awake: "Likely awake",
   asleep: "Likely asleep",
-  uncertain: "Boundary uncertain",
+  uncertain: "Could go either way",
   unknown: "Beyond the forecast",
 };
 
@@ -159,7 +159,7 @@ function OutlookTimeline({ data }: { data: OutlookData }) {
       {/* The picture carries the shape; this carries the same facts in words,
           so a screen reader loses nothing and the drawing gives up nothing. */}
       <div className="sr-only">
-        <ol aria-label="Predicted sleep and waking">
+        <ol aria-label="Likely sleep and waking">
           {data.segments.map((segment) => (
             <li key={`text-${segment.presence}-${segment.offsetHours}`}>
               {PRESENCE_LABELS[segment.presence]}

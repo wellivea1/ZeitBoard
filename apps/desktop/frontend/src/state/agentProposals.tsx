@@ -94,9 +94,7 @@ export function AgentProposalsProvider({ children }: { children: ReactNode }) {
         }
       } catch (reason) {
         setDecisionError(
-          reason instanceof Error && reason.message
-            ? `Nothing was changed: ${reason.message}.`
-            : "Nothing was changed. Try again.",
+          reason instanceof Error ? reason.message : "Nothing was changed. Try again.",
         );
         refresh();
       } finally {

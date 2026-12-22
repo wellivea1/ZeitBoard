@@ -49,7 +49,7 @@ func (a *App) activityHealthLocked() ingest.ServiceHealth {
 	}
 	result := a.collector.Health(a.applicationContext())
 	if result.LastError != "" {
-		result.LastError = "Activity collection stopped because its records could not be saved. Retry collection or check local storage."
+		result.LastError = "Recording this computer's activity stopped, because it could not be saved. Turn it off and on again to retry."
 	}
 	return result
 }
@@ -82,7 +82,7 @@ func (a *App) reconcileActivityLocked(ctx context.Context) {
 			_ = a.collector.Stop(ctx)
 			a.collector = nil
 		}
-		a.activityError = "Local storage is unavailable; activity collection is stopped."
+		a.activityError = "ZeitBoard could not open its records, so this computer's activity is not being recorded."
 		return
 	}
 	pref, err := store.CollectionPreference(ctx, activity.SourceID)
@@ -91,7 +91,7 @@ func (a *App) reconcileActivityLocked(ctx context.Context) {
 			_ = a.collector.Stop(ctx)
 			a.collector = nil
 		}
-		a.activityError = "Saved activity consent could not be read; collection is stopped."
+		a.activityError = "ZeitBoard could not read whether you allowed recording activity, so it is off."
 		return
 	}
 	if !pref.Enabled {
@@ -103,7 +103,7 @@ func (a *App) reconcileActivityLocked(ctx context.Context) {
 	}
 	capabilities, err := a.activityCollector(pref.ZoneID).Capabilities(ctx)
 	if err != nil || (!capabilities.ActiveIdle && !capabilities.SessionState) {
-		a.activityError = "Activity collection is unavailable on this platform."
+		a.activityError = "ZeitBoard cannot tell when this computer is in use."
 		return
 	}
 	a.activityError = ""
@@ -111,7 +111,7 @@ func (a *App) reconcileActivityLocked(ctx context.Context) {
 		a.collector = ingest.NewManager(store, a.activityCollector(pref.ZoneID))
 	}
 	if err := a.collector.Start(ctx); err != nil {
-		a.activityError = "Activity collection could not start."
+		a.activityError = "Recording this computer's activity could not start."
 	}
 }
 
@@ -128,18 +128,18 @@ func (a *App) activityStatusLocked() (ActivityCollectionDTO, error) {
 	}
 	pref, err := store.CollectionPreference(a.applicationContext(), activity.SourceID)
 	if err != nil {
-		return ActivityCollectionDTO{}, errors.New("Saved activity consent could not be read; collection is unavailable.")
+		return ActivityCollectionDTO{}, errors.New("ZeitBoard could not read whether you allowed recording activity.")
 	}
 	if pref.ZoneID == "" {
 		pref.ZoneID = localZoneID()
 	}
 	capabilities, err := a.activityCollector(pref.ZoneID).Capabilities(a.applicationContext())
 	if err != nil {
-		return ActivityCollectionDTO{}, errors.New("Activity capabilities could not be read.")
+		return ActivityCollectionDTO{}, errors.New("ZeitBoard could not tell what this computer can record.")
 	}
 	count, err := store.SourceObservationCount(a.applicationContext(), activity.SourceID)
 	if err != nil {
-		return ActivityCollectionDTO{}, errors.New("Saved activity records could not be read.")
+		return ActivityCollectionDTO{}, errors.New("The recorded activity could not be read.")
 	}
 	health := a.activityHealthLocked()
 	lastError := a.activityError
@@ -156,10 +156,10 @@ func (a *App) SetActivityCollection(input ActivityCollectionInput) (ActivityColl
 	a.activityMu.Lock()
 	defer a.activityMu.Unlock()
 	if a.activityClosed || a.closing.Load() {
-		return ActivityCollectionDTO{}, errors.New("ZeitBoard is quitting; reopen it to change collection.")
+		return ActivityCollectionDTO{}, errors.New("ZeitBoard is closing. Open it again to change this.")
 	}
 	if _, err := time.LoadLocation(input.ZoneID); err != nil || input.ZoneID == "" || input.ZoneID == "Local" {
-		return ActivityCollectionDTO{}, errors.New("Choose a valid IANA activity time zone, such as America/New_York.")
+		return ActivityCollectionDTO{}, errors.New("Choose a time zone, such as America/New_York.")
 	}
 	store, err := a.requireStore()
 	if err != nil {
@@ -167,12 +167,12 @@ func (a *App) SetActivityCollection(input ActivityCollectionInput) (ActivityColl
 	}
 	capabilities, err := a.activityCollector(input.ZoneID).Capabilities(a.applicationContext())
 	if input.Enabled && (err != nil || (!capabilities.ActiveIdle && !capabilities.SessionState)) {
-		return ActivityCollectionDTO{}, errors.New("Activity collection is unavailable on this platform.")
+		return ActivityCollectionDTO{}, errors.New("ZeitBoard cannot tell when this computer is in use.")
 	}
 	// Persist consent before starting. Revocation is saved before joining the
 	// current collector; its bounded final shutdown record describes the stop.
 	if err := store.SetCollectionPreference(a.applicationContext(), activity.SourceID, storage.CollectionPreference{Enabled: input.Enabled, ZoneID: input.ZoneID}); err != nil {
-		return ActivityCollectionDTO{}, errors.New("Activity consent could not be saved. Collection settings were not changed.")
+		return ActivityCollectionDTO{}, errors.New("Your choice could not be saved, so nothing changed.")
 	}
 	if a.collector != nil {
 		_ = a.collector.Stop(a.applicationContext())
@@ -190,7 +190,7 @@ func (a *App) SetActivityCollection(input ActivityCollectionInput) (ActivityColl
 
 func (a *App) DeleteActivityData(confirmation string) (ActivityCollectionDTO, error) {
 	if confirmation != deleteConfirm {
-		return ActivityCollectionDTO{}, errors.New("Type DELETE to erase local activity records.")
+		return ActivityCollectionDTO{}, errors.New("Type DELETE to confirm.")
 	}
 	a.activityMu.Lock()
 	defer a.activityMu.Unlock()
@@ -207,11 +207,11 @@ func (a *App) DeleteActivityData(confirmation string) (ActivityCollectionDTO, er
 		pref.ZoneID = localZoneID()
 	}
 	if err := store.SetCollectionPreference(a.applicationContext(), activity.SourceID, pref); err != nil {
-		return ActivityCollectionDTO{}, errors.New("Collection could not be disabled; activity records were not erased.")
+		return ActivityCollectionDTO{}, errors.New("Recording could not be turned off, so nothing was deleted.")
 	}
 	// Erasing starts over: the log is not read again until it is chosen again.
 	if err := store.SetCollectionPreference(a.applicationContext(), activity.PowerLogSourceID, pref); err != nil {
-		return ActivityCollectionDTO{}, errors.New("Reading Windows' power log could not be turned off; activity records were not erased.")
+		return ActivityCollectionDTO{}, errors.New("Reading Windows' log could not be turned off, so nothing was deleted.")
 	}
 	a.powerLogError = ""
 	if a.collector != nil {
@@ -219,7 +219,7 @@ func (a *App) DeleteActivityData(confirmation string) (ActivityCollectionDTO, er
 		a.collector = nil
 	}
 	if err := store.DeleteSourceObservations(a.applicationContext(), activity.SourceID); err != nil {
-		return ActivityCollectionDTO{}, errors.New("Collection is off, but activity records could not be erased.")
+		return ActivityCollectionDTO{}, errors.New("Recording is off, but what was recorded could not be deleted. Try again.")
 	}
 	a.activityError = ""
 	return a.activityStatusLocked()
@@ -231,11 +231,11 @@ func (a *App) SaveActivityDataExport() (ActivityExportDTO, error) {
 		return ActivityExportDTO{}, err
 	}
 	path, err := saveActivityDataDialog(a.applicationContext(), runtime.SaveDialogOptions{
-		Title: "Export local activity records", DefaultFilename: "zeitboard-activity.json", CanCreateDirectories: true,
+		Title: "Export recorded activity", DefaultFilename: "zeitboard-activity.json", CanCreateDirectories: true,
 		Filters: []runtime.FileFilter{{DisplayName: "JSON files (*.json)", Pattern: "*.json"}},
 	})
 	if err != nil {
-		return ActivityExportDTO{}, errors.New("The activity export destination could not be selected.")
+		return ActivityExportDTO{}, errors.New("The place to save it could not be chosen.")
 	}
 	if path == "" {
 		return ActivityExportDTO{}, nil
@@ -247,7 +247,7 @@ func (a *App) SaveActivityDataExport() (ActivityExportDTO, error) {
 		return err
 	})
 	if err != nil {
-		return ActivityExportDTO{}, errors.New("Activity records could not be exported. The destination file was not replaced.")
+		return ActivityExportDTO{}, errors.New("The activity could not be exported. Nothing was replaced.")
 	}
 	return ActivityExportDTO{FileName: filepath.Base(path), RecordCount: count, Saved: true}, nil
 }

@@ -306,8 +306,8 @@ function WeekNotes({
       {stale && (
         <p className="week-warning">
           {overview.freshness.ageLabel
-            ? `${overview.freshness.ageLabel}, so these bands come from an older estimate and may have drifted.`
-            : `${overview.freshness.explanation.replace(/\.?$/, ".")} These bands may have drifted.`}
+            ? `${overview.freshness.ageLabel}, so the likely sleep drawn here may be out of date.`
+            : `${overview.freshness.explanation.replace(/\.?$/, ".")} The likely sleep drawn here may be out of date.`}
           {sourceNote && ` ${sourceNote}`}
         </p>
       )}
@@ -345,7 +345,9 @@ function WeekFoot({
       },
       (reason: unknown) => {
         setExporting(false);
-        setNotice(reason instanceof Error ? reason.message : "The export failed.");
+        setNotice(
+          reason instanceof Error ? reason.message : "The times could not be exported. Try again.",
+        );
       },
     );
   };
@@ -353,7 +355,7 @@ function WeekFoot({
     <footer className="week-foot">
       <p className="week-legend" aria-label="Legend">
         <span data-key="asleep">Likely asleep</span>
-        <span data-key="uncertain">The model cannot say</span>
+        <span data-key="uncertain">Could go either way</span>
         <span data-key="recorded">Recorded sleep</span>
         <span data-key="event">Event</span>
         <span data-key="accepted">Accepted time</span>

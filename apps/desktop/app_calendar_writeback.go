@@ -158,7 +158,7 @@ func (a *App) RefreshCalendarSource(input CalendarRefreshInput) (CalendarImportD
 		return CalendarImportDTO{}, err
 	}
 	if !on || target.SourceID != strings.TrimSpace(input.SourceID) {
-		return CalendarImportDTO{}, errors.New("only the calendar accepted times are written to keeps a sign-in; add any other again with its address")
+		return CalendarImportDTO{}, errors.New("ZeitBoard keeps a sign-in only for the calendar it writes to. Add any other again with its address.")
 	}
 	set, endpoint, err := a.fetchCalDAVCalendar(ctx, CalDAVInput{
 		Endpoint: target.CollectionURL, Label: target.Label,

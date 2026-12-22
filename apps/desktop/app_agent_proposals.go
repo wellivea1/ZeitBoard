@@ -146,7 +146,7 @@ func utcPointer(value *time.Time) *time.Time {
 type AgentProposalDTO struct {
 	ProposalID string `json:"proposalId"`
 	ActionID   string `json:"actionId"`
-	// Title is the card's title, from the action registry: "Record dose".
+	// Title is the card's title, from the action registry: "Record a dose".
 	Title     string             `json:"title"`
 	State     string             `json:"state"`
 	CreatedAt string             `json:"createdAt"`
@@ -232,11 +232,11 @@ func (a *App) DecideAgentProposal(input AgentProposalDecisionInput) (AgentPropos
 	}
 	switch {
 	case errors.Is(err, storage.ErrAgentProposalExpired):
-		return AgentProposalsDTO{}, errors.New("this proposal lapsed before it was decided, so nothing was recorded")
+		return AgentProposalsDTO{}, errors.New("This suggestion lapsed before you answered, so nothing was recorded.")
 	case errors.Is(err, storage.ErrAgentProposalDecided):
-		return AgentProposalsDTO{}, errors.New("this proposal was already decided")
+		return AgentProposalsDTO{}, errors.New("You already answered this suggestion.")
 	case errors.Is(err, storage.ErrAgentProposalNotFound):
-		return AgentProposalsDTO{}, errors.New("this proposal is no longer waiting; its medication may have been deleted")
+		return AgentProposalsDTO{}, errors.New("This suggestion is no longer waiting. Its medication may have been deleted.")
 	case err != nil:
 		return AgentProposalsDTO{}, err
 	}

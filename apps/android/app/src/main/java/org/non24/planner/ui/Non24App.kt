@@ -586,7 +586,7 @@ private fun forecastWords(estimate: EstimateSnapshot, now: Instant, zone: ZoneId
 private fun DialLegend(showPlans: Boolean) {
     val palette = LocalAlmanacPalette.current
     // One stop for TalkBack rather than one for each colour.
-    val keys = listOfNotNull("Likely asleep", "Cannot say", "Plans".takeIf { showPlans }, "Now")
+    val keys = listOfNotNull("Likely asleep", "Could go either way", "Plans".takeIf { showPlans }, "Now")
     // At large text the row runs out, and a key moves down whole rather than
     // breaking inside its word.
     FlowRow(
@@ -595,7 +595,7 @@ private fun DialLegend(showPlans: Boolean) {
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         LegendKey("Likely asleep") { drawRect(palette.sleepBlue) }
-        LegendKey("Cannot say") {
+        LegendKey("Could go either way") {
             val step = 3.dp.toPx()
             var x = -size.height
             while (x < size.width) {

@@ -32,12 +32,12 @@ it("requires an explicit enable action and lets the owner erase independently", 
   render(<ActivityCollectionSettings />);
   await screen.findByText("Off");
   expect(set).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Enable local activity collection" }));
-  await screen.findByText("Running");
+  fireEvent.click(screen.getByRole("button", { name: "Start recording" }));
+  await screen.findByText("On");
   expect(set).toHaveBeenCalledWith({ enabled: true, zoneId: "UTC" });
-  const eraseButton = screen.getByRole("button", { name: "Delete activity records" });
+  const eraseButton = screen.getByRole("button", { name: "Delete activity" });
   expect(eraseButton).toBeDisabled();
-  fireEvent.change(screen.getByLabelText("Type DELETE to delete activity records"), {
+  fireEvent.change(screen.getByLabelText("Type DELETE to delete all of it"), {
     target: { value: "DELETE" },
   });
   fireEvent.click(eraseButton);
@@ -47,15 +47,15 @@ it("requires an explicit enable action and lets the owner erase independently", 
 
 it("fails visibly when the bridge is missing or malformed and offers refresh", async () => {
   render(<ActivityCollectionSettings />);
-  await screen.findByText(/Open the ZeitBoard desktop app/);
-  expect(screen.getByRole("button", { name: "Enable local activity collection" })).toBeDisabled();
+  await screen.findByText(/ZeitBoard app, not in a preview/);
+  expect(screen.getByRole("button", { name: "Start recording" })).toBeDisabled();
   install({ GetActivityCollection: async () => ({ enabled: true }) });
-  fireEvent.click(screen.getByRole("button", { name: "Refresh activity status" }));
-  await screen.findByText(/Activity status is invalid/);
+  fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+  await screen.findByText(/Something went wrong inside ZeitBoard/);
   install({ GetActivityCollection: async () => initial });
-  fireEvent.click(screen.getByRole("button", { name: "Refresh activity status" }));
+  fireEvent.click(screen.getByRole("button", { name: "Check again" }));
   await screen.findByText("Off");
-  expect(screen.getByRole("button", { name: "Enable local activity collection" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Start recording" })).toBeEnabled();
 });
 
 it("shows a failed collector as stopped and requires an explicit retry", async () => {
@@ -63,10 +63,10 @@ it("shows a failed collector as stopped and requires an explicit retry", async (
   const set = vi.fn(async () => ({ ...failed, running: true, lastError: "" }));
   install({ GetActivityCollection: async () => failed, SetActivityCollection: set });
   render(<ActivityCollectionSettings />);
-  await screen.findByText("Stopped");
+  await screen.findByText("It has stopped");
   expect(screen.getByRole("alert")).toHaveTextContent("Records could not be saved.");
-  fireEvent.click(screen.getByRole("button", { name: "Retry collection" }));
-  await screen.findByText("Running");
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await screen.findByText("On");
   expect(set).toHaveBeenCalledWith({ enabled: true, zoneId: "UTC" });
 });
 
@@ -77,10 +77,10 @@ it("says plainly where desktop activity cannot be recorded", async () => {
   render(<ActivityCollectionSettings />);
   await screen.findByText("ZeitBoard cannot record desktop activity on this system.");
   // The word Data Sources uses for the same state.
-  expect(screen.getByText("Unavailable")).toBeInTheDocument();
+  expect(screen.getByText("Not possible here")).toBeInTheDocument();
   expect(screen.queryByText(/Off unless you turn it on/)).toBeNull();
-  expect(screen.queryByRole("button", { name: "Enable local activity collection" })).toBeNull();
-  expect(screen.queryByLabelText("Activity time zone")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Start recording" })).toBeNull();
+  expect(screen.queryByLabelText("Time zone")).toBeNull();
   expect(screen.queryByText(/Windows/)).toBeNull();
 });
 
@@ -99,8 +99,8 @@ it("offers only turning off collection left on where it cannot run", async () =>
   });
   render(<ActivityCollectionSettings />);
   await screen.findByText("ZeitBoard cannot record desktop activity on this system.");
-  expect(screen.queryByRole("button", { name: "Retry collection" })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Turn off activity collection" }));
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Stop recording" }));
   await waitFor(() => expect(off).toHaveBeenCalledWith({ enabled: false, zoneId: "UTC" }));
 });
 

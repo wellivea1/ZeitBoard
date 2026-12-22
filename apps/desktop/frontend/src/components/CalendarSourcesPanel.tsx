@@ -114,7 +114,11 @@ export function CalendarSourcesPanel({
       },
       (reason: unknown) => {
         setBusy(false);
-        setError(reason instanceof Error ? reason.message : "Calendar source removal failed.");
+        setError(
+          reason instanceof Error
+            ? reason.message
+            : "The calendar could not be removed. Try again.",
+        );
       },
     );
   };

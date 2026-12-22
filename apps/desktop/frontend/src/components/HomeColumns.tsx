@@ -47,8 +47,8 @@ export function NeedsYou() {
       key: "assistant",
       title: plural(
         breakdown.assistant,
-        "proposal from your assistant",
-        "proposals from your assistant",
+        "suggestion from your assistant",
+        "suggestions from your assistant",
       ),
       text: "Nothing changes until you accept it.",
       link: "Review in Plan",
@@ -57,8 +57,8 @@ export function NeedsYou() {
       key: "agent",
       title: plural(
         waitingHere.length - shownHere.length,
-        "more proposal from your assistant",
-        "more proposals from your assistant",
+        "more suggestion from your assistant",
+        "more suggestions from your assistant",
       ),
       text: "Nothing changes until you accept it.",
       link: "Review in Plan",

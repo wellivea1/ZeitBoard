@@ -68,7 +68,7 @@ describe("owner event adapter", () => {
 
   it("says events are added in the desktop app where they cannot be", async () => {
     await expect(addOwnerEvent(stored, {})).rejects.toThrow(
-      "Events are added in the ZeitBoard desktop app.",
+      "Events are added in the ZeitBoard app.",
     );
   });
 });

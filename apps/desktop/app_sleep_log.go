@@ -21,7 +21,7 @@ import (
 const (
 	sleepLogPageSize = 50
 	maxSleepRange    = 45 * 24 * time.Hour
-	noSleepEntries   = "No sleep entries yet. Add a sleep interval to start a local estimate."
+	noSleepEntries   = "No sleep recorded yet."
 	// The Sources tab lists the newest nights recorded more than once.
 	sleepOverlapsShown = 20
 )
@@ -93,7 +93,7 @@ func (a *App) GetSleepLogPage(input SleepLogPageInput) (SleepLogPageDTO, error) 
 	store, err := a.requireStore()
 	if err != nil {
 		return SleepLogPageDTO{
-			Status: "unavailable", Empty: true, Message: "Local storage is unavailable: " + err.Error(),
+			Status: "unavailable", Empty: true, Message: serverErrorWords(err),
 			PageSize: sleepLogPageSize, Entries: []SleepEntryDTO{},
 		}, nil
 	}
@@ -112,7 +112,7 @@ func (a *App) GetSleepLogPage(input SleepLogPageInput) (SleepLogPageDTO, error) 
 	}
 	dto := SleepLogPageDTO{
 		Status: "ready", Total: total, Page: page, PageSize: sleepLogPageSize,
-		Message: fmt.Sprintf("%d local sleep %s stored on this device.", total, plural(total, "entry", "entries")),
+		Message: fmt.Sprintf("%d %s of sleep.", total, plural(total, "record", "records")),
 		Entries: make([]SleepEntryDTO, 0, len(reviews)),
 	}
 	if total == 0 {
@@ -138,7 +138,7 @@ func (a *App) GetSleepEntriesBetween(input SleepRangeInput) (SleepEntriesDTO, er
 	store, err := a.requireStore()
 	if err != nil {
 		return SleepEntriesDTO{
-			Status: "unavailable", Empty: true, Message: "Local storage is unavailable: " + err.Error(), Entries: []SleepEntryDTO{},
+			Status: "unavailable", Empty: true, Message: serverErrorWords(err), Entries: []SleepEntryDTO{},
 		}, nil
 	}
 	reviews, err := store.ReadSleepReviewsBetween(a.applicationContext(), start, end)
@@ -164,7 +164,7 @@ func (a *App) GetSleepSources() (SleepSourcesDTO, error) {
 	store, err := a.requireStore()
 	if err != nil {
 		return SleepSourcesDTO{
-			Status: "unavailable", Message: "Local storage is unavailable: " + err.Error(),
+			Status: "unavailable", Message: serverErrorWords(err),
 			Sources: []SleepSourceSummaryDTO{}, Overlaps: []SleepOverlapDTO{},
 		}, nil
 	}
@@ -177,7 +177,7 @@ func (a *App) GetSleepSources() (SleepSourcesDTO, error) {
 		dto.Status, dto.Message = "empty", noSleepEntries
 		return dto, nil
 	}
-	dto.Message = fmt.Sprintf("%d local sleep %s stored on this device.", len(reviews), plural(len(reviews), "entry", "entries"))
+	dto.Message = fmt.Sprintf("%d %s of sleep.", len(reviews), plural(len(reviews), "record", "records"))
 	// Newest night first, as the log lists them.
 	sort.Slice(reviews, func(i, j int) bool {
 		left, right := reviews[i].Observation, reviews[j].Observation
@@ -301,7 +301,7 @@ func (a *App) UndoSleepCorrection(input SleepUndoInput) (SleepEntryDTO, error) {
 		return SleepEntryDTO{}, err
 	}
 	if input.ReviewToken != review.Token() {
-		return SleepEntryDTO{}, errors.New("This sleep record changed. Reload the log and review its current source and edits before undoing.")
+		return SleepEntryDTO{}, errors.New("This night changed meanwhile. Reload the log and open it again before you undo.")
 	}
 	target, ok := undoTarget(review)
 	if !ok {

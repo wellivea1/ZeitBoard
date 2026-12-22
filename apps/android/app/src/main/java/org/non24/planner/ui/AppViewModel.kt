@@ -544,7 +544,7 @@ class AppViewModel(
         viewModelScope.launch {
             try { repository.appendCorrection(correction)
                 .onSuccess { mutableMessage.value = "Saved on this phone." }
-                .onFailure { mutableMessage.value = it.message ?: "That could not be saved. Try again." }
+                .onFailure { mutableMessage.value = "That could not be saved. Try again." }
             } finally { localCorrectionSaveGuard.set(false) }
         }
     }

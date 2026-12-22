@@ -223,7 +223,7 @@ describe("QuickLogBar", () => {
     render(<QuickLogBar />);
 
     fireEvent.click(await screen.findByRole("button", { name: /i woke up/i }));
-    expect(await screen.findByText(/predicted/i)).toBeTruthy();
+    expect(await screen.findByText(/from the forecast/i)).toBeTruthy();
     expect((screen.getByLabelText(/fell asleep/i) as HTMLInputElement).value).toBe(
       "2026-08-08T23:20",
     );
@@ -336,7 +336,7 @@ describe("QuickLogBar", () => {
       }),
     });
     render(<QuickLogBar />);
-    expect(await screen.findByText(/will ask for the real times/i)).toBeTruthy();
+    expect(await screen.findByText(/will ask when you woke/i)).toBeTruthy();
   });
 
   it("lets an unfinished sleep be discarded without recording anything", async () => {

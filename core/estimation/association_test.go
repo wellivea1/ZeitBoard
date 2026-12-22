@@ -23,7 +23,7 @@ func TestTemporalAssociationUsesRobustBeforeAndAfterSlopesWithoutCausality(t *te
 	if result.Before.EpisodeCount != 8 || result.After.EpisodeCount != 8 {
 		t.Fatalf("segment counts = %d, %d", result.Before.EpisodeCount, result.After.EpisodeCount)
 	}
-	if !strings.Contains(result.Message, "does not establish cause") {
+	if !strings.Contains(result.Message, "does not show that the medication caused it") {
 		t.Fatalf("safety message = %q", result.Message)
 	}
 }

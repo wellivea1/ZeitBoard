@@ -23,8 +23,10 @@ export interface RefusalExplanation {
 }
 
 export function estimateSourceLabel(source: EstimateSource, hasEstimate: boolean): string {
-  if (source === "synced") return hasEstimate ? "Synced estimate" : "Synced, awaiting estimate";
-  if (source === "local") return hasEstimate ? "Local estimate" : "Local data";
+  if (source === "synced")
+    return hasEstimate ? "Your server's forecast" : "Your records, from your server";
+  if (source === "local")
+    return hasEstimate ? "This computer's forecast" : "Your records on this computer";
   return "Sample data";
 }
 

@@ -21,7 +21,7 @@ describe("DataSourcesScreen structure", () => {
   it("leads with what is connected, then calendars, then importing", () => {
     render(<DataSourcesScreen />);
     const workspace = screen.getByRole("region", { name: "Data source review" });
-    const headings = ["Connected", "Calendars", "Import sleep records"].map((name) =>
+    const headings = ["Connected", "Calendars", "Import sleep"].map((name) =>
       screen.getByRole("heading", { name }),
     );
 
@@ -197,14 +197,14 @@ describe("DataSourcesScreen structure", () => {
     expect(row).toHaveTextContent(
       "Recording when this computer is active, idle or locked. 14 records kept.",
     );
-    expect(row).toHaveTextContent("Running");
+    expect(row).toHaveTextContent(/On$/);
   });
 
   // Somebody who used to add an entry here must be told where it went rather
   // than left hunting.
   it("says where the sleep log went", () => {
     render(<DataSourcesScreen />);
-    expect(screen.queryByRole("heading", { name: "Add sleep entry" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Add a night" })).toBeNull();
     expect(screen.getByRole("link", { name: "Log" })).toHaveAttribute("href", "#/log/sleep");
   });
 });

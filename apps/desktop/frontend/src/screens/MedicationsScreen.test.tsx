@@ -63,7 +63,7 @@ const scheduledResponse = {
       revision: 2,
       scheduleKind: "fixed_clock",
       clinicianRule: "Use the clinician-provided written schedule",
-      clinicianRuleAttribution: "Clinician guidance entered verbatim by you",
+      clinicianRuleAttribution: "Your clinician's instructions, as you entered them",
       schedule: {
         kind: "fixed_clock",
         zoneId: "UTC",
@@ -86,7 +86,7 @@ const scheduledResponse = {
               civilTime: "09:00",
               civilLabel: "Thu Jul 23, 9:00 AM UTC",
               status: "outside_predicted_sleep",
-              context: "Not inside a current predicted sleep window",
+              context: "Outside your likely sleep",
               confidence: "Medium",
               ambiguous: false,
             },
@@ -96,7 +96,7 @@ const scheduledResponse = {
               civilTime: "09:00",
               civilLabel: "Fri Jul 24, 9:00 AM UTC",
               status: "outside_forecast",
-              context: "Outside the current forecast horizon",
+              context: "After the forecast ends",
               confidence: "Unknown",
               ambiguous: false,
             },
@@ -118,13 +118,13 @@ describe("MedicationsScreen", () => {
   it("shows an honest disabled workspace without a desktop service", async () => {
     render(<MedicationsScreen />);
 
-    expect(await screen.findByText("Desktop service unavailable")).toBeInTheDocument();
+    expect(await screen.findByText("Preview")).toBeInTheDocument();
     expect(screen.queryByText(/sample preview/i)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Export medication data" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Export medications" })).toBeDisabled();
     // The boundary is a note until closed: it still says interactions are not checked.
-    expect(screen.getByRole("complementary", { name: "Logging only" })).toHaveTextContent(
-      /does not check medication interactions/,
-    );
+    expect(
+      screen.getByRole("complementary", { name: "What ZeitBoard does with medications" }),
+    ).toHaveTextContent(/does not check medication interactions/);
   });
 
   // The everyday case is one tap: this medication, now, taken or skipped.
@@ -197,7 +197,7 @@ describe("MedicationsScreen", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Edit Evening record, / }));
 
     const correctionForm = screen.getByRole("form", { name: /^Edit Evening record, / });
-    fireEvent.change(within(correctionForm).getByLabelText("Private note"), {
+    fireEvent.change(within(correctionForm).getByLabelText("Note (optional)"), {
       target: { value: "Corrected factual note" },
     });
     fireEvent.click(within(correctionForm).getByRole("button", { name: "Save correction" }));
@@ -213,9 +213,9 @@ describe("MedicationsScreen", () => {
     );
 
     const eraseRegion = screen.getByRole("group", {
-      name: /^Delete Evening record, .* for good\?$/,
+      name: /^Delete Evening record, .*, for good\?$/,
     });
-    const eraseButton = within(eraseRegion).getByRole("button", { name: "Delete record" });
+    const eraseButton = within(eraseRegion).getByRole("button", { name: "Delete dose" });
     expect(eraseButton).toBeDisabled();
     expect(erase).not.toHaveBeenCalled();
 
@@ -231,7 +231,7 @@ describe("MedicationsScreen", () => {
         confirmation: "DELETE",
       }),
     );
-    expect(await screen.findByText("No events recorded")).toBeInTheDocument();
+    expect(await screen.findByText("No doses recorded yet")).toBeInTheDocument();
     expect(getMedications).toHaveBeenCalledTimes(1);
   });
 
@@ -253,24 +253,22 @@ describe("MedicationsScreen", () => {
 
     render(<MedicationsScreen />);
 
-    expect(await screen.findByText("No medication schedules stored")).toBeInTheDocument();
+    expect(await screen.findByText("No medication has set times yet")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Schedule Evening record" }));
-    const editor = screen.getByRole("region", { name: "Schedule: Evening record" });
-    fireEvent.change(within(editor).getByLabelText("Schedule type"), {
+    const editor = screen.getByRole("region", { name: "Schedule for Evening record" });
+    fireEvent.change(within(editor).getByLabelText("How it is taken"), {
       target: { value: "fixed_clock" },
     });
-    fireEvent.change(within(editor).getByLabelText(/^Schedule time zone/), {
+    fireEvent.change(within(editor).getByLabelText(/^Time zone/), {
       target: { value: "UTC" },
     });
-    const reminderOptIn = within(editor).getByLabelText(
-      /Show this label as a desktop notification/,
-    );
-    expect(reminderOptIn.closest("label")).toHaveTextContent("including predicted sleep overlaps");
+    const reminderOptIn = within(editor).getByLabelText(/Remind me at these times/);
+    expect(reminderOptIn.closest("label")).toHaveTextContent("even while I am likely to be asleep");
     fireEvent.click(reminderOptIn);
-    fireEvent.change(within(editor).getByLabelText(/^Clinician guidance, entered by you/), {
+    fireEvent.change(within(editor).getByLabelText(/^Your clinician's instructions/), {
       target: { value: "Use the clinician-provided written schedule" },
     });
-    fireEvent.click(within(editor).getByRole("button", { name: "Save schedule revision" }));
+    fireEvent.click(within(editor).getByRole("button", { name: "Save schedule" }));
 
     await waitFor(() => expect(updateSchedule).toHaveBeenCalledTimes(1));
     expect(updateSchedule).toHaveBeenCalledWith({
@@ -285,10 +283,10 @@ describe("MedicationsScreen", () => {
       reminderEnabled: true,
       clinicianRule: "Use the clinician-provided written schedule",
     });
-    expect(await screen.findByText("Schedule feasibility")).toBeInTheDocument();
+    expect(await screen.findByText("Your set times beside your sleep")).toBeInTheDocument();
     expect(screen.getByText("Use the clinician-provided written schedule")).toBeInTheDocument();
-    expect(screen.getByText("Not inside a current predicted sleep window")).toBeInTheDocument();
-    expect(screen.getByText("Outside the current forecast horizon")).toBeInTheDocument();
+    expect(screen.getByText("Outside your likely sleep")).toBeInTheDocument();
+    expect(screen.getByText("After the forecast ends")).toBeInTheDocument();
     expect(screen.queryByText(/good time|bad time|safe time/i)).not.toBeInTheDocument();
     expect(screen.getByRole("table")).toBeInTheDocument();
   });
@@ -324,17 +322,17 @@ describe("MedicationsScreen", () => {
 
     render(<MedicationsScreen />);
 
-    expect(await screen.findByText(/Start marker: Jun 20/)).toBeInTheDocument();
+    expect(await screen.findByText(/Started Jun 20/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^Edit Evening record$/ }));
     const editor = screen.getByRole("region", { name: "Edit medication" });
-    expect(within(editor).getByText(/does not establish a medication effect/)).toBeInTheDocument();
-    fireEvent.change(within(editor).getByLabelText("Local date and time"), {
+    expect(within(editor).getByText(/does not show what caused a change/)).toBeInTheDocument();
+    fireEvent.change(within(editor).getByLabelText("Date and time"), {
       target: { value: "2026-06-21T02:30" },
     });
-    fireEvent.change(within(editor).getByLabelText("IANA time zone"), {
+    fireEvent.change(within(editor).getByLabelText("Time zone"), {
       target: { value: "America/New_York" },
     });
-    fireEvent.click(within(editor).getByRole("button", { name: "Save revision" }));
+    fireEvent.click(within(editor).getByRole("button", { name: "Save changes" }));
 
     await waitFor(() => expect(updateMedication).toHaveBeenCalledTimes(1));
     expect(updateMedication).toHaveBeenCalledWith({
@@ -347,6 +345,6 @@ describe("MedicationsScreen", () => {
       startedLocal: "2026-06-21T02:30",
       startedZoneId: "America/New_York",
     });
-    expect(await screen.findByText(/Start marker: Jun 21/)).toBeInTheDocument();
+    expect(await screen.findByText(/Started Jun 21/)).toBeInTheDocument();
   });
 });

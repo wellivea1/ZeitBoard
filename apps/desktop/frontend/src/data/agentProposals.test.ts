@@ -20,7 +20,7 @@ const base = {
 const dose = {
   ...base,
   proposalId: "agent_proposal_dose",
-  title: "Record dose",
+  title: "Record a dose",
   dose: {
     medicationId: "med_synthetic",
     medicationLabel: "Synthetic evening tablet",
@@ -32,7 +32,7 @@ const dose = {
 const task = {
   ...base,
   proposalId: "agent_proposal_task",
-  title: "Add task",
+  title: "Add a task",
   task: { title: "Call the pharmacy", durationMinutes: 15, latestFinishAt: "2026-09-30T21:00:00Z" },
 };
 
@@ -56,7 +56,10 @@ describe("assistant proposals", () => {
       { ...queue, pending: [{ ...task, task: { ...task.task, latestFinishAt: "Friday" } }] },
       // Exactly one kind.
       { ...queue, pending: [{ ...dose, task: task.task }] },
-      { ...queue, pending: [{ ...base, proposalId: "agent_proposal_none", title: "Record dose" }] },
+      {
+        ...queue,
+        pending: [{ ...base, proposalId: "agent_proposal_none", title: "Record a dose" }],
+      },
       { ...queue, nextExpiryAt: "soon" },
       { pending: [dose] },
     ]) {
@@ -121,7 +124,7 @@ describe("assistant proposals", () => {
     const status = {
       ...base,
       proposalId: "agent_proposal_status",
-      title: "Report status",
+      title: "Set your status",
       reported,
     };
     const read = normalizeAgentProposals({ pending: [status], history: [], nextExpiryAt: "" });

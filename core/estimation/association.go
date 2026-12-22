@@ -45,7 +45,7 @@ type DriftSegment struct {
 func DescribeTemporalAssociation(sessions []domain.SleepSession, startedAt time.Time) TemporalAssociation {
 	result := TemporalAssociation{
 		Status:    TemporalAssociationUnsupported,
-		Message:   "A real medication start instant is required for a descriptive comparison.",
+		Message:   "This medication has no start to compare around.",
 		StartedAt: startedAt.UTC(),
 	}
 	if startedAt.IsZero() {
@@ -53,7 +53,7 @@ func DescribeTemporalAssociation(sessions []domain.SleepSession, startedAt time.
 	}
 	episodes, err := selectEpisodes(sessions, 0)
 	if err != nil {
-		result.Message = "The recorded sleep episodes cannot support a descriptive comparison."
+		result.Message = "The recorded nights cannot be compared."
 		return result
 	}
 	before := make([]domain.SleepSession, 0, len(episodes))
@@ -81,23 +81,23 @@ func DescribeTemporalAssociation(sessions []domain.SleepSession, startedAt time.
 	}
 	if len(before) < temporalAssociationMinimumEpisodes || len(after) < temporalAssociationMinimumEpisodes {
 		result.Status = TemporalAssociationInsufficient
-		result.Message = "Need at least five usable principal sleep episodes before and after the recorded start for a descriptive comparison."
+		result.Message = "Comparing before and after takes five nights of main sleep on each side of the start."
 		return result
 	}
 	result.Before, err = describeDriftSegment(before)
 	if err != nil {
 		result.Status = TemporalAssociationAmbiguousCycles
-		result.Message = "Sleep-cycle gaps are too ambiguous for a before/after drift comparison."
+		result.Message = "Too many nights are missing around the start to compare before and after."
 		return result
 	}
 	result.After, err = describeDriftSegment(after)
 	if err != nil {
 		result.Status = TemporalAssociationAmbiguousCycles
-		result.Message = "Sleep-cycle gaps are too ambiguous for a before/after drift comparison."
+		result.Message = "Too many nights are missing around the start to compare before and after."
 		return result
 	}
 	result.Status = TemporalAssociationAvailable
-	result.Message = "Descriptive sleep-onset slopes are available on both sides of the recorded start. Their temporal alignment does not establish cause."
+	result.Message = "This is how sleep onset moved before the start and after it. That one came after the other does not show that the medication caused it."
 	return result
 }
 

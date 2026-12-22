@@ -116,7 +116,7 @@ export function ApprovalsProvider({ children }: { children: ReactNode }) {
       setProposals([]);
       setUnplaced([]);
       setReady(true);
-      setError(reason instanceof Error ? reason.message : "Proposal queue could not be loaded.");
+      setError(reason instanceof Error ? reason.message : "The suggestions could not be loaded.");
     }
   }, [applyResult]);
 
@@ -168,7 +168,9 @@ export function ApprovalsProvider({ children }: { children: ReactNode }) {
         busyRef.current = null;
         if (!mounted.current) return;
         setBusyProposalId(null);
-        setDecisionError(reason instanceof Error ? reason.message : "Proposal decision failed.");
+        setDecisionError(
+          reason instanceof Error ? reason.message : "Your answer could not be saved. Try again.",
+        );
         void refresh();
       },
     );
@@ -205,7 +207,9 @@ export function ApprovalsProvider({ children }: { children: ReactNode }) {
         busyRef.current = null;
         if (!mounted.current) return;
         setBusyProposalId(null);
-        setDecisionError(reason instanceof Error ? reason.message : "Proposal undo failed.");
+        setDecisionError(
+          reason instanceof Error ? reason.message : "That could not be undone. Try again.",
+        );
         void refresh();
       },
     );
@@ -236,7 +240,9 @@ export function ApprovalsProvider({ children }: { children: ReactNode }) {
     } catch (reason) {
       if (mounted.current) {
         setDecisionError(
-          reason instanceof Error ? reason.message : "The task review could not be confirmed.",
+          reason instanceof Error
+            ? reason.message
+            : "ZeitBoard could not tell whether your choice was saved. Reload the list to see.",
         );
         await refresh();
       }
@@ -274,13 +280,9 @@ export function ApprovalsProvider({ children }: { children: ReactNode }) {
       if (mounted.current) setLastDecision({ ids, title, decision });
       return true;
     } catch (reason) {
-      // The desktop reports a changed plan as "proposal inputs changed".
-      const message = reason instanceof Error ? reason.message : "";
       if (mounted.current) {
         setDecisionError(
-          message.includes("inputs changed")
-            ? "Something changed since you reviewed these, so none was decided. Review them again."
-            : message || "The suggestions could not be decided.",
+          reason instanceof Error ? reason.message : "Your answers could not be saved. Try again.",
         );
       }
       await refresh();
@@ -302,7 +304,9 @@ export function ApprovalsProvider({ children }: { children: ReactNode }) {
       if (mounted.current) setLastDecision(null);
     } catch (reason) {
       if (mounted.current)
-        setDecisionError(reason instanceof Error ? reason.message : "Proposal undo failed.");
+        setDecisionError(
+          reason instanceof Error ? reason.message : "That could not be undone. Try again.",
+        );
     } finally {
       notifyCalendarDataChanged();
       await refresh();

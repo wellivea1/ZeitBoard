@@ -18,7 +18,7 @@ import type { LogTab } from "../types";
 const logTabs: ScreenTab<LogTab>[] = [
   { id: "sleep", label: "Sleep" },
   { id: "medications", label: "Medications" },
-  { id: "context", label: "Context" },
+  { id: "context", label: "Disruptions" },
 ];
 
 export function LogScreen({ tab, onSelect }: { tab: LogTab; onSelect: (tab: LogTab) => void }) {

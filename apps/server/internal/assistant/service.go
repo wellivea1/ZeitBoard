@@ -100,7 +100,7 @@ func (s *Service) HandleMessage(ctx context.Context, device store.Device, req Me
 		return s.unavailable(reason), nil
 	}
 	if err != nil {
-		return s.answer(ResultUnknown, "answer_only", "I could not turn that into a safe schedule action. No proposal was created."), nil
+		return s.answer(ResultUnknown, "answer_only", "I could not make sense of that, so nothing was suggested or changed. Try asking another way."), nil
 	}
 	// Screen the model's answer on the way out, keyed on what the ANSWER says
 	// rather than on what the prompt looked like. The previous form gated this
@@ -226,7 +226,7 @@ func (s *Service) resolveAction(ctx context.Context, device store.Device, req Me
 	if action.RecommendedAction == "answer_only" {
 		answer := action.Answer
 		if answer == "" {
-			answer = "I can answer from the local scheduling context. No proposal was created."
+			answer = "I have no answer to that."
 		}
 		return s.answer(ResultAnswerOnly, "answer_only", answer), nil
 	}
@@ -239,7 +239,7 @@ func (s *Service) resolveAction(ctx context.Context, device store.Device, req Me
 	if awaitsDecision(req.Context.Snapshot, proposal) {
 		// A second decision for a time the owner is already deciding on
 		// would only repeat it.
-		return s.answer(ResultAnswerOnly, "answer_only", "A time that fits is already waiting for your decision in Plan, so no new proposal was created."), nil
+		return s.answer(ResultAnswerOnly, "answer_only", "A time that fits is already waiting for your answer in Plan."), nil
 	}
 	return s.storePendingProposal(ctx, device, action, proposal, "assistant")
 }
@@ -265,13 +265,13 @@ func awaitsDecision(snapshot *SnapshotContext, proposal scheduling.Proposal) boo
 func unresolvedAnswer(input PlanningContext, err error) string {
 	switch {
 	case errors.Is(err, errTaskNotFound):
-		return "I could not tell which of your tasks that is, so nothing was proposed. Try the words you gave it in Plan."
+		return "I could not tell which of your tasks that is, so I suggested nothing. Try the words you gave it in Plan."
 	case errors.Is(err, scheduling.ErrNoReliableWindow) && len(input.Availability) == 0:
-		return "There is no current estimate to plan against yet, so no proposal was created."
+		return "There is no forecast to plan with just now, so I suggested nothing."
 	case errors.Is(err, scheduling.ErrNoReliableWindow):
-		return "No reliable window fits that yet, so no proposal was created."
+		return "I found no time that fits while you are likely to be awake, so I suggested nothing."
 	default:
-		return "I could not resolve that into a safe schedule proposal. No proposal was created."
+		return "I could not find a time for that, so I suggested nothing."
 	}
 }
 
@@ -334,9 +334,9 @@ func (s *Service) storePendingProposal(ctx context.Context, device store.Device,
 	}
 	answer := action.Answer
 	if source != "assistant" {
-		answer = "I queued a schedule proposal for approval. It awaits human approval."
+		answer = "I found a time. It waits in Plan until you accept or decline it."
 	} else if answer == "" {
-		answer = "I queued a schedule proposal for approval. It awaits human approval."
+		answer = "I found a time. It waits in Plan until you accept or decline it."
 	}
 	return MessageResponse{
 		SchemaVersion: SchemaVersion,
@@ -426,16 +426,16 @@ func unavailableReason(err error) (provider.Reason, bool) {
 
 // unavailableAnswers word each reason for a window that does not know it.
 var unavailableAnswers = map[provider.Reason]string{
-	provider.ReasonUsageLimit:       "The assistant's service hit its usage limit. I can still answer from local scheduling context, and no proposal was created.",
-	provider.ReasonBusy:             "The assistant's service is not answering right now. Try again in a few minutes. No proposal was created.",
-	provider.ReasonSignInNeeded:     "The assistant is not signed in to ChatGPT. Sign in under Settings › Sync. No proposal was created.",
-	provider.ReasonSignInEnded:      "The assistant's ChatGPT sign-in has ended. Sign in again under Settings › Sync. No proposal was created.",
-	provider.ReasonPlanNotShared:    "ChatGPT did not share your plan with ZeitBoard. Sign in again under Settings › Sync and allow it. No proposal was created.",
-	provider.ReasonNotEligible:      "This ChatGPT account cannot share its plan with apps. It needs Plus or Pro. No proposal was created.",
-	provider.ReasonNotEnabled:       "OpenAI has not turned on plan usage for ZeitBoard's sign-in. The backend can use an API key instead. No proposal was created.",
-	provider.ReasonModelNeeded:      "Choose a model for the assistant under Settings › Sync. No proposal was created.",
-	provider.ReasonModelUnavailable: "Your plan no longer offers the assistant's model. Choose another under Settings › Sync. No proposal was created.",
-	provider.ReasonRefused:          "The assistant's service refused the request. No proposal was created.",
+	provider.ReasonUsageLimit:       "The assistant's service has reached its usage limit. Try again later.",
+	provider.ReasonBusy:             "The assistant's service is not answering right now. Try again in a few minutes.",
+	provider.ReasonSignInNeeded:     "The assistant is not signed in to ChatGPT. Sign in under Settings › Sync.",
+	provider.ReasonSignInEnded:      "The assistant's ChatGPT sign-in has ended. Sign in again under Settings › Sync.",
+	provider.ReasonPlanNotShared:    "ChatGPT did not share your plan with ZeitBoard. Sign in again under Settings › Sync and allow it.",
+	provider.ReasonNotEligible:      "This ChatGPT account cannot share its plan with apps. It needs Plus or Pro.",
+	provider.ReasonNotEnabled:       "OpenAI has not turned on plan usage for ZeitBoard's sign-in. Your server can use an API key instead.",
+	provider.ReasonModelNeeded:      "Choose a model for the assistant under Settings › Sync.",
+	provider.ReasonModelUnavailable: "Your plan no longer offers the assistant's model. Choose another under Settings › Sync.",
+	provider.ReasonRefused:          "The assistant's service refused that.",
 }
 
 func taskByID(tasks []TaskContext, id string) (TaskContext, bool) {
@@ -582,12 +582,12 @@ func newID(prefix string) (string, error) {
 
 func localFallback(message string, status provider.Status) string {
 	if strings.Contains(strings.ToLower(message), "where") && strings.Contains(strings.ToLower(message), "data") {
-		return "No LLM provider is configured. The assistant is answering from this self-hosted instance only, and no provider call was made."
+		return "No assistant service is set up, so this answer came from your own server and nothing was sent anywhere."
 	}
 	if status.Provider == "" || status.Provider == string(provider.Disabled) {
-		return "No LLM provider is configured. I can answer only from local scheduling context, and no proposal was created."
+		return "No assistant is set up on your server yet."
 	}
-	return "The assistant provider is not available. I can answer only from local scheduling context, and no proposal was created."
+	return "The assistant's service is not available right now."
 }
 
 func safeAnswer(value string) string {
@@ -600,11 +600,11 @@ func safeAnswer(value string) string {
 		value = string(runes[:2000])
 	}
 	replacements := map[string]string{
-		"DLMO":             "estimated sleep-wake phase",
-		"dlmo":             "estimated sleep-wake phase",
-		"circadian phase":  "estimated sleep-wake phase",
-		"Circadian phase":  "estimated sleep-wake phase",
-		"exact phase":      "estimated sleep-wake phase",
+		"DLMO":             "estimated sleep timing",
+		"dlmo":             "estimated sleep timing",
+		"circadian phase":  "estimated sleep timing",
+		"Circadian phase":  "estimated sleep timing",
+		"exact phase":      "estimated sleep timing",
 		"treatment advice": "planning help",
 	}
 	for old, replacement := range replacements {

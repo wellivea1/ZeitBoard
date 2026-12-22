@@ -204,13 +204,17 @@ export function VisitorRequestsProvider({ children }: { children: ReactNode }) {
           };
           dataRef.current = retained;
           setData(retained);
-          setDecisionError(result.message ?? "Decision recorded; refresh the queue.");
+          setDecisionError(result.message ?? "Your answer is recorded. Reload the list.");
           if (decision === "approved") notifyCalendarDataChanged();
         } else if (result.status !== "ok") {
-          setDecisionError(result.message ?? "The request decision could not be recorded.");
+          setDecisionError(result.message ?? "Your answer could not be saved. Try again.");
           publish(
             result.status === "off"
-              ? { ...result, status: "error", message: "The request service is unavailable." }
+              ? {
+                  ...result,
+                  status: "error",
+                  message: "Time requests could not be read. Restart ZeitBoard to try again.",
+                }
               : result,
           );
         } else {
@@ -243,7 +247,7 @@ export function VisitorRequestsProvider({ children }: { children: ReactNode }) {
         const result = await run();
         if (!active.current) return false;
         if (result.status !== "ok") {
-          setDecisionError(result.message ?? "That did not reach ZeitBoard's server.");
+          setDecisionError(result.message ?? "That did not reach your server.");
           if (result.requests.length > 0) publish(result);
           return false;
         }

@@ -27,11 +27,11 @@ const (
 )
 
 var (
-	ErrCalendarSourceNotFound = errors.New("calendar source does not exist")
-	ErrCalendarSourceReadOnly = errors.New("imported calendar events are read-only")
-	ErrProposalAlreadyDecided = errors.New("proposal already has an active decision")
-	ErrProposalNotDecided     = errors.New("proposal has no active decision")
-	ErrStaleProposal          = errors.New("proposal inputs changed; refresh proposals")
+	ErrCalendarSourceNotFound = errors.New("That calendar is no longer here.")
+	ErrCalendarSourceReadOnly = errors.New("Events from another calendar are changed there, not in ZeitBoard.")
+	ErrProposalAlreadyDecided = errors.New("You already answered that suggestion.")
+	ErrProposalNotDecided     = errors.New("There is nothing to undo there.")
+	ErrStaleProposal          = errors.New("Your sleep, tasks or calendar changed meanwhile. Look at the new suggestions.")
 )
 
 type CalendarSourceRecord struct {
@@ -828,9 +828,10 @@ func validatePlacementEvent(event calendarcore.Event, input ProposalDecisionInpu
 }
 
 func ensureZeitBoardSource(ctx context.Context, tx *sql.Tx, createdAt time.Time) error {
-	_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO local_calendar_sources(
+	_, err := tx.ExecContext(ctx, `INSERT INTO local_calendar_sources(
 		source_id, label, kind, read_only, coverage_start_at, coverage_end_at, last_imported_at, endpoint
-	) VALUES(?, 'ZeitBoard placements', 'zeitboard', 0, ?, ?, ?, '')`,
+	) VALUES(?, 'Times you accepted', 'zeitboard', 0, ?, ?, ?, '')
+	ON CONFLICT(source_id) DO UPDATE SET label = excluded.label`,
 		ZeitBoardCalendarSourceID,
 		"1970-01-01T00:00:00Z", "9999-12-31T23:59:59Z", formatSQLiteTime(createdAt),
 	)

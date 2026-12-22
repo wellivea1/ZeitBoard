@@ -33,7 +33,7 @@ function CollectionControls({
   return (
     <>
       <label className="reaching-field">
-        <span>Activity time zone</span>
+        <span>Time zone</span>
         <input
           list="activity-zones"
           value={zone}
@@ -52,7 +52,7 @@ function CollectionControls({
         disabled={busy || !canToggle}
         onClick={() => onSet(!status?.enabled, status?.enabled ? status.zoneId : zone)}
       >
-        {status?.enabled ? "Turn off activity collection" : "Enable local activity collection"}
+        {status?.enabled ? "Stop recording" : "Start recording"}
       </button>
       {status?.enabled && !status.running && (
         <button
@@ -61,7 +61,7 @@ function CollectionControls({
           disabled={busy}
           onClick={() => onSet(true, status.zoneId)}
         >
-          Retry collection
+          Try again
         </button>
       )}
     </>
@@ -86,11 +86,11 @@ function ActivityRecordsCard({
   onDelete: () => void;
 }) {
   return (
-    <section className="data-control-card" aria-label="Activity data controls">
-      <h3>Saved activity records</h3>
+    <section className="data-control-card" aria-label="What has been recorded">
+      <h3>What has been recorded</h3>
       <p>
-        Turning collection off keeps previous records. Deleting also turns collection off. Exported
-        files contain exact timestamps; keep them private.
+        Stopping keeps it. Deleting it also stops recording. An exported file says exactly when this
+        computer was in use, so keep it private.
       </p>
       <button
         type="button"
@@ -98,10 +98,10 @@ function ActivityRecordsCard({
         disabled={busy || !status || status.recordCount === 0}
         onClick={onExport}
       >
-        Export activity records
+        Export activity
       </button>
       <label className="reaching-field">
-        <span>Type DELETE to delete activity records</span>
+        <span>Type DELETE to delete all of it</span>
         <input
           value={confirmation}
           disabled={busy || !status}
@@ -115,7 +115,7 @@ function ActivityRecordsCard({
         disabled={busy || !status || confirmation !== "DELETE"}
         onClick={onDelete}
       >
-        Delete activity records
+        Delete activity
       </button>
     </section>
   );
@@ -201,7 +201,11 @@ export function ActivityCollectionSettings() {
       },
       (reason) => {
         setStatus(null);
-        setError(reason instanceof Error ? reason.message : "Activity status could not be read.");
+        setError(
+          reason instanceof Error
+            ? reason.message
+            : "This could not be read just now. It is tried again by itself.",
+        );
       },
     );
     refreshRef.current = refresh;
@@ -236,9 +240,7 @@ export function ActivityCollectionSettings() {
         setConfirmation("");
       }
     } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : "Activity settings could not be changed.",
-      );
+      setError(reason instanceof Error ? reason.message : "That could not be changed. Try again.");
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -252,30 +254,29 @@ export function ActivityCollectionSettings() {
         <p className="settings-copy">
           {status?.supported !== false && "Off unless you turn it on. "}Records only when this
           computer is active, idle or locked: never keystrokes, window titles, screenshots or
-          browsing. It stays on this computer and does not change estimates or planning.
+          browsing. It stays on this computer, and does not change your forecast or your plans.
         </p>
         <details className="settings-more fold">
           <summary>When it runs</summary>
           <p className="settings-copy">
-            Once on, it continues while ZeitBoard runs, with its window open or hidden, and resumes
-            when ZeitBoard reopens; quitting stops it. It cannot collect while the computer is
-            asleep or the app is closed, and gaps between polls are kept as possible suspend and
-            resume evidence.
+            Once started, it records while ZeitBoard runs, with its window open or hidden, and goes
+            on when ZeitBoard is opened again. It records nothing while the computer is asleep or
+            ZeitBoard is closed.
             {status?.powerLog.supported &&
               " With sleep and wake read from Windows, the times Windows noted while ZeitBoard was closed are read when it runs again."}
           </p>
         </details>
       </div>
       <div className="data-control-grid">
-        <section className="data-control-card" aria-label="Activity consent">
+        <section className="data-control-card" aria-label="Recording">
           <dl className="sync-status-list">
             <div>
-              <dt>Collection</dt>
+              <dt>Recording</dt>
               <dd>{activityStateLabels[activityState(status)]}</dd>
             </div>
             <div>
-              <dt>Saved records</dt>
-              <dd>{status?.recordCount ?? "Unavailable"}</dd>
+              <dt>Times recorded</dt>
+              <dd>{status?.recordCount ?? "Not known"}</dd>
             </div>
           </dl>
           {status && activityState(status) === "unavailable" ? (
@@ -290,7 +291,7 @@ export function ActivityCollectionSettings() {
                   disabled={busy}
                   onClick={() => void run(() => setActivityCollection(false, status.zoneId))}
                 >
-                  Turn off activity collection
+                  Stop recording
                 </button>
               )}
             </>
@@ -333,7 +334,7 @@ export function ActivityCollectionSettings() {
         disabled={busy}
         onClick={() => refreshRef.current?.request()}
       >
-        Refresh activity status
+        Check again
       </button>
     </section>
   );

@@ -71,13 +71,13 @@ func (a *App) GetStorageProtection() (StorageProtectionDTO, error) {
 
 	candidates := append([]struct{ name, path string }{
 		{"Data folder", dir},
-		{"Local database and backend credential", filepath.Join(dir, desktopDatabaseFile)},
-		{"Write-ahead log", filepath.Join(dir, desktopDatabaseFile+"-wal")},
+		{"Your records, and the key to your server", filepath.Join(dir, desktopDatabaseFile)},
+		{"Latest changes to your records", filepath.Join(dir, desktopDatabaseFile+"-wal")},
 	}, settingsFilePaths(dir)...)
 
 	report := StorageProtectionDTO{
 		State:    "ok",
-		Headline: "Local files are restricted to your account.",
+		Headline: "Only your account can open ZeitBoard's files.",
 		Detail:   storageProtectionDetail,
 		Files:    make([]StorageProtectionFileDTO, 0, len(candidates)),
 	}
@@ -112,14 +112,14 @@ func (a *App) GetStorageProtection() (StorageProtectionDTO, error) {
 	report.Encryption = storageEncryptionStatus(dir, a.storageCrypt(), a.storageEncryptionProblem)
 	if checked == 0 {
 		report.State = "unknown"
-		report.Headline = "There is nothing stored on this computer yet."
+		report.Headline = "There is nothing saved on this computer yet."
 		return report, nil
 	}
 	if report.Encryption.Files > 0 && report.Encryption.EncryptedFiles == report.Encryption.Files {
 		report.Detail = storageEncryptedDetail
 	}
 	if report.State == "at_risk" {
-		report.Headline = "Some local files are readable by other accounts on this computer."
+		report.Headline = "Other accounts on this computer can open some of ZeitBoard's files."
 	}
 	return report, nil
 }

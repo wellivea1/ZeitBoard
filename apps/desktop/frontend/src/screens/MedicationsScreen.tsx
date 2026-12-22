@@ -38,9 +38,9 @@ function medicationServiceLabel(
   localServicePresent: boolean,
   data: MedicationsData | null,
 ): string {
-  if (!localServicePresent) return "Desktop service unavailable";
-  if (!data) return "Loading private data";
-  return data.status === "unavailable" ? "Desktop service unavailable" : "Private data";
+  if (!localServicePresent) return "Preview";
+  if (!data) return "Reading your records…";
+  return data.status === "unavailable" ? "Could not be read" : "Kept on this computer";
 }
 
 function useMedicationWorkspace() {
@@ -64,7 +64,7 @@ function useMedicationWorkspace() {
       },
       (reason) => {
         setLoading(false);
-        setError(medicationError(reason, "Medication data could not be loaded."));
+        setError(medicationError(reason, "Your medications could not be loaded."));
       },
     );
     refreshQueueRef.current = refresh;
@@ -101,7 +101,7 @@ function useMedicationWorkspace() {
       notifyMedicationDataChanged();
       ignoreNextMedicationChange.current = false;
     } catch (reason) {
-      setError(medicationError(reason, "Medication operation failed."));
+      setError(medicationError(reason, "That could not be saved. Try again."));
       throw reason;
     } finally {
       setBusy(false);
@@ -117,12 +117,12 @@ function useMedicationWorkspace() {
         setExporting(false);
         const downloaded = downloadMedicationExport(result);
         setAnnouncement(
-          `${result.medicationCount} ${result.medicationCount === 1 ? "medication" : "medications"} and ${result.eventCount} ${result.eventCount === 1 ? "event" : "events"} exported${downloaded ? ` to ${result.fileName}` : "."}`,
+          downloaded ? `Saved to ${result.fileName}.` : "Your medications were exported.",
         );
       },
       (reason: unknown) => {
         setExporting(false);
-        setError(medicationError(reason, "Medication export failed."));
+        setError(medicationError(reason, "Your medications could not be exported. Try again."));
       },
     );
   };
@@ -177,17 +177,15 @@ function MedicationWorkspaceView({
       medications={data?.medications ?? []}
       available={available}
       busy={busy}
-      onAdd={(input: MedicationInput) =>
-        mutate(() => addMedication(input), "Private medication label added.")
-      }
+      onAdd={(input: MedicationInput) => mutate(() => addMedication(input), "Medication added.")}
       onUpdate={(input: MedicationUpdateInput) =>
-        mutate(() => updateMedication(input), "Medication definition revision saved.")
+        mutate(() => updateMedication(input), "Changes saved.")
       }
       onSchedule={(input: MedicationScheduleInput) =>
-        mutate(() => updateMedicationSchedule(input), "Medication schedule revision saved.")
+        mutate(() => updateMedicationSchedule(input), "Schedule saved.")
       }
       onDelete={(medicationId: string) =>
-        mutate(() => deleteMedication(medicationId), "Medication and its history deleted.")
+        mutate(() => deleteMedication(medicationId), "Medication and its doses deleted.")
       }
     />
   );
@@ -225,16 +223,19 @@ function MedicationWorkspaceView({
 
       {loading && !data ? (
         <div className="medication-loading" role="status">
-          Loading medication history...
+          Loading…
         </div>
       ) : (
         <MedicationHistory
           busy={busy}
           onCorrect={(input: MedicationEventCorrectionInput) =>
-            mutate(() => correctMedicationEvent(input), "Medication event correction appended.")
+            mutate(
+              () => correctMedicationEvent(input),
+              "Dose changed. What was first recorded is kept.",
+            )
           }
           onDelete={(eventId: string) =>
-            mutate(() => deleteMedicationEvent(eventId), "Dose record deleted.")
+            mutate(() => deleteMedicationEvent(eventId), "Dose deleted.")
           }
         />
       )}
@@ -245,7 +246,7 @@ function MedicationWorkspaceView({
         medications={data?.medications ?? []}
         reminderStatus={data?.reminderStatus ?? "unavailable"}
         reminderMessage={
-          data?.reminderMessage ?? "Desktop reminders require the ZeitBoard desktop service."
+          data?.reminderMessage ?? "Reminders work in the ZeitBoard app, not in a preview."
         }
       />
     </section>
@@ -288,7 +289,7 @@ export function MedicationsScreen({ embedded }: { embedded?: boolean } = {}) {
               disabled={!available || exporting}
               onClick={exportData}
             >
-              {exporting ? "Exporting…" : "Export medication data"}
+              {exporting ? "Exporting…" : "Export medications"}
             </button>
           </div>
         }
@@ -297,10 +298,13 @@ export function MedicationsScreen({ embedded }: { embedded?: boolean } = {}) {
 
       {/* Read once, then closable; Settings › Display brings it back. */}
       <Notice id="medications.boundary">
-        <p>{data?.disclaimer ?? "Medication timing is not medical advice."}</p>
+        <p>
+          {data?.disclaimer ??
+            "These are the times you entered and recorded. They are not medical advice."}
+        </p>
         <p>
           {data?.interactionDisclaimer ??
-            "ZeitBoard does not check medication interactions; ask a pharmacist or clinician."}
+            "ZeitBoard does not check for interactions between medications. Ask a pharmacist or your clinician."}
         </p>
       </Notice>
 

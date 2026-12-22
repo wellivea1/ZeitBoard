@@ -118,7 +118,7 @@ func (a *App) LoadLocalAppearanceState(local LocalAppearanceStateDTO) (LocalAppe
 		return a.appearanceEnvelopeLocked(false), nil
 	}
 	if err := a.persistAppearanceLocked(local, 1); err != nil {
-		return a.appearanceEnvelopeLocked(false), errors.New("appearance settings could not be stored")
+		return a.appearanceEnvelopeLocked(false), errors.New("Your display settings could not be saved.")
 	}
 	a.appearance = local
 	a.appearanceRevision = 1
@@ -138,8 +138,8 @@ func (a *App) SaveLocalAppearanceState(input LocalAppearanceSaveInput) (LocalApp
 	}
 	nextRevision := a.appearanceRevision + 1
 	if err := a.persistAppearanceLocked(input.State, nextRevision); err != nil {
-		a.appearanceErr = "Appearance settings could not be stored."
-		return a.appearanceEnvelopeLocked(false), errors.New("appearance settings could not be stored")
+		a.appearanceErr = "Your display settings could not be saved."
+		return a.appearanceEnvelopeLocked(false), errors.New("Your display settings could not be saved.")
 	}
 	a.appearance = input.State
 	a.appearanceRevision = nextRevision
@@ -191,7 +191,7 @@ func (a *App) persistAppearanceLocked(state LocalAppearanceStateDTO, revision ui
 func (a *App) applyAppearanceTool(arguments json.RawMessage) (agentAppearanceProjection, error) {
 	var patch agentAppearancePatch
 	if err := decodeStrictJSON(arguments, &patch); err != nil {
-		return agentAppearanceProjection{}, localagent.UserError("Appearance arguments are invalid. No display setting was changed.")
+		return agentAppearanceProjection{}, localagent.UserError("Those are not display settings ZeitBoard has. Nothing was changed.")
 	}
 	if patch.Theme == nil && patch.ReducedStimulation == nil && patch.NightRule == nil {
 		return agentAppearanceProjection{}, localagent.UserError("At least one appearance setting is required. No display setting was changed.")
@@ -220,7 +220,7 @@ func (a *App) applyAppearanceTool(arguments json.RawMessage) (agentAppearancePro
 	}
 	nextRevision := a.appearanceRevision + 1
 	if err := a.persistAppearanceLocked(state, nextRevision); err != nil {
-		a.appearanceErr = "Appearance settings could not be stored."
+		a.appearanceErr = "Your display settings could not be saved."
 		a.appearanceMu.Unlock()
 		return agentAppearanceProjection{}, errors.New("persist appearance state")
 	}

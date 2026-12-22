@@ -74,8 +74,10 @@ type Action struct {
 	// Title and Description are what a tool list shows.
 	Title       string
 	Description string
-	// CardTitle names a pending proposal of this action on a card; empty for
-	// a direct action.
+	// CardTitle says on a card what accepting would do. Only the actions that
+	// wait on the owner's computer have one: a suggested time is named by its
+	// task, as every other suggested time is.
+
 	CardTitle string
 }
 
@@ -93,17 +95,14 @@ var registry = []Action{
 	{
 		ID: "propose_move_task", Kind: Proposal, Subject: ScheduleSubject, Surfaces: ChatAssistant | ServerMCP | LocalMCP,
 		Title: "Propose Move Task", Description: "Create a pending proposal to move a task." + approvalRequired,
-		CardTitle: "Move task",
 	},
 	{
 		ID: "propose_place_task", Kind: Proposal, Subject: ScheduleSubject, Surfaces: ChatAssistant | ServerMCP | LocalMCP,
 		Title: "Propose Place Task", Description: "Create a pending proposal to place a task." + approvalRequired,
-		CardTitle: "Place task",
 	},
 	{
 		ID: "propose_reminder_shift", Kind: Proposal, Subject: ScheduleSubject, Surfaces: ChatAssistant | ServerMCP | LocalMCP,
 		Title: "Propose Reminder Shift", Description: "Create a pending proposal to shift a reminder." + approvalRequired,
-		CardTitle: "Shift reminder",
 	},
 	{
 		ID: "propose_log_dose", Kind: Proposal, Subject: DoseSubject, Surfaces: LocalMCP,
@@ -111,7 +110,7 @@ var registry = []Action{
 		Description: "Create a pending dose for the owner to record: a medication by its opaque id from get_snapshot " +
 			"or get_medication_timing, taken or skipped, and when, if not now. Nothing is recorded until the owner " +
 			"records it on their computer, and it lapses after a day." + approvalRequired,
-		CardTitle: "Record dose",
+		CardTitle: "Record a dose",
 	},
 	{
 		ID: "propose_add_task", Kind: Proposal, Subject: NewTaskSubject, Surfaces: LocalMCP,
@@ -119,7 +118,7 @@ var registry = []Action{
 		Description: "Create a pending new task for the owner to add: a short title in the owner's own words, how many " +
 			"minutes it takes, and optionally the earliest start and latest finish. Once added, ZeitBoard suggests a time " +
 			"for it as for any task. It lapses after a day." + approvalRequired,
-		CardTitle: "Add task",
+		CardTitle: "Add a task",
 	},
 	{
 		ID: "propose_report_status", Kind: Proposal, Subject: StatusSubject, Surfaces: LocalMCP,
@@ -128,7 +127,7 @@ var registry = []Action{
 			"optionally for how many minutes; or cleared, to take back the one that stands. Whether share links may show " +
 			"it is the owner's own setting and cannot be chosen here. Nothing is reported until the owner accepts it on " +
 			"their computer, and it lapses after a day." + approvalRequired,
-		CardTitle: "Report status",
+		CardTitle: "Set your status",
 	},
 	{
 		ID: "set_appearance", Kind: Direct, Surfaces: LocalMCP,
@@ -210,13 +209,14 @@ func TargetSchema(subject Subject) map[string]any {
 	}
 }
 
-// CardTitle names a pending proposal on a card: "Place task" before the task
-// it concerns, or "Schedule change" for an action the registry no longer has.
+// CardTitle says on a card what accepting a waiting proposal would do, also
+// for an action the registry no longer has.
+
 func CardTitle(id string) string {
 	if action, ok := Lookup(id); ok && action.CardTitle != "" {
 		return action.CardTitle
 	}
-	return "Schedule change"
+	return "Something your assistant asked for"
 }
 
 var identifier = regexp.MustCompile(`^[a-z][a-z0-9_-]{2,79}$`)

@@ -83,7 +83,7 @@ func RefusedCompanion(cursor int64, now time.Time, code, message string) Compani
 
 func (s Service) Companion(ctx context.Context, sessions []domain.SleepSession, cursor int64) (CompanionResponse, error) {
 	now := s.now()
-	result := RefusedCompanion(cursor, now, "insufficient_data", "More usable sleep history is needed.")
+	result := RefusedCompanion(cursor, now, "insufficient_data", "There are not enough nights for a forecast yet.")
 	ordered := make([]domain.SleepSession, 0, len(sessions))
 	for _, session := range sessions {
 		if len(session.Intervals) > 0 {

@@ -69,7 +69,7 @@ describe("SleepLogPanel", () => {
 
     render(<SleepLogPanel />);
 
-    expect(await screen.findByText("Entries 1-50 of 51")).toBeVisible();
+    expect(await screen.findByText("Nights 1-50 of 51")).toBeVisible();
     expect(screen.getByText("Thu, Jan 1")).toBeVisible();
     expect(screen.queryByText("Fri, Feb 20")).not.toBeInTheDocument();
 
@@ -83,15 +83,15 @@ describe("SleepLogPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next corrections" }));
     expect(screen.getByText("Created 051")).toBeVisible();
 
-    fireEvent.click(screen.getByRole("button", { name: "Next entries" }));
-    expect(await screen.findByText("Entries 51-51 of 51")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Older nights" }));
+    expect(await screen.findByText("Nights 51-51 of 51")).toBeVisible();
     expect(screen.getByText("Fri, Feb 20")).toBeVisible();
     expect(screen.queryByText("Thu, Jan 1")).not.toBeInTheDocument();
   });
 
   // The review of 2026-10-28 moved a wake time by retyping
   // "2026-10-25T14:00:00-04:00", and a time it could not read was reported
-  // as "Wake time must be after sleep start." under the other form.
+  // as "Waking has to come after falling asleep." under the other form.
   it("corrects a night with clock-time pickers and says what is wrong beside the form", async () => {
     const stored = {
       observationId: "observation_1",
@@ -141,14 +141,14 @@ describe("SleepLogPanel", () => {
     render(<SleepLogPanel />);
     fireEvent.click(await screen.findByRole("button", { name: /^Edit / }));
     const form = screen.getByRole("button", { name: "Save correction" }).closest("form")!;
-    const wake = within(form).getByLabelText("Wake time");
+    const wake = within(form).getByLabelText("Woke up");
     expect(wake).toHaveAttribute("type", "datetime-local");
     expect(wake).toHaveValue("2026-10-25T14:00");
 
     fireEvent.change(wake, { target: { value: "2026-10-25T05:00" } });
     fireEvent.click(within(form).getByRole("button", { name: "Save correction" }));
     expect(within(form).getByRole("alert")).toHaveTextContent(
-      "Wake time must be after sleep start.",
+      "Waking has to come after falling asleep.",
     );
     expect(correct).not.toHaveBeenCalled();
 
@@ -231,7 +231,7 @@ describe("SleepLogPanel", () => {
   it("carries the entry form and the log together", () => {
     render(<SleepLogPanel />);
     // The form for a missed night folds away under the quick buttons.
-    expect(screen.getByRole("form", { name: "Add sleep entry" })).toBeInTheDocument();
+    expect(screen.getByRole("form", { name: "Add a night" })).toBeInTheDocument();
     expect(screen.getByText("Add a past night")).toBeVisible();
     expect(screen.getByRole("heading", { name: "Sleep log" })).toBeVisible();
     // Source configuration stayed on Data Sources.
@@ -293,14 +293,14 @@ describe("SleepLogPanel", () => {
     );
     expect(nights).toHaveLength(3);
     const [gone, kept, away] = nights as [HTMLElement, HTMLElement, HTMLElement];
-    expect(within(gone).getByText("Removed at the source")).toBeVisible();
+    expect(within(gone).getByText("Gone from Health Connect")).toBeVisible();
     expect(
       within(gone).getByText(
-        "Health Connect no longer has this night, so it is left out of estimates. Edit it to count it again.",
+        "Health Connect no longer has this night, so the forecast leaves it out. Edit it to count it again.",
       ),
     ).toBeVisible();
     // The owner's correction stands on it, so it counts and is not called excluded.
-    expect(within(kept).queryByText("Removed at the source")).toBeNull();
+    expect(within(kept).queryByText("Gone from Health Connect")).toBeNull();
     expect(
       within(kept).getByText(
         "Health Connect no longer has this night. It still counts, because your correction stands.",

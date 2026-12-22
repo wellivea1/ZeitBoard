@@ -118,7 +118,7 @@ func (a *App) SaveClosedNotices(input ClosedNoticesInput) (ClosedNoticesDTO, err
 		return a.closedNoticesLocked(), nil
 	}
 	if err := closedNoticesStore(filepath.Join(a.configDir, noticesFileName)).write(closedNotices{Hidden: hidden}, next); err != nil {
-		return ClosedNoticesDTO{}, errors.New("The closed notes could not be stored, so they are remembered in this window only.")
+		return ClosedNoticesDTO{}, errors.New("The notes you closed could not be saved, so they are remembered in this window only.")
 	}
 	return a.closedNoticesLocked(), nil
 }

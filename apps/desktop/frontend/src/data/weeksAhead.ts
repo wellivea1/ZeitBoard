@@ -142,7 +142,7 @@ export async function loadWeeksAhead(
     return unavailable(
       hasDesktopBridge(root)
         ? "The weeks ahead could not be read. They are tried again by themselves."
-        : "Open the ZeitBoard desktop app to look weeks ahead.",
+        : "Open the ZeitBoard app to look weeks ahead.",
     );
   }
   try {

@@ -48,23 +48,23 @@ export function SleepDataSettings({
                   <dd>{exported.fileName}</dd>
                 </div>
                 <div>
-                  <dt>Generated</dt>
+                  <dt>Made on</dt>
                   <dd>{exported.generatedLabel}</dd>
                 </div>
                 <div>
                   <dt>Contents</dt>
                   <dd>
                     {exported.observationCount}{" "}
-                    {exported.observationCount === 1 ? "observation" : "observations"},{" "}
+                    {exported.observationCount === 1 ? "sleep" : "sleeps"},{" "}
                     {exported.correctionCount}{" "}
                     {exported.correctionCount === 1 ? "correction" : "corrections"}
                   </dd>
                 </div>
               </dl>
-              <pre className="export-preview" aria-label="Sleep data export JSON preview">
+              <pre className="export-preview" aria-label="The start of the file">
                 {exported.preview}
               </pre>
-              {exported.previewTruncated && <small>Preview truncated after 512 characters.</small>}
+              {exported.previewTruncated && <small>Only the start is shown.</small>}
             </div>
           )}
         </section>
@@ -72,8 +72,8 @@ export function SleepDataSettings({
           <div>
             <h3 id="sleep-delete-title">Delete all sleep data</h3>
             <p>
-              Deletes every sleep record and correction on this computer. To leave a single night
-              out of estimates, use Exclude in Log instead.
+              Deletes every night, nap and correction on this computer. To leave a single night out
+              of the forecast, use Leave out in Log instead.
             </p>
           </div>
           <label htmlFor="delete-all-sleep-data">

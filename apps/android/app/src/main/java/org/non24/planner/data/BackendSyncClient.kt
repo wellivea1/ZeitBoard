@@ -45,7 +45,7 @@ internal fun normalizeSyncUrl(value: String): String {
     val host = uri.host?.lowercase() ?: error("Enter the server's HTTPS address.")
     val protocol = uri.scheme?.lowercase()
     require(protocol == "https" || (protocol == "http" && host in setOf("localhost", "127.0.0.1", "[::1]"))) {
-        "Sync requires HTTPS outside this device's loopback address."
+        "The address has to start with https://."
     }
     require(uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null && uri.port in -1..65535) {
         "Use a server address without credentials, a query or a fragment."

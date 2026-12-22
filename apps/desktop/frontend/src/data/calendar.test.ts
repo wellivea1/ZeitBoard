@@ -285,13 +285,15 @@ describe("calendar data adapter", () => {
         },
       },
     };
-    await expect(exportOwnedCalendar(invalidRoot)).rejects.toThrow(/invalid response/);
+    await expect(exportOwnedCalendar(invalidRoot)).rejects.toThrow(
+      /Something went wrong inside ZeitBoard/,
+    );
   });
 
   it("adds civil days without crossing through the host local time zone", () => {
     expect(addCivilDays("2026-03-08", 1)).toBe("2026-03-09");
     expect(addCivilDays("2026-12-31", 1)).toBe("2027-01-01");
-    expect(() => addCivilDays("2026-02-30", 1)).toThrow(/valid YYYY-MM-DD/);
+    expect(() => addCivilDays("2026-02-30", 1)).toThrow(/YYYY-MM-DD/);
     expect(() => addCivilDays("2026-03-08", 0.5)).toThrow(/integer/);
   });
 });

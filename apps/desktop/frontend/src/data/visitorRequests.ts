@@ -225,7 +225,7 @@ export async function loadVisitorRequests(
       ? {
           ...emptyVisitorRequests,
           status: "error",
-          message: "The desktop review service is unavailable. Restart the app to retry.",
+          message: "This list could not be read. Restart ZeitBoard to try again.",
         }
       : emptyVisitorRequests;
   try {
@@ -237,7 +237,7 @@ export async function loadVisitorRequests(
   return {
     ...emptyVisitorRequests,
     status: "error",
-    message: "Could not reach ZeitBoard's server.",
+    message: "Your server could not be reached.",
     requests: [],
   };
 }
@@ -258,7 +258,7 @@ export async function loadVisitorRequestPage(
   return {
     ...emptyVisitorRequests,
     status: "error",
-    message: "Could not load older time requests.",
+    message: "Older time requests could not be loaded.",
   };
 }
 
@@ -282,7 +282,7 @@ export async function decideVisitorRequest(
       ? {
           ...emptyVisitorRequests,
           status: "error",
-          message: "The desktop review service is unavailable. Restart the app to retry.",
+          message: "This list could not be read. Restart ZeitBoard to try again.",
         }
       : emptyVisitorRequests;
   try {
@@ -304,7 +304,7 @@ export async function decideVisitorRequest(
   return {
     ...emptyVisitorRequests,
     status: "error",
-    message: "Could not confirm the decision. Refresh the queue before retrying.",
+    message: "ZeitBoard could not tell whether your answer was recorded. Reload the list to see.",
     requests: [],
   };
 }
@@ -321,7 +321,7 @@ async function threadAction(
     return {
       ...emptyVisitorRequests,
       status: "error",
-      message: "Messages need the ZeitBoard desktop app.",
+      message: "Messages need the ZeitBoard app.",
     };
   }
   try {
@@ -335,7 +335,7 @@ async function threadAction(
   return {
     ...emptyVisitorRequests,
     status: "error",
-    message: "Could not reach ZeitBoard's server. Nothing was sent.",
+    message: "Your server could not be reached, so nothing was sent.",
   };
 }
 

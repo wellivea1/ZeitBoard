@@ -62,7 +62,7 @@ func TestAnAgentProposesADoseAndOnlyTheOwnerRecordsIt(t *testing.T) {
 			taken = waiting
 		}
 	}
-	if taken.Title != "Record dose" || taken.ActionID != "propose_log_dose" || taken.Task != nil ||
+	if taken.Title != "Record a dose" || taken.ActionID != "propose_log_dose" || taken.Task != nil ||
 		taken.Dose.MedicationLabel != label || taken.Dose.DoseAt != doseAt.Format(time.RFC3339) ||
 		taken.State != storage.AgentProposalPending || taken.ExpiresAt != now.Add(storage.AgentProposalLifetime).Format(time.RFC3339) ||
 		queue.NextExpiryAt != taken.ExpiresAt {
@@ -84,7 +84,7 @@ func TestAnAgentProposesADoseAndOnlyTheOwnerRecordsIt(t *testing.T) {
 		t.Fatalf("recorded dose = %+v", dose)
 	}
 	if _, err := app.DecideAgentProposal(AgentProposalDecisionInput{ProposalID: taken.ProposalID, Decision: "approved"}); err == nil ||
-		!strings.Contains(err.Error(), "already decided") {
+		!strings.Contains(err.Error(), "already answered") {
 		t.Fatalf("accepting twice: %v", err)
 	}
 
@@ -131,7 +131,7 @@ func TestAnAgentProposesATaskAndOnlyTheOwnerAddsIt(t *testing.T) {
 		t.Fatalf("queue = %+v, %v", queue, err)
 	}
 	waiting := queue.Pending[0]
-	if waiting.Title != "Add task" || waiting.Task.Title != "Call the pharmacy" || waiting.Task.DurationMinutes != 15 ||
+	if waiting.Title != "Add a task" || waiting.Task.Title != "Call the pharmacy" || waiting.Task.DurationMinutes != 15 ||
 		waiting.Task.LatestFinishAt != finish.Format(time.RFC3339) || waiting.Task.EarliestStartAt != "" {
 		t.Fatalf("waiting task = %+v", waiting)
 	}
@@ -211,7 +211,7 @@ func TestAnAgentProposesAStatusAndOnlyTheOwnerReportsIt(t *testing.T) {
 		t.Fatalf("queue = %+v, %v", queue, err)
 	}
 	waiting := queue.Pending[0]
-	if waiting.Title != "Report status" || waiting.Reported.Status != presence.TryingToSleep || waiting.Reported.Label != "Trying to sleep" ||
+	if waiting.Title != "Set your status" || waiting.Reported.Status != presence.TryingToSleep || waiting.Reported.Label != "Trying to sleep" ||
 		waiting.Reported.Minutes != 90 || waiting.Reported.Shared {
 		t.Fatalf("waiting status = %+v", waiting.Reported)
 	}

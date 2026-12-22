@@ -38,3 +38,15 @@ export function proposalDecisionLabel(decision: Decision, action: string, subjec
 export function proposalDecisionDone(decision: Decision, done: string, subject: string): string {
   return decision === "approved" ? `${done} ${subject}.` : `Declined ${subject}.`;
 }
+
+const stateWords: Record<string, string> = {
+  approved: "accepted",
+  rejected: "declined",
+  expired: "lapsed",
+  pending: "waiting",
+};
+
+/** How a suggestion or request stands, in the words of the buttons that decided it. */
+export function decisionState(state: string): string {
+  return stateWords[state] ?? state;
+}

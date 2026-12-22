@@ -337,7 +337,7 @@ func Build(in Input) (Outlook, error) {
 		view.Status = StatusRefused
 		view.Refusal = &Refusal{
 			Code:    "insufficient_data",
-			Message: "There is no rhythm estimate to project forward yet.",
+			Message: "There is no forecast yet.",
 		}
 		return view, nil
 	}

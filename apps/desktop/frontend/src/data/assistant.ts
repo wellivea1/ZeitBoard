@@ -78,7 +78,7 @@ export interface AssistantReply {
 type UnknownRecord = Record<string, unknown>;
 
 export const assistantUnavailableMessage =
-  "The assistant needs the ZeitBoard desktop app with your self-hosted backend connected.";
+  "The assistant works in the ZeitBoard app, once your own server is connected.";
 
 const browserStatus: AssistantStatus = {
   enabled: false,
@@ -181,7 +181,7 @@ export async function sendAssistantMessage(
     };
   }
   const normalized = normalizeAssistantReply(await method({ message }));
-  if (!normalized) throw new Error("The assistant reply could not be read.");
+  if (!normalized) throw new Error("The assistant's answer could not be read. Ask again.");
   return normalized;
 }
 
@@ -246,7 +246,8 @@ async function callAssistant(name: string, root: WailsRoot, input?: unknown): Pr
 
 async function connectionFrom(name: string, root: WailsRoot, input?: unknown) {
   const connection = normalizeAssistantConnection(await callAssistant(name, root, input));
-  if (!connection) throw new Error("The assistant's sign-in could not be read.");
+  if (!connection)
+    throw new Error("ZeitBoard could not tell whether the assistant is signed in. Try again.");
   window.dispatchEvent(new Event(assistantConnectionChangedEvent));
   return connection;
 }
@@ -258,7 +259,8 @@ export async function loadAssistantConnection(
   const method = findWailsMethod(root, ["GetAssistantConnection"]);
   if (!method) return null;
   const connection = normalizeAssistantConnection(await method());
-  if (!connection) throw new Error("The assistant's sign-in could not be read.");
+  if (!connection)
+    throw new Error("ZeitBoard could not tell whether the assistant is signed in. Try again.");
   return connection;
 }
 
@@ -289,7 +291,7 @@ export async function listAssistantModels(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<AssistantModel[]> {
   const value = await callAssistant("ListAssistantModels", root);
-  if (!Array.isArray(value)) throw new Error("The plan's models could not be read.");
+  if (!Array.isArray(value)) throw new Error("Your plan's models could not be read. Try again.");
   return value.flatMap((item: unknown) => {
     if (!isRecord(item)) return [];
     const slug = str(item.slug);

@@ -177,7 +177,7 @@ export function VisitorRequestCard({ request }: { request: VisitorRequest }) {
           aria-label={requestDecisionLabel("approved", request.handle)}
           onClick={() => void queue.decide(request, "approved", slot)}
         >
-          {queue.busyId === request.proposalId ? "Recording…" : decisionButton("approved")}
+          {queue.busyId === request.proposalId ? "Saving…" : decisionButton("approved")}
         </button>
         <button
           className="button secondary"

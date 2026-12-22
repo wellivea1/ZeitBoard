@@ -89,7 +89,7 @@ func (a *App) GetAssistantConnection() (AssistantConnectionDTO, error) {
 		return AssistantConnectionDTO{Message: "Connect your server above to set up the assistant."}, nil
 	}
 	if err != nil {
-		return AssistantConnectionDTO{Message: asSentence(err).Error()}, nil
+		return AssistantConnectionDTO{Message: serverErrorWords(err)}, nil
 	}
 	var response chatGPTStatusResponse
 	err = a.newPassiveBackendClient(cfg, token).getJSON(a.applicationContext(), "/v1/assistant/chatgpt", &response)
@@ -100,7 +100,7 @@ func (a *App) GetAssistantConnection() (AssistantConnectionDTO, error) {
 			Message: "Your server is from before signing in to ChatGPT. Update it to use your ChatGPT plan."}, nil
 	}
 	if err != nil {
-		return AssistantConnectionDTO{Message: sanitizeBackendError(err)}, nil
+		return AssistantConnectionDTO{Message: serverErrorWords(err)}, nil
 	}
 	return connectionDTO(response), nil
 }
@@ -120,7 +120,7 @@ func (a *App) ConnectChatGPT() (AssistantConnectionDTO, error) {
 	defer done()
 	receiver, err := loopback.Listen("/auth/callback")
 	if err != nil {
-		return AssistantConnectionDTO{}, asSentence(err)
+		return AssistantConnectionDTO{}, errors.New(serverErrorWords(err))
 	}
 	defer receiver.Close()
 

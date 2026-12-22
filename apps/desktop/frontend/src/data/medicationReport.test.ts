@@ -71,7 +71,7 @@ describe("medication clinician report adapter", () => {
 
     const missingRedaction = medicationClinicalReportFixture();
     missingRedaction.redactions = missingRedaction.redactions.filter(
-      (item) => item !== "Personal diagnostic information omitted",
+      (item) => item !== "Diagnoses",
     );
     expect(normalizeMedicationClinicalReport(missingRedaction)).toBeUndefined();
 
@@ -172,7 +172,7 @@ describe("medication clinician report adapter", () => {
   it("fails closed when the service or export payload is incomplete", async () => {
     expect(hasLocalMedicationReportService({})).toBe(false);
     await expect(loadMedicationClinicalReport(medicationClinicalReportInput, {})).rejects.toThrow(
-      /desktop service/,
+      /ZeitBoard app, not in a preview/,
     );
 
     const root = reportRoot();
@@ -182,6 +182,6 @@ describe("medication clinician report adapter", () => {
     });
     await expect(
       exportMedicationClinicalReport(medicationClinicalReportInput, "EXPORT", root),
-    ).rejects.toThrow(/invalid response/);
+    ).rejects.toThrow(/Something went wrong inside ZeitBoard/);
   });
 });

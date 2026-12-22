@@ -157,7 +157,7 @@ describe("the form for an event the owner adds", () => {
   it("shows the desktop's refusal and stays open", async () => {
     bridge({
       AddOwnerEvent: vi.fn(async () => {
-        throw "that event changed meanwhile";
+        throw "That event changed meanwhile. Open it again before changing it.";
       }),
     });
     render(
@@ -170,7 +170,9 @@ describe("the form for an event the owner adds", () => {
     );
     fireEvent.change(screen.getByLabelText("What it is"), { target: { value: "Dentist" } });
     fireEvent.click(screen.getByRole("button", { name: "Add event" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("That event changed meanwhile.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "That event changed meanwhile. Open it again before changing it.",
+    );
     expect(screen.getByRole("button", { name: "Add event" })).toBeEnabled();
   });
 });

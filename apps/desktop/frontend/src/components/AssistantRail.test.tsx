@@ -134,7 +134,7 @@ it("points an assistant not yet signed in to Settings › Sync", async () => {
   );
   expect(screen.queryByText(/Using your ChatGPT plan/)).toBeNull();
   // Examples are offered only where they can be answered.
-  expect(screen.queryByRole("button", { name: "What's my next good window?" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "When is my next free stretch?" })).toBeNull();
 });
 
 // A reply does not say what a sign-in still needs, so the header keeps it.

@@ -1,4 +1,4 @@
-import { findWailsMethod, type WailsRoot } from "./wailsBridge";
+import { findWailsMethod, needsApp, type WailsRoot } from "./wailsBridge";
 
 // ZeitBoard packaged for Claude (ADR-0061): the desktop writes a Claude
 // Desktop extension and a skill where the owner chooses. Neither holds data.
@@ -17,7 +17,7 @@ export function canSaveClaudePackages(root: WailsRoot = globalThis as unknown as
 
 async function save(name: PackageMethod, root: WailsRoot): Promise<SavedPackage> {
   const method = findWailsMethod(root, [name]);
-  if (!method) throw new Error("Saving it needs the ZeitBoard desktop app.");
+  if (!method) throw new Error(needsApp);
   const value = await method();
   if (typeof value !== "object" || value === null) throw new Error("It could not be saved.");
   const record = value as Record<string, unknown>;

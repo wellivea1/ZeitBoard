@@ -1,4 +1,9 @@
-import { decisionButton, proposalDecisionLabel, type Decision } from "../data/decisionWords";
+import {
+  decisionButton,
+  decisionState,
+  proposalDecisionLabel,
+  type Decision,
+} from "../data/decisionWords";
 import {
   proposalAction,
   proposalIsWaiting,
@@ -70,7 +75,7 @@ export function AgentProposalCard({ proposal, now }: { proposal: AgentProposal; 
   return (
     <article className="proposal-card" data-origin="assistant">
       <div className="proposal-heading">
-        <p>Assistant proposal</p>
+        <p>Suggested by your assistant</p>
         <h3>{proposal.title}</h3>
       </div>
       <p className="proposal-change">
@@ -119,14 +124,14 @@ export function AgentProposalHistoryRow({ proposal, now }: { proposal: AgentProp
   return (
     <div>
       <span className="decision-state" data-decision={proposal.state}>
-        {proposal.state}
+        {decisionState(proposal.state)}{" "}
       </span>
       <div>
         <strong>
           {proposal.title} · {proposalName(proposal)}
         </strong>
         <span>{sentence(detail(proposal, now))}</span>
-        <small>Assistant · proposed {dayInSentence(new Date(proposal.createdAt), now)}</small>
+        <small>Assistant · suggested {dayInSentence(new Date(proposal.createdAt), now)}</small>
       </div>
     </div>
   );

@@ -65,7 +65,7 @@ func (a *App) SetPowerLogReading(input PowerLogInput) (ActivityCollectionDTO, er
 		return ActivityCollectionDTO{}, errors.New("Saved activity consent could not be read. Nothing was changed.")
 	}
 	if input.Enabled && !collection.Enabled {
-		return ActivityCollectionDTO{}, errors.New("Turn on desktop activity before reading Windows' power log.")
+		return ActivityCollectionDTO{}, errors.New("Turn on desktop activity before reading Windows' log.")
 	}
 	if input.Enabled && a.powerLog() == nil {
 		return ActivityCollectionDTO{}, errors.New("This computer keeps no power log ZeitBoard can read.")
@@ -103,7 +103,7 @@ func (a *App) readPowerLogLocked(ctx context.Context) {
 	}
 	kept, err := store.SourceObservationSpan(ctx, activity.SourceID, activity.PowerLogVersion)
 	if err != nil {
-		a.powerLogError = "What was read from Windows' power log could not be checked. ZeitBoard tries again in half an hour."
+		a.powerLogError = "What Windows logged could not be checked. ZeitBoard tries again in half an hour."
 		return
 	}
 	since := kept.Latest
@@ -114,7 +114,7 @@ func (a *App) readPowerLogLocked(ctx context.Context) {
 	}
 	events, err := log.After(since, maxPowerLogRead)
 	if err != nil {
-		a.powerLogError = "Windows' power log could not be read. ZeitBoard tries again in half an hour."
+		a.powerLogError = "Windows' log could not be read. ZeitBoard tries again in half an hour."
 		return
 	}
 	observations, err := activity.PowerObservations(events, collection.ZoneID, a.currentTime())

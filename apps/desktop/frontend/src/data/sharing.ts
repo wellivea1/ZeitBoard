@@ -1,4 +1,4 @@
-import { findWailsMethod, type WailsRoot } from "./wailsBridge";
+import { findWailsMethod, needsApp, unreadableAnswer, type WailsRoot } from "./wailsBridge";
 
 // Owner-side share links (roadmap slice 12a). The portal runs on the user's own
 // server, so everything here goes through backend sync rather than the local
@@ -105,7 +105,7 @@ const STATUSES: readonly ShareLinksStatus[] = ["off", "unavailable", "ok", "erro
 
 export const shareLinksUnavailable: ShareLinksData = {
   status: "off",
-  message: "Open the ZeitBoard desktop app to manage share links.",
+  message: "Open the ZeitBoard app to manage share links.",
   disclosure: "",
   links: [],
   minPasscodeLength: 6,
@@ -223,7 +223,7 @@ export async function createShareLink(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<CreatedShareLink> {
   const method = findWailsMethod(root, ["CreateBackendShareLink"]);
-  if (!method) throw new Error("Share links need the ZeitBoard desktop app.");
+  if (!method) throw new Error(needsApp);
   const normalized = normalizeCreatedShareLink(await method(input));
   if (!normalized) throw new Error("The link could not be created.");
   return normalized;
@@ -235,9 +235,9 @@ async function act(
   root: WailsRoot,
 ): Promise<ShareLinksData> {
   const method = findWailsMethod(root, names);
-  if (!method) throw new Error("Share links need the ZeitBoard desktop app.");
+  if (!method) throw new Error(needsApp);
   const normalized = normalizeShareLinks(await method(input));
-  if (!normalized) throw new Error("The link list could not be read back.");
+  if (!normalized) throw new Error(unreadableAnswer);
   return normalized;
 }
 
@@ -252,9 +252,9 @@ export async function updateShareLink(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<ShareLinksData> {
   const method = findWailsMethod(root, ["UpdateBackendShareLink"]);
-  if (!method) throw new Error("Share links need the ZeitBoard desktop app.");
+  if (!method) throw new Error(needsApp);
   const normalized = normalizeShareLinks(await method(input));
-  if (!normalized) throw new Error("The link list could not be read back.");
+  if (!normalized) throw new Error(unreadableAnswer);
   return normalized;
 }
 

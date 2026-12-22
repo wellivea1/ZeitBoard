@@ -153,22 +153,21 @@ func (e RobustEstimator) Project(ctx context.Context, sessions []domain.SleepSes
 			StartHour:     round2(clockHour(start)),
 			DurationHours: round2(window.Interval.Duration().Hours()),
 			Kind:          "forecast",
-			StartLabel:    e.Clock.Format(start, "Jan 2, 3:04 PM") + " earliest",
-			WakeLabel:     e.Clock.Format(end, "Jan 2, 3:04 PM") + " latest",
-			DurationLabel: durationLabel(window.Interval.Duration()) + " window",
-			Source:        fmt.Sprintf("Forecast cycle %d", i+1),
+			StartLabel:    e.Clock.Format(start, "Jan 2, 3:04 PM") + " at the earliest",
+			WakeLabel:     e.Clock.Format(end, "Jan 2, 3:04 PM") + " at the latest",
+			DurationLabel: durationLabel(window.Interval.Duration()) + " range",
+			Source:        forecastSource(i),
 			Confidence:    confidenceLabel(window.Confidence.Level),
 		})
 	}
 
 	nowLocal := mustLocal(estimate.AsOf)
-	driftMinutes := int(math.Round(estimate.ObservedDriftPerCycle.Minutes()))
 	confLabel := confidenceLabel(estimate.Confidence.Level)
 
 	return RhythmProjection{
 		FixtureMode:     false,
 		Status:          "estimated",
-		ActogramSummary: "Double-plotted actogram of observed sleep with widening predicted sleep windows, all derived from the local estimate.",
+		ActogramSummary: "Your recorded sleep, one row to a day and each row two days wide, then the forecast. Its bands widen as it gets less sure.",
 		ObservedRows:    observed,
 		ForecastRows:    forecast,
 		Now: RhythmNow{
@@ -178,10 +177,10 @@ func (e RobustEstimator) Project(ctx context.Context, sessions []domain.SleepSes
 			ZoneID:    estimate.AsOf.ZoneID,
 			Hour:      round2(clockHour(nowLocal)),
 		},
-		DriftTitle:      "Sleep-onset drift",
-		SlopeLabel:      fmt.Sprintf("%+d min per cycle", driftMinutes),
+		DriftTitle:      "How your sleep moves",
+		SlopeLabel:      DriftWords(estimate.ObservedDriftPerCycle),
 		DriftConfidence: confLabel,
-		DriftSummary:    driftSummary(driftMinutes, confLabel),
+		DriftSummary:    "Your sleep starts " + DriftWords(estimate.ObservedDriftPerCycle) + ".",
 		YMinHour:        round2(yMin - 0.5),
 		YMaxHour:        round2(yMax + 0.5),
 		DriftPoints:     driftPoints,
@@ -285,11 +284,11 @@ func sourceLabel(episode domain.SleepSession) string {
 	}
 	switch episode.Intervals[0].StartEvidence.Acquisition {
 	case domain.AcquisitionImported:
-		return "Imported sleep"
+		return "Imported"
 	case domain.AcquisitionCollected:
 		return "Device activity"
 	default:
-		return "Manual sleep log"
+		return "Logged by you"
 	}
 }
 
@@ -304,27 +303,21 @@ func confidenceLabel(level domain.ConfidenceLevel) string {
 	}
 }
 
-func driftSummary(minutes int, confidence string) string {
+// DriftWords is how a rhythm moves, as people with Non-24 say it: by how much
+// sleep starts later, or earlier, from one day to the next.
+func DriftWords(perCycle time.Duration) string {
+	minutes := int(math.Round(perCycle.Minutes()))
 	direction := "later"
-	magnitude := minutes
 	if minutes < 0 {
-		direction = "earlier"
-		magnitude = -minutes
+		minutes, direction = -minutes, "earlier"
 	}
-	return fmt.Sprintf(
-		"Sleep onset drifts %s by about %d minutes per observed sleep cycle with %s confidence.",
-		direction, magnitude, lower(confidence),
-	)
-}
-
-func lower(s string) string {
-	switch s {
-	case "High":
-		return "high"
-	case "Medium":
-		return "medium"
+	switch minutes {
+	case 0:
+		return "about the same time each day"
+	case 1:
+		return "about 1 minute " + direction + " each day"
 	default:
-		return "low"
+		return fmt.Sprintf("about %d minutes %s each day", minutes, direction)
 	}
 }
 
@@ -366,4 +359,12 @@ func durationLabel(d time.Duration) string {
 		return fmt.Sprintf("%d min", minutes)
 	}
 	return fmt.Sprintf("%d hr %d min", hours, minutes)
+}
+
+// forecastSource says how far ahead a forecast sleep is, counted in sleeps.
+func forecastSource(index int) string {
+	if index == 0 {
+		return "Forecast, your next sleep"
+	}
+	return fmt.Sprintf("Forecast, %d sleeps ahead", index+1)
 }

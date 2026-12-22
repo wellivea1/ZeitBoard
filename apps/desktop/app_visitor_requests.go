@@ -146,7 +146,7 @@ func (a *App) getBackendVisitorRequestPage(cursor string) (BackendVisitorRequest
 	cfg, token, err := a.requireBackendSync()
 	if err != nil {
 		if cfg.Enabled {
-			return BackendVisitorRequestsDTO{Status: "error", Message: sanitizeBackendError(err), Requests: []BackendVisitorRequestDTO{}}, nil
+			return BackendVisitorRequestsDTO{Status: "error", Message: serverErrorWords(err), Requests: []BackendVisitorRequestDTO{}}, nil
 		}
 		return BackendVisitorRequestsDTO{Status: "off", Requests: []BackendVisitorRequestDTO{}}, nil
 	}
@@ -176,7 +176,7 @@ func (a *App) fetchBackendVisitorRequestPage(ctx context.Context, cfg backendSyn
 		}
 		return BackendVisitorRequestsDTO{
 			Status:   "error",
-			Message:  sanitizeBackendError(err),
+			Message:  serverErrorWords(err),
 			Requests: []BackendVisitorRequestDTO{},
 		}
 	}
@@ -242,7 +242,7 @@ func (a *App) DecideBackendVisitorRequest(input DecideBackendVisitorRequestInput
 	if err != nil {
 		return BackendVisitorRequestsDTO{
 			Status:   "error",
-			Message:  sanitizeBackendError(err),
+			Message:  serverErrorWords(err),
 			Requests: []BackendVisitorRequestDTO{},
 		}, nil
 	}
@@ -269,7 +269,7 @@ func (a *App) DecideBackendVisitorRequest(input DecideBackendVisitorRequestInput
 	if err := client.postJSON(ctx, path, payload, &decided); err != nil {
 		result := a.fetchBackendVisitorRequests(ctx, cfg, token)
 		result.Status = "error"
-		result.Message = sanitizeBackendError(err)
+		result.Message = serverErrorWords(err)
 		return result, nil
 	}
 	note := ""
@@ -283,7 +283,7 @@ func (a *App) DecideBackendVisitorRequest(input DecideBackendVisitorRequestInput
 	result.DecisionRecorded, result.DecisionNote = true, note
 	if result.Status != "ok" {
 		result.Status = "error"
-		result.Message = "Decision recorded. The queue could not be refreshed; refresh it before another decision."
+		result.Message = "Your answer is recorded, but the list could not be reloaded. Reload it before you answer another."
 	}
 	return result, nil
 }
@@ -307,10 +307,10 @@ func (a *App) EraseBackendVisitorThread(input VisitorMessageInput) (BackendVisit
 func (a *App) visitorThreadAction(proposalID, action string, payload map[string]any) (BackendVisitorRequestsDTO, error) {
 	cfg, token, err := a.requireBackendSync()
 	if err != nil {
-		return BackendVisitorRequestsDTO{Status: "error", Message: sanitizeBackendError(err), Requests: []BackendVisitorRequestDTO{}}, nil
+		return BackendVisitorRequestsDTO{Status: "error", Message: serverErrorWords(err), Requests: []BackendVisitorRequestDTO{}}, nil
 	}
 	if strings.TrimSpace(proposalID) == "" {
-		return BackendVisitorRequestsDTO{Status: "error", Message: "No request was selected.", Requests: []BackendVisitorRequestDTO{}}, nil
+		return BackendVisitorRequestsDTO{Status: "error", Message: "Choose a request first.", Requests: []BackendVisitorRequestDTO{}}, nil
 	}
 	ctx := a.applicationContext()
 	client := a.newDesktopBackendClient(cfg, token)
@@ -319,7 +319,7 @@ func (a *App) visitorThreadAction(proposalID, action string, payload map[string]
 	if err := client.postJSON(ctx, path, payload, &response); err != nil {
 		result := a.fetchBackendVisitorRequests(ctx, cfg, token)
 		result.Status = "error"
-		result.Message = sanitizeBackendError(err)
+		result.Message = serverErrorWords(err)
 		return result, nil
 	}
 	return a.fetchBackendVisitorRequests(ctx, cfg, token), nil
@@ -330,14 +330,14 @@ func (a *App) visitorThreadAction(proposalID, action string, payload map[string]
 func parseVisitorSlot(startValue, endValue string) (time.Time, time.Time, error) {
 	start, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(startValue))
 	if err != nil {
-		return time.Time{}, time.Time{}, errors.New("Choose an exact start time for the block.")
+		return time.Time{}, time.Time{}, errors.New("Choose when it starts.")
 	}
 	end, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(endValue))
 	if err != nil {
-		return time.Time{}, time.Time{}, errors.New("Choose an exact end time for the block.")
+		return time.Time{}, time.Time{}, errors.New("Choose when it ends.")
 	}
 	if !end.After(start) {
-		return time.Time{}, time.Time{}, errors.New("The block must end after it starts.")
+		return time.Time{}, time.Time{}, errors.New("The end has to come after the start.")
 	}
 	return start.UTC(), end.UTC(), nil
 }
