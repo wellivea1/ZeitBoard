@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import org.non24.planner.data.CompanionState
@@ -152,6 +153,6 @@ internal fun taskDetails(task: SyncedTask, plannedAt: Instant?, zone: ZoneId, us
     task.deadline?.let { "Finish by " + dayClock(it.atZone(zone), use24HourTime) },
     task.preferredAfterWakeMinutes?.takeIf { it > 0 }?.let { lengthWords(Duration.ofMinutes(it.toLong())) + " after waking" },
     task.openHours?.let { hours ->
-        "Only " + hours.words(zone.id) { clock(LocalTime.parse(it).atDate(java.time.LocalDate.EPOCH).atZone(zone), use24HourTime) }
+        "Only " + hours.words(zone.id) { clock(LocalTime.parse(it).atDate(LocalDate.ofEpochDay(0)).atZone(zone), use24HourTime) }
     },
 )
