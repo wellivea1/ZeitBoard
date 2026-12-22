@@ -13,7 +13,7 @@ import {
   sleepWindowOver,
   type SleepWindow,
 } from "../utils/ownerEventForm";
-import { relativeRange } from "../utils/relativeTime";
+import { likelySleepNote } from "../utils/relativeTime";
 import type { SleepTimeField } from "../utils/sleepForm";
 
 // An event the owner adds (ADR-0068): a title, a start and an end, with the
@@ -160,9 +160,8 @@ export function OwnerEventForm({
         )}
         {inSleep && (
           <p className="sleep-entry-hint event-form-sleep" role="status">
-            This falls in a predicted sleep window,{" "}
-            {relativeRange(new Date(inSleep.startAt), new Date(inSleep.endAt), new Date())}. The
-            event is kept as entered.
+            {likelySleepNote(new Date(inSleep.startAt), new Date(inSleep.endAt), new Date())} You
+            can still add it.
           </p>
         )}
         {error && (

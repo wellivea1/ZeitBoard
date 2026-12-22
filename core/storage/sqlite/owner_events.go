@@ -99,6 +99,29 @@ func (s *Store) AddOwnerEvent(ctx context.Context, record ownerevents.Record) er
 	})
 }
 
+// KeepOwnerEvent adds an event once, and says whether it was added now. An
+// event already here is left as it stands, and one the owner deleted stays
+// deleted, so what an event follows from can be read again without harm.
+func (s *Store) KeepOwnerEvent(ctx context.Context, record ownerevents.Record) (bool, error) {
+	if record.Revision != 1 {
+		return false, errors.New("a new event is its first revision")
+	}
+	added := false
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		var known bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM local_owner_events WHERE event_id = ?1)
+			OR EXISTS(SELECT 1 FROM local_sync_erased_events WHERE event_id = ?1)`, record.EventID).Scan(&known); err != nil {
+			return err
+		}
+		if known {
+			return nil
+		}
+		added = true
+		return putOwnerEventTx(ctx, tx, record)
+	})
+	return added && err == nil, err
+}
+
 // ChangeOwnerEvent keeps a changed event as the revision after the one the
 // owner was looking at. A change made elsewhere meanwhile refuses it.
 func (s *Store) ChangeOwnerEvent(ctx context.Context, record ownerevents.Record) error {

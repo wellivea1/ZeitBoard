@@ -137,7 +137,7 @@ export function VisitorRequestsProvider({ children }: { children: ReactNode }) {
         return;
       }
       if (page.pagination.hasMore && page.pagination.nextCursor === current.pagination.nextCursor) {
-        setLoadOlderError("The backend returned a pagination cursor that did not advance.");
+        setLoadOlderError("Older time requests could not be read. Try again.");
         return;
       }
       const byId = new Map(
@@ -169,7 +169,9 @@ export function VisitorRequestsProvider({ children }: { children: ReactNode }) {
         decision === "approved" &&
         (!startAt || !endAt || Date.parse(endAt) <= Date.parse(startAt))
       ) {
-        setDecisionError("Choose valid block times and an occurrence where the clock repeats.");
+        setDecisionError(
+          "Pick a start and an end, and say which where the clock shows a time twice.",
+        );
         return;
       }
       busy.current = true;
@@ -183,7 +185,9 @@ export function VisitorRequestsProvider({ children }: { children: ReactNode }) {
           proposalId: request.proposalId,
           decision,
           token: request.decisionToken!,
-          ...(decision === "approved" ? { startAt, endAt } : {}),
+          ...(decision === "approved"
+            ? { startAt, endAt, who: request.handle ?? request.linkLabel }
+            : {}),
         });
         if (!active.current) return;
         if (result.decisionRecorded && result.status !== "ok") {
@@ -211,9 +215,12 @@ export function VisitorRequestsProvider({ children }: { children: ReactNode }) {
           );
         } else {
           publish(result);
+          if (result.decisionNote) setDecisionError(result.decisionNote);
           setAnnouncement(
             decision === "approved"
-              ? "Accepted. They will see the exact time you chose."
+              ? result.decisionNote
+                ? "Accepted. They will see the time you chose."
+                : "Accepted. They will see the time you chose, and it is in your calendar."
               : "Declined. They are told only that the time did not work.",
           );
           if (decision === "approved") notifyCalendarDataChanged();

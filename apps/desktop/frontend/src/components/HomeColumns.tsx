@@ -27,6 +27,12 @@ export function NeedsYou() {
   const shownHere = waitingHere.slice(0, 3);
   const shown = approvals.pending.slice(0, 3);
   const others = [
+    breakdown.requests > 0 && {
+      key: "requests",
+      title: plural(breakdown.requests, "time request", "time requests"),
+      text: "Someone you share a link with is waiting for an answer.",
+      link: "Answer in Plan",
+    },
     breakdown.conflicts > 0 && {
       key: "conflicts",
       title: plural(
@@ -55,12 +61,6 @@ export function NeedsYou() {
         "more proposals from your assistant",
       ),
       text: "Nothing changes until you accept it.",
-      link: "Review in Plan",
-    },
-    breakdown.requests > 0 && {
-      key: "requests",
-      title: plural(breakdown.requests, "time request", "time requests"),
-      text: "From people you share a link with.",
       link: "Review in Plan",
     },
   ].filter(Boolean) as { key: string; title: string; text: string; link: string }[];

@@ -408,6 +408,10 @@ type visitorRequestDTO struct {
 	DecisionToken   string    `json:"decisionToken,omitempty"`
 	Disclosure      string    `json:"disclosure"`
 
+	// The block the owner agreed to, on an approved request.
+	DecidedStartAt *time.Time `json:"decidedStartAt,omitempty"`
+	DecidedEndAt   *time.Time `json:"decidedEndAt,omitempty"`
+
 	// The request's thread (P5-c), and whether the owner may add to it: the
 	// link must carry messages and the request must still be open.
 	Messages   []visitorMessageDTO `json:"messages"`
@@ -423,7 +427,7 @@ type visitorMessageDTO struct {
 // approvalDisclosure is required by design section 6: approving reveals the
 // exact block to the visitor. That is necessary coordination information, and
 // the owner must be told it before choosing, not after.
-const approvalDisclosure = "Approving tells them the exact time you pick. Declining tells them only that the time did not work — never why."
+const approvalDisclosure = "If you accept, they see the exact time you pick, and it is added to your calendar. If you decline, they learn only that the time did not work, never why."
 
 type visitorRequestListResponse struct {
 	PendingCount  int                    `json:"pendingCount"`
@@ -493,6 +497,8 @@ func (s *Server) handleListVisitorRequests(w http.ResponseWriter, r *http.Reques
 			ExpiresAt:       record.ExpiresAt,
 			DecisionToken:   record.DecisionToken,
 			Disclosure:      approvalDisclosure,
+			DecidedStartAt:  payload.DecidedStart,
+			DecidedEndAt:    payload.DecidedEnd,
 		})
 	}
 	pagination := proposalListPagination{Limit: limit, HasMore: page.HasMore}

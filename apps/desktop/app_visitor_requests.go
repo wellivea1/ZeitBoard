@@ -34,8 +34,17 @@ type BackendVisitorRequestDTO struct {
 	WindowEndAt     string `json:"windowEndAt"`
 	DurationMinutes int    `json:"durationMinutes"`
 
-	BeyondHorizon      bool   `json:"beyondHorizon"`
-	BeyondHorizonNote  string `json:"beyondHorizonNote,omitempty"`
+	// How the time asked for sits in the owner's day (ADR-0076): the predicted
+	// sleeps and the events over it, the first block clear of both, and why
+	// there is no forecast to go by when there is none.
+	SleepWindows     []RequestSpanDTO `json:"sleepWindows,omitempty"`
+	Clashes          []RequestSpanDTO `json:"clashes,omitempty"`
+	SuggestedStartAt string           `json:"suggestedStartAt,omitempty"`
+	SuggestedEndAt   string           `json:"suggestedEndAt,omitempty"`
+	ForecastNote     string           `json:"forecastNote,omitempty"`
+
+	// DecidedLabel is the time the owner agreed to, on an accepted request.
+	DecidedLabel       string `json:"decidedLabel,omitempty"`
 	CreatedLabel       string `json:"createdLabel"`
 	ExpiresLabel       string `json:"expiresLabel"`
 	ApprovalDisclosure string `json:"approvalDisclosure"`
@@ -61,31 +70,36 @@ type VisitorMessageInput struct {
 }
 
 type BackendVisitorRequestsDTO struct {
-	DecisionRecorded bool                         `json:"decisionRecorded,omitempty"`
-	PendingCount     int                          `json:"pendingCount"`
-	NextExpiryAt     string                       `json:"nextExpiryAt"`
-	Pagination       BackendProposalPaginationDTO `json:"pagination"`
-	Status           string                       `json:"status"`
-	Message          string                       `json:"message,omitempty"`
-	Requests         []BackendVisitorRequestDTO   `json:"requests"`
+	DecisionRecorded bool `json:"decisionRecorded,omitempty"`
+	// DecisionNote is what the owner should know of the answer just given,
+	// beyond that it was recorded.
+	DecisionNote string                       `json:"decisionNote,omitempty"`
+	PendingCount int                          `json:"pendingCount"`
+	NextExpiryAt string                       `json:"nextExpiryAt"`
+	Pagination   BackendProposalPaginationDTO `json:"pagination"`
+	Status       string                       `json:"status"`
+	Message      string                       `json:"message,omitempty"`
+	Requests     []BackendVisitorRequestDTO   `json:"requests"`
 }
 
 type backendVisitorRequestRecord struct {
-	ProposalID      string    `json:"proposalId"`
-	ProfileID       string    `json:"profileId"`
-	Label           string    `json:"label"`
-	Status          string    `json:"status"`
-	WindowStartAt   time.Time `json:"windowStartAt"`
-	WindowEndAt     time.Time `json:"windowEndAt"`
-	ZoneID          string    `json:"zoneId"`
-	DurationMinutes int       `json:"durationMinutes"`
-	BeyondHorizon   bool      `json:"beyondHorizon"`
-	Handle          string    `json:"handle"`
-	Message         string    `json:"message"`
-	CreatedAt       time.Time `json:"createdAt"`
-	ExpiresAt       time.Time `json:"expiresAt"`
-	DecisionToken   string    `json:"decisionToken"`
-	Disclosure      string    `json:"disclosure"`
+	ProposalID      string     `json:"proposalId"`
+	ProfileID       string     `json:"profileId"`
+	Label           string     `json:"label"`
+	Status          string     `json:"status"`
+	WindowStartAt   time.Time  `json:"windowStartAt"`
+	WindowEndAt     time.Time  `json:"windowEndAt"`
+	ZoneID          string     `json:"zoneId"`
+	DurationMinutes int        `json:"durationMinutes"`
+	BeyondHorizon   bool       `json:"beyondHorizon"`
+	Handle          string     `json:"handle"`
+	Message         string     `json:"message"`
+	CreatedAt       time.Time  `json:"createdAt"`
+	ExpiresAt       time.Time  `json:"expiresAt"`
+	DecisionToken   string     `json:"decisionToken"`
+	Disclosure      string     `json:"disclosure"`
+	DecidedStartAt  *time.Time `json:"decidedStartAt"`
+	DecidedEndAt    *time.Time `json:"decidedEndAt"`
 	Messages        []struct {
 		Author    string    `json:"author"`
 		Body      string    `json:"body"`
@@ -111,6 +125,9 @@ type DecideBackendVisitorRequestInput struct {
 	Token      string `json:"token"`
 	StartAt    string `json:"startAt"`
 	EndAt      string `json:"endAt"`
+	// Who asked, as the owner reads it on the card: it names the event an
+	// accepted time becomes.
+	Who string `json:"who"`
 }
 
 // GetBackendVisitorRequests lists pending requests and history from share links.
@@ -167,6 +184,8 @@ func (a *App) fetchBackendVisitorRequestPage(ctx context.Context, cfg backendSyn
 	for _, record := range response.Requests {
 		requests = append(requests, backendVisitorRequestDTO(record))
 	}
+	a.keepAgreedTimes(ctx, response.Requests)
+	a.checkRequests(ctx, response.Requests, requests)
 	return BackendVisitorRequestsDTO{Status: "ok", Requests: requests, PendingCount: response.PendingCount, NextExpiryAt: response.NextExpiryAt,
 		Pagination: BackendProposalPaginationDTO{Limit: response.Pagination.Limit, HasMore: response.Pagination.HasMore, NextCursor: response.Pagination.NextCursor}}
 }
@@ -187,7 +206,6 @@ func backendVisitorRequestDTO(record backendVisitorRequestRecord) BackendVisitor
 		WindowStartAt:      record.WindowStartAt.UTC().Format(time.RFC3339Nano),
 		WindowEndAt:        record.WindowEndAt.UTC().Format(time.RFC3339Nano),
 		DurationMinutes:    record.DurationMinutes,
-		BeyondHorizon:      record.BeyondHorizon,
 		CreatedLabel:       "Asked " + displayClock().Format(record.CreatedAt.Local(), "Jan 2, 3:04 PM"),
 		ExpiresLabel:       "expires " + displayClock().Format(record.ExpiresAt.Local(), "Jan 2, 3:04 PM"),
 		ApprovalDisclosure: record.Disclosure,
@@ -210,8 +228,8 @@ func backendVisitorRequestDTO(record backendVisitorRequestRecord) BackendVisitor
 			CreatedLabel: displayClock().Format(message.CreatedAt.Local(), "Jan 2, 3:04 PM"),
 		})
 	}
-	if record.BeyondHorizon {
-		dto.BeyondHorizonNote = "This date is further ahead than the estimate reaches, so there is no availability to check it against."
+	if record.DecidedStartAt != nil && record.DecidedEndAt != nil {
+		dto.DecidedLabel = civilWindow(*record.DecidedStartAt, *record.DecidedEndAt, record.ZoneID)
 	}
 	return dto
 }
@@ -229,8 +247,10 @@ func (a *App) DecideBackendVisitorRequest(input DecideBackendVisitorRequestInput
 		}, nil
 	}
 	payload := map[string]any{"decision": input.Decision, "token": input.Token}
+	var start, end time.Time
 	if input.Decision == "approved" {
-		start, end, parseErr := parseVisitorSlot(input.StartAt, input.EndAt)
+		var parseErr error
+		start, end, parseErr = parseVisitorSlot(input.StartAt, input.EndAt)
 		if parseErr != nil {
 			return BackendVisitorRequestsDTO{
 				Status:   "error",
@@ -252,8 +272,15 @@ func (a *App) DecideBackendVisitorRequest(input DecideBackendVisitorRequestInput
 		result.Message = sanitizeBackendError(err)
 		return result, nil
 	}
+	note := ""
+	if input.Decision == "approved" {
+		// The visitor has been told this time, so the owner must not lose it.
+		if err := a.keepAgreedTime(ctx, input.ProposalID, input.Who, start, end); err != nil {
+			note = "Accepted, and they can see the time, but it could not be added to your calendar. Add it yourself: " + civilWindow(start, end, localZoneID()) + "."
+		}
+	}
 	result := a.fetchBackendVisitorRequests(ctx, cfg, token)
-	result.DecisionRecorded = true
+	result.DecisionRecorded, result.DecisionNote = true, note
 	if result.Status != "ok" {
 		result.Status = "error"
 		result.Message = "Decision recorded. The queue could not be refreshed; refresh it before another decision."

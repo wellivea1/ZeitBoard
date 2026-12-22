@@ -2649,6 +2649,22 @@ textarea {
   resize: vertical;
 }
 
+/* What the picked time runs into, said beside the pickers. */
+.visitor-warnings {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0 0 0.7rem;
+  padding-left: 12px;
+  border-left: 2px solid var(--accent);
+}
+
+.visitor-warnings p {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 15.5px;
+  line-height: 1.45;
+}
+
 .visitor-slot {
   display: flex;
   flex-wrap: wrap;

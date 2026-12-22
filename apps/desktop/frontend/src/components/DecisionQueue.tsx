@@ -215,6 +215,11 @@ export function DecisionQueue() {
           {local.taskConflicts.map((conflict) => (
             <TaskConflictCard conflict={conflict} key={conflict.reviewToken} />
           ))}
+          {/* Someone is waiting on these, so they come before anything the planner
+              only suggests. */}
+          {requests.map((request) => (
+            <VisitorRequestCard request={request} key={`visitor-${request.proposalId}`} />
+          ))}
           {waitingHere.map((proposal) => (
             <AgentProposalCard proposal={proposal} now={now} key={`agent-${proposal.proposalId}`} />
           ))}
@@ -241,9 +246,6 @@ export function DecisionQueue() {
                   );
               }}
             />
-          ))}
-          {requests.map((request) => (
-            <VisitorRequestCard request={request} key={`visitor-${request.proposalId}`} />
           ))}
         </div>
       )}
@@ -361,7 +363,11 @@ export function DecisionHistory() {
               <strong>
                 {request.handle || "Visitor"} · {request.linkLabel}
               </strong>
-              <span>Requested: {request.windowLabel}</span>
+              <span>
+                {request.decidedLabel
+                  ? `Agreed: ${request.decidedLabel}`
+                  : `Asked for: ${request.windowLabel}`}
+              </span>
               <small>
                 {request.createdLabel} · {request.expiresLabel}
               </small>

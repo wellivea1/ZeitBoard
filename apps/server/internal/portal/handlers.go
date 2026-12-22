@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-//go:embed assets/portal.css assets/portal.js assets/pages.gohtml assets/fonts
+//go:embed assets/portal.css assets/portal.js assets/request-form.js assets/pages.gohtml assets/fonts
 var assetsFS embed.FS
 
 // portalFonts are the only files the font route serves: the Latin cuts of
@@ -46,8 +46,15 @@ type pageData struct {
 	ContinueURL   string
 	LinkTokenPath string
 	MinLocal      string
-	CanRequest    bool
-	RequestsPath  string
+	// OwnZone is set on a request form with no waking times to take a zone
+	// from: it says UTC, and its script reads the visitor's own instead.
+	OwnZone      bool
+	CanRequest   bool
+	RequestsPath string
+
+	// OwnRequest is the request this browser sent, shown above the button for
+	// another so its answer is where the visitor looks first.
+	OwnRequest *RequestView
 
 	// Preview renders the page for the owner: the same content, with its
 	// links inert, because the owner holds no link token to follow them.
@@ -76,7 +83,15 @@ func (h *Handler) handleStylesheet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) handleScript(w http.ResponseWriter, r *http.Request) {
-	data, err := assetsFS.ReadFile("assets/portal.js")
+	h.serveScript(w, r, "assets/portal.js")
+}
+
+func (h *Handler) handleFormScript(w http.ResponseWriter, r *http.Request) {
+	h.serveScript(w, r, "assets/request-form.js")
+}
+
+func (h *Handler) serveScript(w http.ResponseWriter, r *http.Request, name string) {
+	data, err := assetsFS.ReadFile(name)
 	if err != nil {
 		h.writeGeneric(w, r, http.StatusInternalServerError)
 		return
@@ -134,6 +149,15 @@ func (h *Handler) handlePage(w http.ResponseWriter, r *http.Request) {
 	}
 	now := h.now()
 	view := BuildView(snapshot, now)
+	// Someone who asked for a time comes back to the same link for the answer.
+	var own *RequestView
+	if request, ownErr := h.store.RequestOfSession(ctx, requestCookieValue(r), profile.ID, now); ownErr == nil {
+		shown := h.requestView(request)
+		shown.Path = requestPath(r.PathValue("linkToken"), request.ID)
+		own = &shown
+	} else if !errors.Is(ownErr, ErrRequestNotFound) {
+		log.Printf("portal: a visitor's own request is unreadable for profile %s: %v", profile.ID, ownErr)
+	}
 	refreshAt := ""
 	if next := nextChange(snapshot, now); !next.IsZero() {
 		refreshAt = next.UTC().Format(time.RFC3339)
@@ -146,6 +170,7 @@ func (h *Handler) handlePage(w http.ResponseWriter, r *http.Request) {
 		View:         view,
 		CanRequest:   profile.Grants.AllowRequests,
 		RequestsPath: requestsPath(r.PathValue("linkToken")),
+		OwnRequest:   own,
 	})
 }
 

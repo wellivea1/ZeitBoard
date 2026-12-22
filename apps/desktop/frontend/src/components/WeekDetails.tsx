@@ -4,7 +4,7 @@ import { deleteOwnerEvent, loadOwnerEvent, type OwnerEvent } from "../data/owner
 import type { ProposalRecord } from "../data/proposals";
 import type { ProposalDecision } from "../state/approvals";
 import { sleepWindowOver, type SleepWindow } from "../utils/ownerEventForm";
-import { blockWording, relativeRange } from "../utils/relativeTime";
+import { blockWording, likelySleepNote } from "../utils/relativeTime";
 
 // What sits under the Week board: the event you clicked, and the same events
 // as a table for anyone who would rather read than look.
@@ -185,8 +185,7 @@ export function EventInspector({
       </dl>
       {inSleep && (
         <p className="week-inspector-why">
-          This falls in a predicted sleep window,{" "}
-          {relativeRange(new Date(inSleep.startAt), new Date(inSleep.endAt), new Date())}.
+          {likelySleepNote(new Date(inSleep.startAt), new Date(inSleep.endAt), new Date())}
         </p>
       )}
       {editable ? (

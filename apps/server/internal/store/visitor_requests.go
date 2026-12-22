@@ -61,6 +61,11 @@ type VisitorProposalPayload struct {
 	Message         string    `json:"message,omitempty"`
 	CreatedAt       time.Time `json:"createdAt"`
 	ExpiresAt       time.Time `json:"expiresAt"`
+
+	// The block the owner picked, once they have approved. The visitor is told
+	// it, so the owner must be able to read back what they agreed to.
+	DecidedStart *time.Time `json:"decidedStartAt,omitempty"`
+	DecidedEnd   *time.Time `json:"decidedEndAt,omitempty"`
 }
 
 // VisitorSlot is the exact block the owner picked inside the requested window.
@@ -193,7 +198,14 @@ func (s *Store) DecideVisitorProposal(
 	}
 
 	return s.decideProposal(ctx, proposalID, deviceID, decision, token, decidedAt, audit,
-		func(ctx context.Context, tx *sql.Tx, _ ProposalRecord, _ ProposalStatus, at time.Time) error {
+		func(ctx context.Context, tx *sql.Tx, record ProposalRecord, _ ProposalStatus, at time.Time) error {
+			if decision == ProposalApproved {
+				start, end := slot.StartAt.UTC(), slot.EndAt.UTC()
+				payload.DecidedStart, payload.DecidedEnd = &start, &end
+				if err := s.resealProposalTx(ctx, tx, record, payload); err != nil {
+					return err
+				}
+			}
 			if _, err := tx.ExecContext(ctx, `INSERT INTO portal_status_outbox
 				(portal_request_id, status, decided_start, decided_end, created_at)
 				VALUES (?, ?, ?, ?, ?)`,
@@ -205,6 +217,24 @@ func (s *Store) DecideVisitorProposal(
 			// Other devices can retire their notice about this request.
 			return recordNotification(ctx, tx, NotifyVisitorDecided+":"+proposalID, NotifyVisitorDecided, proposalID, at)
 		})
+}
+
+// resealProposalTx keeps a proposal's private details with the agreed block in
+// them, encrypted as they were: an exact time the owner will be somewhere is as
+// private as the request it answers.
+func (s *Store) resealProposalTx(ctx context.Context, tx *sql.Tx, record ProposalRecord, payload VisitorProposalPayload) error {
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	nonce := make([]byte, s.aead.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return err
+	}
+	createdAt := record.CreatedAt.UTC().Format(time.RFC3339Nano)
+	_, err = tx.ExecContext(ctx, `UPDATE proposals SET nonce = ?, ciphertext = ? WHERE id = ?`,
+		nonce, s.encrypt(nonce, body, proposalAAD(record.ID, record.ActionID, createdAt)), record.ID)
+	return err
 }
 
 // validateVisitorSlot enforces the one substantive rule of approval: the owner

@@ -23,7 +23,8 @@ const request: VisitorRequest = {
   windowStartAt: "2099-01-01T12:00:00Z",
   windowEndAt: "2099-01-01T16:00:00Z",
   durationMinutes: 30,
-  beyondHorizon: false,
+  sleepWindows: [],
+  clashes: [],
   createdLabel: "Asked now",
   expiresLabel: "Expires later",
   approvalDisclosure: "Approval shares the exact time.",
@@ -403,13 +404,13 @@ describe("shared approval queue", () => {
         <Views />
       </Providers>,
     );
-    const start = await screen.findByLabelText("Block starts");
+    const start = await screen.findByLabelText("Starts");
     const draft = civilMinute("2099-01-01T13:00:00Z");
     fireEvent.change(start, { target: { value: draft } });
     fireEvent.click(screen.getByRole("button", { name: "Switch view" }));
-    expect(screen.queryByLabelText("Block starts")).toBeNull();
+    expect(screen.queryByLabelText("Starts")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Switch view" }));
-    expect(screen.getByLabelText("Block starts")).toHaveValue(draft);
+    expect(screen.getByLabelText("Starts")).toHaveValue(draft);
   });
   // Approving an assistant's proposal writes the task's time on this
   // computer, so the planner's own list is read again (ADR-0067).
@@ -596,10 +597,10 @@ describe("shared approval queue", () => {
         <More />
       </Providers>,
     );
-    await screen.findByLabelText("Block starts");
+    await screen.findByLabelText("Starts");
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(
-      await screen.findByText("The backend returned a pagination cursor that did not advance."),
+      await screen.findByText("Older time requests could not be read. Try again."),
     ).toBeVisible();
     expect(page).toHaveBeenCalledWith({ cursor: "visitor-page-2" });
   });

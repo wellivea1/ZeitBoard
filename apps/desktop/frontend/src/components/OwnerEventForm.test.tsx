@@ -88,7 +88,7 @@ describe("the form for an event the owner adds", () => {
       />,
     );
     expect(screen.getByRole("status")).toHaveTextContent(
-      /This falls in a predicted sleep window, .+ The event is kept as entered\./,
+      /You may be asleep then: sleep is likely between .+\. You can still add it\./,
     );
 
     // Outside the window the note goes.

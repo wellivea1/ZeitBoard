@@ -124,6 +124,20 @@ export function dayInSentence(date: Date, now: Date) {
     : `on ${day}`;
 }
 
+/** "between 11:15 PM and 9:45 AM tonight": a range, for a sentence. */
+export function rangeInSentence(start: Date, end: Date, now: Date) {
+  const [from, to] = betweenClocks(start, end);
+  return `between ${from} and ${to} ${dayInSentence(start, now)}`;
+}
+
+/**
+ * What to say of a time that a predicted sleep covers. The forecast is a range,
+ * so it is a "may": someone can be awake at either end of it.
+ */
+export function likelySleepNote(start: Date, end: Date, now: Date) {
+  return `You may be asleep then: sleep is likely ${rangeInSentence(roundToMinutes(start, 5), roundToMinutes(end, 5), now)}.`;
+}
+
 /** "today at 2:51 PM", "on Monday at 9:00 AM": a moment, for a sentence. */
 export function momentInSentence(date: Date, now: Date) {
   return `${dayInSentence(date, now)} at ${clockTime(date)}`;

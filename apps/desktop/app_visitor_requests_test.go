@@ -90,18 +90,6 @@ func TestVisitorRequestDTONamesAnUnlabelledLink(t *testing.T) {
 	}
 }
 
-func TestVisitorRequestDTOWarnsBeyondTheHorizon(t *testing.T) {
-	dto := backendVisitorRequestDTO(backendVisitorRequestRecord{
-		ProposalID:    "visitor-3",
-		WindowStartAt: time.Now().UTC().Add(90 * 24 * time.Hour),
-		WindowEndAt:   time.Now().UTC().Add(90*24*time.Hour + 2*time.Hour),
-		BeyondHorizon: true,
-	})
-	if dto.BeyondHorizonNote == "" {
-		t.Error("a request past the horizon carried no infeasibility note")
-	}
-}
-
 func TestParseVisitorSlotRules(t *testing.T) {
 	valid := "2026-08-04T09:00:00-04:00"
 	validEnd := "2026-08-04T10:00:00-04:00"

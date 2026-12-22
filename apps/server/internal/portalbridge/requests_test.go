@@ -252,6 +252,22 @@ func TestApprovalMustChooseASlotInsideTheWindow(t *testing.T) {
 		t.Fatalf("a valid slot was refused: %v", err)
 	}
 
+	// The owner can read back what they agreed to, not only what was asked.
+	decided, err := f.private.ProposalByID(ctx, record.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, err := store.VisitorProposalPayloadOf(decided)
+	if err != nil {
+		t.Fatalf("the approved request cannot be read back: %v", err)
+	}
+	if kept.DecidedStart == nil || !kept.DecidedStart.Equal(good.StartAt) || kept.DecidedEnd == nil || !kept.DecidedEnd.Equal(good.EndAt) {
+		t.Errorf("the owner's record says %v to %v was agreed", kept.DecidedStart, kept.DecidedEnd)
+	}
+	if kept.Handle != "Sam" || kept.Message != "coffee?" || !kept.WindowStart.Equal(f.now.Add(30*time.Hour)) {
+		t.Errorf("approving changed what was asked: %+v", kept)
+	}
+
 	if err := f.bridge.Pump(ctx); err != nil {
 		t.Fatalf("deliver: %v", err)
 	}
