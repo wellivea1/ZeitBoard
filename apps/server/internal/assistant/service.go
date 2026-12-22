@@ -265,7 +265,7 @@ func awaitsDecision(snapshot *SnapshotContext, proposal scheduling.Proposal) boo
 func unresolvedAnswer(input PlanningContext, err error) string {
 	switch {
 	case errors.Is(err, errTaskNotFound):
-		return "I could not match that to one of your tasks, so no proposal was created."
+		return "I could not tell which of your tasks that is, so nothing was proposed. Try the words you gave it in Plan."
 	case errors.Is(err, scheduling.ErrNoReliableWindow) && len(input.Availability) == 0:
 		return "There is no current estimate to plan against yet, so no proposal was created."
 	case errors.Is(err, scheduling.ErrNoReliableWindow):

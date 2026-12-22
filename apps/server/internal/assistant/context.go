@@ -44,6 +44,7 @@ type redactedTask struct {
 	MinimumConfidence         string `json:"minimum_confidence,omitempty"`
 	PreferredAfterWakeMinutes *int   `json:"preferred_after_wake_minutes,omitempty"`
 	NeedsReview               bool   `json:"needs_review,omitempty"`
+	Mentioned                 bool   `json:"mentioned,omitempty"`
 }
 
 type redactedAvailability struct {
@@ -143,6 +144,7 @@ func sanitizeTaskContext(input TaskContext, zoneID string) (redactedTask, bool) 
 		MinimumConfidence:         allowedValue(input.MinimumConfidence, "", "low", "medium", "high"),
 		PreferredAfterWakeMinutes: input.PreferredAfterWakeMinutes,
 		NeedsReview:               input.NeedsReview,
+		Mentioned:                 input.Mentioned,
 	}
 	if input.EarliestStartAt != nil {
 		item.Earliest = civil(*input.EarliestStartAt, zoneID)
@@ -406,6 +408,7 @@ func assistantSystemPrompt() string {
 		"The context's snapshot is the owner's day as their Home screen states it: whether they are likely awake now, when sleep is likely to begin and waking to follow, reachable hours (each for a person named by their place in the owner's list, so contact_01 is the first), commitments and whether they fall in predicted sleep, suggested times awaiting their decision, and tasks that could not be placed.",
 		"The server resolves proposals; you never apply changes.",
 		"Give a target only with a proposal, naming a task from the context; leave it out of answer_only.",
+		"Tasks come without their titles. A task marked mentioned shares words with the owner's message and is the one they mean; when several are, ask which, by their lengths. When none is and the owner names a task, say you cannot tell which it is.",
 		"Use plain civil-time language with uncertainty.",
 		"Do not provide diagnosis, dosing, treatment timing, or exact phase claims.",
 	}, " ")

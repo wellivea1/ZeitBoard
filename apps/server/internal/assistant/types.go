@@ -40,9 +40,12 @@ type TaskContext struct {
 	PreferredAfterWakeMinutes *int       `json:"preferred_after_wake_minutes,omitempty"`
 	MinimumConfidence         string     `json:"minimum_confidence,omitempty"`
 	NeedsReview               bool       `json:"needs_review,omitempty"`
-	BusinessHours             bool       `json:"business_hours,omitempty"`
-	BusinessStartLocal        string     `json:"business_start_local,omitempty"`
-	BusinessEndLocal          string     `json:"business_end_local,omitempty"`
+	// Mentioned is whether the owner's message shares words with the task's
+	// title, which stays on their computer.
+	Mentioned          bool   `json:"mentioned,omitempty"`
+	BusinessHours      bool   `json:"business_hours,omitempty"`
+	BusinessStartLocal string `json:"business_start_local,omitempty"`
+	BusinessEndLocal   string `json:"business_end_local,omitempty"`
 }
 
 type AvailabilityContext struct {

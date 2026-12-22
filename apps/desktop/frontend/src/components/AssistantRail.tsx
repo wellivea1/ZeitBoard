@@ -31,7 +31,7 @@ interface ChatMessage {
 
 const examplePrompts = [
   "What's my next good window?",
-  "Find 90 minutes for paperwork before Friday",
+  "Which days this week am I awake in office hours?",
   "When am I likely to fall asleep tonight?",
 ];
 

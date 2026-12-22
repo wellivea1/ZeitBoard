@@ -57,8 +57,8 @@ Two more faults came to light on the way:
 ## Measured on simulated sleepers
 
 Rhythms of 24.5 to 27.5 hours with three levels of night-to-night noise, half of them with long
-naps labelled as main sleep, were disturbed in fourteen ways and run through both versions, 52,248
-nights in all.
+naps labelled as main sleep, were run through both versions: undisturbed, and disturbed in thirteen
+ways. That is 52,248 nights in all.
 
 - **The same:** version 2 gave a forecast on 41,892 nights. Version 3 gave the identical one on
   every one of them.

@@ -139,7 +139,7 @@ func TestAProposalNotMadeIsNotDescribedAsMade(t *testing.T) {
 		"nothing to plan against": {noEstimate, `{"task_id":"task_flexible_01"}`, "There is no current estimate to plan against yet, so no proposal was created."},
 		// Fifteen hours is longer than any waking window the context holds.
 		"no window fits":  {planningContext(), `{"task_id":"task_flexible_01","duration_minutes":900}`, "No reliable window fits that yet, so no proposal was created."},
-		"a task not held": {planningContext(), `{"task_id":"task_missing_01"}`, "I could not match that to one of your tasks, so no proposal was created."},
+		"a task not held": {planningContext(), `{"task_id":"task_missing_01"}`, "I could not tell which of your tasks that is, so nothing was proposed. Try the words you gave it in Plan."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			st, device := testStoreAndDevice(t)
@@ -653,6 +653,57 @@ func TestAssistantScreensUnsolicitedDosingAdviceInModelAnswer(t *testing.T) {
 	}
 	if len(resp.Proposals) != 0 {
 		t.Fatalf("refused answer must create no proposal: %+v", resp.Proposals)
+	}
+}
+
+// Ordinary questions used to be answered with the medical refusal, or from an
+// empty list of rhythm markers, without the model ever reading them.
+func TestOrdinaryQuestionsReachTheModel(t *testing.T) {
+	st, device := testStoreAndDevice(t)
+	for _, message := range []string{
+		"Do I have anything on Thursday?",
+		"What day do I have free this week?",
+		"Is my appointment confirmed for Friday?",
+		"Can I take my kids to school tomorrow?",
+		"When can I travel to see my parents next week?",
+		"Find a time to pick up my prescription",
+	} {
+		fake := &fakeProvider{responses: []provider.Response{{Text: `{"schema_version":"v1","recommended_action":"answer_only","answer":"Friday is confirmed, and you should be awake from about 2 PM."}`}}}
+		service := New(fake, st)
+		service.now = fixedNow
+		resp, err := service.HandleMessage(context.Background(), device, MessageRequest{SchemaVersion: SchemaVersion, Message: message, Context: planningContext()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(fake.requests) != 1 || resp.Answer != "Friday is confirmed, and you should be awake from about 2 PM." {
+			t.Errorf("%q: asked the model %d times and answered %q", message, len(fake.requests), resp.Answer)
+		}
+	}
+}
+
+// The model is told which task the owner's own words name, and no title.
+func TestAMentionedTaskIsMarkedForTheModel(t *testing.T) {
+	st, device := testStoreAndDevice(t)
+	fake := &fakeProvider{responses: []provider.Response{{Text: `{"schema_version":"v1","recommended_action":"answer_only","answer":"Thursday afternoon looks clear."}`}}}
+	service := New(fake, st)
+	service.now = fixedNow
+	planning := planningContext()
+	planning.Tasks = append([]TaskContext{{TaskID: "task_other_01", DurationMinutes: 30}}, planning.Tasks...)
+	planning.Tasks[1].Mentioned = true
+	if _, err := service.HandleMessage(context.Background(), device, MessageRequest{SchemaVersion: SchemaVersion, Message: "Find a time for paperwork", Context: planning}); err != nil {
+		t.Fatal(err)
+	}
+	var sent struct {
+		Tasks []map[string]any `json:"tasks"`
+	}
+	if err := json.Unmarshal(fake.requests[0].Context, &sent); err != nil {
+		t.Fatal(err)
+	}
+	if len(sent.Tasks) != 2 || sent.Tasks[0]["mentioned"] != nil || sent.Tasks[1]["mentioned"] != true {
+		t.Errorf("tasks sent = %v, want the second marked", sent.Tasks)
+	}
+	if !strings.Contains(fake.requests[0].System, "marked mentioned") {
+		t.Error("the model is not told what the mark means")
 	}
 }
 

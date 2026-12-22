@@ -441,9 +441,9 @@ assistant in to their ChatGPT plan from Settings › Sync. Requests then count a
 an API key.
 
 - **What is sent** is the same minimized, redacted planning context as with any provider. It holds
-  windows, durations, counts and opaque ids. When a message asks about medication, it also holds
-  dose timing relative to waking, with no names. It never holds titles, notes, labels or sleep
-  records.
+  windows, durations, counts and opaque ids, and marks the tasks whose titles share words with the
+  message (ADR-0077). When a message asks about medication, it also holds dose timing relative to
+  waking, with no names. It never holds titles, notes, labels or sleep records.
 - **Whom it is tied to.** The requests reach OpenAI tied to the owner's ChatGPT account, not to an
   API organisation. ZeitBoard asks OpenAI to keep none of them (`store: false`).
   - OpenAI's Sign in with ChatGPT documentation states no retention or training terms for these

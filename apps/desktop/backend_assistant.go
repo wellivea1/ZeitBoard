@@ -98,6 +98,8 @@ type assistantTaskContext struct {
 	PreferredAfterWakeMinutes *int       `json:"preferred_after_wake_minutes,omitempty"`
 	MinimumConfidence         string     `json:"minimum_confidence,omitempty"`
 	NeedsReview               bool       `json:"needs_review,omitempty"`
+	// Mentioned is whether the owner's message shares words with the title.
+	Mentioned bool `json:"mentioned,omitempty"`
 }
 
 type assistantAvailabilityEntry struct {
@@ -217,6 +219,8 @@ func (a *App) SendAssistantMessage(input AssistantMessageInput) (AssistantReplyD
 	if err != nil {
 		return AssistantReplyDTO{}, err
 	}
+	titles, _ := a.localTaskTitles(ctx)
+	markMentionedTasks(message, titles, planning.Tasks)
 	client := a.newDesktopBackendClient(cfg, token).patient(assistantMessageTimeout)
 	var response assistantMessageResponse
 	request := assistantMessageRequest{SchemaVersion: "v1", Message: message, Context: planning}
@@ -225,7 +229,6 @@ func (a *App) SendAssistantMessage(input AssistantMessageInput) (AssistantReplyD
 		return AssistantReplyDTO{Available: false, Result: "unavailable", Answer: sanitizeBackendError(err), Proposals: []BackendProposalDTO{}}, nil
 	}
 
-	titles, _ := a.localTaskTitles(ctx)
 	reply := AssistantReplyDTO{
 		Available:  true,
 		Result:     response.Result,
@@ -246,7 +249,8 @@ func (a *App) SendAssistantMessage(input AssistantMessageInput) (AssistantReplyD
 // assistantPlanningContext builds the redacted context: zone, now, estimate
 // id, availability windows, task ids with bounds, and the assistant
 // snapshot's planning view — what Home says about now, the night ahead, the
-// next three days and what awaits the owner. Titles never leave the device;
+// next three days and what awaits the owner. Titles never leave the device; the
+// message's own words are matched with them here (assistant_mentions.go), and
 // the rail re-attaches them locally for display. Medication and marker facts
 // are added only when the message is about them.
 func (a *App) assistantPlanningContext(ctx context.Context, scope assistantFactScope) (assistantContextPayload, error) {
