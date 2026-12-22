@@ -3,6 +3,7 @@ package estimation
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -68,6 +69,42 @@ func TestProjectDerivesDriftFromTheEngine(t *testing.T) {
 	last := projection.ForecastRows[len(projection.ForecastRows)-1].DurationHours
 	if last < first {
 		t.Fatalf("forecast windows should widen: first %v, last %v", first, last)
+	}
+}
+
+// The estimate can rest on the nights since a gap whose cycles cannot be
+// counted. Drawing it counted every night's cycles again, across that gap, and
+// stopped the Rhythm page, the clinical report and the server's rhythm route
+// with an index out of range until the gap left the window.
+func TestAChartIsDrawnFromTheNightsSinceAGap(t *testing.T) {
+	before := rhythmWithout(10, longCycle)
+	start := before[len(before)-1].Intervals[0].Interval.Start.UTC.Add(longCycle + 13*time.Hour)
+	since := syntheticSessions(8, start, longCycle, 8*time.Hour, "UTC")
+	for index := range since {
+		since[index].ID = domain.SleepSessionID(fmt.Sprintf("since-%02d", index))
+	}
+	sessions := append(before, since...)
+	asOf := sessions[len(sessions)-1].Intervals[0].Interval.End.UTC
+
+	projection, err := (RobustEstimator{}).Project(context.Background(), sessions, asOf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if projection.SlopeLabel != "+180 min per cycle" {
+		t.Errorf("slope label = %q, want the 27-hour rhythm's", projection.SlopeLabel)
+	}
+	if len(projection.DriftPoints) != len(since) || projection.DriftPoints[0].ID != "drift-since-00" {
+		t.Errorf("the drift line has %d points from %q, want the %d nights since the gap",
+			len(projection.DriftPoints), projection.DriftPoints[0].ID, len(since))
+	}
+	for _, point := range projection.DriftPoints {
+		if point.OnsetHour != point.FitHour {
+			t.Errorf("night %s sits at %v, off the line at %v", point.ID, point.OnsetHour, point.FitHour)
+		}
+	}
+	// The nights before the gap are still recorded nights, and are still drawn.
+	if len(projection.ObservedRows) != len(sessions) {
+		t.Errorf("the actogram shows %d of %d recorded nights", len(projection.ObservedRows), len(sessions))
 	}
 }
 

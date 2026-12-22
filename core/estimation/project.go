@@ -85,39 +85,15 @@ type RhythmNow struct {
 // is insufficient or out of range, so the UI can show an honest refusal rather
 // than an invented chart.
 func (e RobustEstimator) Project(ctx context.Context, sessions []domain.SleepSession, asOf time.Time) (RhythmProjection, error) {
-	estimate, err := e.Estimate(ctx, sessions, asOf)
+	recorded, estimate, model, err := e.estimateWithFit(ctx, sessions, asOf)
 	if err != nil {
 		return RhythmProjection{}, err
 	}
-
-	config := e.Config
-	if config.MinimumEpisodes == 0 {
-		config = DefaultConfig()
-	}
-	// Estimate already succeeded with these inputs, so the fit recomputation
-	// below cannot fail; it reuses the exact helpers Estimate uses.
-	episodes, _ := selectEpisodes(sessions, config.MaximumEpisodes)
-	indices, _ := cycleIndices(episodes)
-
-	base := episodes[0].Intervals[0].Interval.Start.UTC
-	x := make([]float64, len(episodes))
-	y := make([]float64, len(episodes))
-	for i, episode := range episodes {
-		x[i] = float64(indices[i])
-		y[i] = episode.Intervals[0].Interval.Start.UTC.Sub(base).Hours()
-	}
-	slope := theilSenSlope(x, y)
-	intercepts := make([]float64, len(x))
-	for i := range x {
-		intercepts[i] = y[i] - slope*x[i]
-	}
-	intercept := median(intercepts)
-	residuals := make([]float64, len(x))
-	for i := range x {
-		residuals[i] = math.Abs(y[i] - (intercept + slope*x[i]))
-	}
+	// The drift line is the estimate's own fit, over the nights it rests on.
+	// Those can be fewer than were recorded: the actogram below shows them all.
+	episodes, fit := model.episodes, model.onset
 	// Robust 1-sigma band (1.4826 * MAD), floored so it stays visible.
-	bandHours := math.Max(0.5, 1.4826*median(residuals))
+	bandHours := math.Max(0.5, 1.4826*fit.residualMAD)
 
 	// Unwrap the fit's clock-hour series by continuity, then place each onset
 	// nearest its fit, so the drift line reads across midnight.
@@ -129,7 +105,7 @@ func (e RobustEstimator) Project(ctx context.Context, sessions []domain.SleepSes
 	for i, episode := range episodes {
 		onset := episode.Intervals[0].Interval.Start
 		pointZoneID := onset.ZoneID
-		fitInstant, ferr := domain.NewZonedInstant(base.Add(hoursDuration(intercept+slope*x[i])), pointZoneID)
+		fitInstant, ferr := domain.NewZonedInstant(fit.onsetAt(model.indices[i]), pointZoneID)
 		if ferr != nil {
 			return RhythmProjection{}, ferr
 		}
@@ -162,9 +138,9 @@ func (e RobustEstimator) Project(ctx context.Context, sessions []domain.SleepSes
 	}
 
 	// Actogram observed rows, newest first (matches the design's top-down read).
-	observed := make([]RhythmBand, 0, len(episodes))
-	for i := len(episodes) - 1; i >= 0; i-- {
-		observed = append(observed, observedBand(episodes[i], e.Clock))
+	observed := make([]RhythmBand, 0, len(recorded))
+	for i := len(recorded) - 1; i >= 0; i-- {
+		observed = append(observed, observedBand(recorded[i], e.Clock))
 	}
 
 	// Forecast rows from the engine's widening predicted sleep windows.

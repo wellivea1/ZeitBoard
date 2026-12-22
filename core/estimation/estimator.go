@@ -76,21 +76,35 @@ type RobustEstimator struct {
 }
 
 func (e RobustEstimator) Estimate(ctx context.Context, sessions []domain.SleepSession, asOf time.Time) (domain.PhaseEstimate, error) {
+	_, estimate, _, err := e.estimateWithFit(ctx, sessions, asOf)
+	return estimate, err
+}
+
+// estimateWithFit reads the recent nights and fits them once. It gives the nights it
+// read, the estimate, and the fit behind it, so a chart of the estimate draws
+// the fit itself instead of making another.
+func (e RobustEstimator) estimateWithFit(ctx context.Context, sessions []domain.SleepSession, asOf time.Time) ([]domain.SleepSession, domain.PhaseEstimate, fittedEpisodeModel, error) {
+	fail := func(err error) ([]domain.SleepSession, domain.PhaseEstimate, fittedEpisodeModel, error) {
+		return nil, domain.PhaseEstimate{}, fittedEpisodeModel{}, err
+	}
 	select {
 	case <-ctx.Done():
-		return domain.PhaseEstimate{}, ctx.Err()
+		return fail(ctx.Err())
 	default:
 	}
 	config, err := normalizedConfig(e.Config)
 	if err != nil {
-		return domain.PhaseEstimate{}, err
+		return fail(err)
 	}
 	episodes, err := selectEpisodes(sessions, config.MaximumEpisodes)
 	if err != nil {
-		return domain.PhaseEstimate{}, err
+		return fail(err)
 	}
-	estimate, _, err := estimateOrderedEpisodes(episodes, asOf, config)
-	return estimate, err
+	estimate, model, err := estimateOrderedEpisodes(episodes, asOf, config)
+	if err != nil {
+		return fail(err)
+	}
+	return episodes, estimate, model, nil
 }
 
 func configWithDefaults(config Config) Config {
@@ -237,8 +251,10 @@ type fittedEpisodeModel struct {
 	period     time.Duration
 	confidence domain.InferenceConfidence
 	// episodes are the nights the fit rests on: all it was offered, or those
-	// since the last gap the cycles could not be counted across.
+	// since the last gap the cycles could not be counted across. indices are
+	// their cycle numbers, as the fit counted them.
 	episodes []domain.SleepSession
+	indices  []int
 }
 
 func fitOrderedEpisodes(episodes []domain.SleepSession, config Config) (fittedEpisodeModel, error) {
@@ -294,7 +310,7 @@ func fitOrderedEpisodes(episodes []domain.SleepSession, config Config) (fittedEp
 		confidence.Reasons = append(confidence.Reasons,
 			fmt.Sprintf("fitted to the %d nights since a gap the cycles could not be counted across", len(episodes)))
 	}
-	return fittedEpisodeModel{onset: fit, period: period, confidence: confidence, episodes: episodes}, nil
+	return fittedEpisodeModel{onset: fit, period: period, confidence: confidence, episodes: episodes, indices: counted.indices}, nil
 }
 
 func forecastIntervals(model fittedEpisodeModel, config Config, horizon int, zoneID string) (domain.TimeRange, domain.TimeRange) {
