@@ -346,10 +346,21 @@ func fitOrderedEpisodes(episodes, every []domain.SleepSession, config Config) (f
 }
 
 func forecastIntervals(model fittedEpisodeModel, config Config, horizon int, zoneID string) (domain.TimeRange, domain.TimeRange) {
-	fit := model.onset
+	return forecastWithin(model, config, horizon, zoneID, forecastUncertainty(model.onset, config, horizon))
+}
+
+// forecastUncertainty is how far a cycle's sleep may begin from its middle,
+// either way: the spread of the recent nights, and more with every cycle.
+func forecastUncertainty(fit onsetFit, config Config, horizon int) time.Duration {
 	baseUncertaintyHours := config.UncertaintyScale * math.Max(config.BaseUncertainty.Hours(), 1.4826*fit.residualMAD)
+	return hoursDuration(baseUncertaintyHours + config.UncertaintyScale*float64(horizon)*math.Max(0.25, fit.residualMAD*0.35) + fit.shiftUncertainty)
+}
+
+// forecastWithin gives a cycle's sleep and waking windows for a start that may
+// be off by so much either way.
+func forecastWithin(model fittedEpisodeModel, config Config, horizon int, zoneID string, uncertainty time.Duration) (domain.TimeRange, domain.TimeRange) {
+	fit := model.onset
 	center := fit.onsetAt(fit.lastIndex + horizon)
-	uncertainty := hoursDuration(baseUncertaintyHours + config.UncertaintyScale*float64(horizon)*math.Max(0.25, fit.residualMAD*0.35) + fit.shiftUncertainty)
 	durationUncertainty := hoursDuration(config.UncertaintyScale * math.Max(0.25, 1.4826*fit.durationMAD))
 	sleepStart, _ := domain.NewZonedInstant(center.Add(-uncertainty), zoneID)
 	sleepEnd, _ := domain.NewZonedInstant(center.Add(hoursDuration(fit.durationMedian)).Add(uncertainty+durationUncertainty), zoneID)

@@ -779,6 +779,13 @@ func overlapDuration(spans []span, from, to time.Time) time.Duration {
 // waking time. Every reader that needs "awake" takes it from here, so the
 // planner, the outlook and a shared link cannot disagree about those hours.
 func ConfidentWaking(estimate domain.PhaseEstimate, recorded []domain.TimeRange, now, end time.Time) []domain.AvailabilityWindow {
+	return awakeAvailability(estimate, Timeline(estimate, recorded, now, end))
+}
+
+// Timeline reads an estimate as stretches of likely waking, likely sleep and
+// neither, from now to the end given, by the one definition every surface
+// shares. Recorded sleep in that time is shown as recorded.
+func Timeline(estimate domain.PhaseEstimate, recorded []domain.TimeRange, now, end time.Time) []Segment {
 	now, end = now.UTC(), end.UTC()
 	if !end.After(now) {
 		return nil
@@ -787,7 +794,7 @@ func ConfidentWaking(estimate domain.PhaseEstimate, recorded []domain.TimeRange,
 	if zoneID == "" {
 		zoneID = "UTC"
 	}
-	return awakeAvailability(estimate, buildSegments(Input{Estimate: estimate, RecordedSleep: recorded}, now, end, zoneID))
+	return buildSegments(Input{Estimate: estimate, RecordedSleep: recorded}, now, end, zoneID)
 }
 
 // ForecastEnd is where the estimate's last window closes: the furthest a

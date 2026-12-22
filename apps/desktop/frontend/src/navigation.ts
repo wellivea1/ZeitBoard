@@ -42,7 +42,7 @@ export interface Route {
   settingsTab: SettingsTab;
 }
 
-const planTabs = new Set<PlanTab>(["tasks", "week"]);
+const planTabs = new Set<PlanTab>(["tasks", "week", "ahead"]);
 const rhythmTabs = new Set<RhythmTab>(["actogram", "drift", "sources"]);
 const logTabs = new Set<LogTab>(["sleep", "medications", "context"]);
 const settingsTabs = new Set<SettingsTab>(["display", "reaching", "sync", "computer", "data"]);

@@ -268,7 +268,7 @@
 
 /* How full a day the suggestions make, beside them. */
 .planning-pace {
-  margin: 0 0 14px;
+  margin: 12px 0 14px;
   display: flex;
   flex-wrap: wrap;
   gap: 6px 10px;

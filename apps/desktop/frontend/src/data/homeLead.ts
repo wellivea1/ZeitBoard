@@ -66,7 +66,8 @@ function edges(value: OutlookRange | undefined) {
 /** Before the first forecast: how far there is to go, counted in nights. */
 function beforeForecast(overview: OverviewData, say: (text: string) => void) {
   const progress = overview.progress;
-  if (overview.refusal && overview.refusal.code !== "insufficient_data") {
+  const refusal = overview.status === "refused" ? overview.refusal : undefined;
+  if (refusal && refusal.code !== "insufficient_data") {
     say("There is no forecast just now.");
   } else if (!progress) {
     say("There is not enough recorded sleep to look ahead yet.");

@@ -158,6 +158,14 @@ describe("the lead sentence", () => {
     expect(text(leadParts({ ...awake, status: "refused" }, outlook, now))).toBe(
       "There is not enough recorded sleep to look ahead yet.",
     );
+    // An empty log is refused as well, by a code of its own; it is still the start.
+    const empty = {
+      ...awake,
+      status: "empty" as const,
+      refusal: { code: "estimate_unavailable", message: "Add your first sleep." },
+      progress: { nights: 0, needed: 7 },
+    };
+    expect(text(leadParts(empty, outlook, now))).toMatch(/^Nothing is recorded yet\./);
     // A jump or a gap is not a shortage of nights, so the count is not the point.
     const refusal = { code: "unsettled_rhythm", message: "Two recent sleeps began far apart." };
     expect(
