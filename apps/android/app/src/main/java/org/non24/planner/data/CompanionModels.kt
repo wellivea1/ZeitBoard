@@ -33,6 +33,8 @@ data class CompanionProjection(
      * start of that sleep a range rather than a sharp edge.
      */
     val wakingUntil: Instant? = null,
+    /** What the owner should know about this forecast, in the server's words, shown as it is. */
+    val note: String? = null,
 ) {
     fun isCurrentSnapshot(now: Instant): Boolean = now.isBefore(validUntil) && !generatedAt.isAfter(now.plusSeconds(60))
     fun estimate(now: Instant): EstimateSnapshot? {
@@ -210,7 +212,7 @@ internal fun parseSyncedTask(recordId: String, payload: JsonObject): SyncedTask 
 
 internal fun parseCompanion(json: JsonObject): CompanionProjection {
     json.exactKeys(setOf("schema_version", "source_cursor", "generated_at", "valid_until", "algorithm_version", "provenance",
-        "status", "freshness", "forecasts", "sleep", "contains_synthetic_data"), setOf("refusal", "confidence", "waking_until"))
+        "status", "freshness", "forecasts", "sleep", "contains_synthetic_data"), setOf("refusal", "confidence", "waking_until", "note"))
     require(json.string("schema_version") == "v2" && json.string("provenance") == "self_hosted_synced_sleep")
     val generated = json.instant("generated_at")
     val expires = json.instant("valid_until")
@@ -248,14 +250,16 @@ internal fun parseCompanion(json: JsonObject): CompanionProjection {
     }.orEmpty()
     val refusal = json["refusal"]?.jsonObject?.let {
         it.exactKeys(setOf("code", "message"))
-        require(it.string("code") in setOf("insufficient_data", "ambiguous_cycle_index", "conflicting_observations", "unsupported_input", "correction_review_required", "history_limit"))
+        require(it.string("code") in setOf("insufficient_data", "ambiguous_cycle_index", "unsettled_rhythm", "conflicting_observations", "unsupported_input",
+            "correction_review_required", "history_limit"))
         it.boundedString("message", 240)
     }
     val level = confidence?.string("level")?.let {
         when (it) { "low" -> Confidence.LOW; "medium" -> Confidence.MODERATE; "high" -> Confidence.HIGH; else -> error("Unsupported confidence.") }
     }
     require(if (status == "estimated") level != null && forecasts.isNotEmpty() && !json.containsKey("refusal")
-        else level == null && forecasts.isEmpty() && json.containsKey("refusal") && !json.containsKey("waking_until"))
+        else level == null && forecasts.isEmpty() && json.containsKey("refusal") && !json.containsKey("waking_until") && !json.containsKey("note"))
+    val note = if (json.containsKey("note")) json.boundedString("note", 240) else null
     val wakingUntil = if (json.containsKey("waking_until")) json.instant("waking_until").also { require(it.isAfter(generated)) } else null
     return CompanionProjection(
         json.integer("source_cursor").also { require(it >= 0) }, generated, expires, json.boundedString("algorithm_version", 64),
@@ -272,5 +276,6 @@ internal fun parseCompanion(json: JsonObject): CompanionProjection {
         },
         json.getValue("contains_synthetic_data").jsonPrimitive.boolean,
         wakingUntil,
+        note,
     )
 }

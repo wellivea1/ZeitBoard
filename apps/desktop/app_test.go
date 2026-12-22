@@ -50,7 +50,7 @@ func TestEmptyLocalStoreReturnsHonestStates(t *testing.T) {
 	if overview.Status != "empty" || !overview.Empty || overview.FixtureMode {
 		t.Fatalf("unexpected empty overview: %#v", overview)
 	}
-	if !strings.Contains(overview.CurrentEstimatedState, "No sleep entries") {
+	if !strings.Contains(overview.CurrentEstimatedState, "No sleep recorded yet") {
 		t.Fatalf("empty overview should invite first entry: %#v", overview)
 	}
 	if overview.Progress == nil || overview.Progress.Nights != 0 || overview.Progress.Needed != 7 {
@@ -137,7 +137,7 @@ func TestStoredEntriesDriveOverviewRhythmAndProposals(t *testing.T) {
 	if overview.Status != "estimated" || overview.FixtureMode {
 		t.Fatalf("expected local estimated overview: %#v", overview)
 	}
-	if overview.PredictedNextSleepWindow == "" || overview.PredictedNextSleepWindow == "Not enough local data" {
+	if overview.PredictedNextSleepWindow == "" || overview.PredictedNextSleepWindow == "No forecast yet" {
 		t.Fatalf("overview did not expose predicted window: %#v", overview)
 	}
 	if !strings.Contains(overview.DriftEstimate, "observed sleep cycle") {

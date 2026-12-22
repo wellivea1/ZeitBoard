@@ -747,34 +747,17 @@ func (a *App) serverRhythm(ctx context.Context, now time.Time) (estimation.Rhyth
 		projection.EstimateSource = "synced"
 		return projection, true
 	}
-	message := "The synced server estimate is waiting for enough sleep data."
+	// The server says why it gives no forecast. The nights are the same ones
+	// recorded here, and are drawn from here.
+	state, stateErr := a.localEstimate(ctx, now)
+	if stateErr != nil {
+		return estimation.RhythmProjection{}, false
+	}
+	message := ""
 	if response.Refusal != nil {
 		message = response.Refusal.Message
 	}
-	localNow := now.In(locationOrUTC(localZoneID()))
-	return estimation.RhythmProjection{
-		FixtureMode:     false,
-		EstimateSource:  "synced",
-		Status:          fallbackStatus(response.Status),
-		Refusal:         response.Refusal,
-		ActogramSummary: message,
-		ObservedRows:    []estimation.RhythmBand{},
-		ForecastRows:    []estimation.RhythmBand{},
-		Now: estimation.RhythmNow{
-			Label:     "now",
-			Day:       localNow.Format("Jan 2"),
-			CivilDate: localNow.Format("2006-01-02"),
-			ZoneID:    localZoneID(),
-			Hour:      localClockHour(localNow),
-		},
-		DriftTitle:      "Sleep-onset drift",
-		SlopeLabel:      "Not enough data",
-		DriftConfidence: "Low",
-		DriftSummary:    message,
-		YMinHour:        0,
-		YMaxHour:        24,
-		DriftPoints:     []estimation.RhythmDriftPoint{},
-	}, true
+	return rhythmWithoutEstimate(state, "synced", fallbackStatus(response.Status), response.Refusal, message, now), true
 }
 
 func overviewDTOFromServer(response serverOverviewResponse, now time.Time) OverviewDTO {
@@ -797,7 +780,7 @@ func overviewDTOFromServer(response serverOverviewResponse, now time.Time) Overv
 			UpdatedLabel:             "Synced - server estimate just now",
 		}
 	}
-	message := "The synced server estimate is waiting for enough sleep data."
+	message := nightsNeeded
 	if response.Refusal != nil && response.Refusal.Message != "" {
 		message = response.Refusal.Message
 	}
@@ -806,10 +789,10 @@ func overviewDTOFromServer(response serverOverviewResponse, now time.Time) Overv
 		Status:                   status,
 		Empty:                    status == "empty",
 		Refusal:                  response.Refusal,
-		CurrentEstimatedState:    "Synced server estimate unavailable",
+		CurrentEstimatedState:    "No forecast yet",
 		TimeSinceWake:            "Not available",
-		PredictedNextSleepWindow: "Not enough synced data",
-		DriftEstimate:            "Not enough synced data",
+		PredictedNextSleepWindow: "No forecast yet",
+		DriftEstimate:            "No forecast yet",
 		Confidence:               "low",
 		ConfidenceReasons:        []string{message},
 		NextUsefulTaskWindow:     "No reliable proposal",

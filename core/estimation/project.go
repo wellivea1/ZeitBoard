@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"sort"
 	"time"
 
 	"non24.app/core/civilfmt"
@@ -105,7 +106,7 @@ func (e RobustEstimator) Project(ctx context.Context, sessions []domain.SleepSes
 	for i, episode := range episodes {
 		onset := episode.Intervals[0].Interval.Start
 		pointZoneID := onset.ZoneID
-		fitInstant, ferr := domain.NewZonedInstant(fit.onsetAt(model.indices[i]), pointZoneID)
+		fitInstant, ferr := domain.NewZonedInstant(model.fittedOnset(i), pointZoneID)
 		if ferr != nil {
 			return RhythmProjection{}, ferr
 		}
@@ -137,11 +138,7 @@ func (e RobustEstimator) Project(ctx context.Context, sessions []domain.SleepSes
 		}
 	}
 
-	// Actogram observed rows, newest first (matches the design's top-down read).
-	observed := make([]RhythmBand, 0, len(recorded))
-	for i := len(recorded) - 1; i >= 0; i-- {
-		observed = append(observed, observedBand(recorded[i], e.Clock))
-	}
+	observed := recordedRows(sessions, sleepStart(recorded[0]), e.Clock)
 
 	// Forecast rows from the engine's widening predicted sleep windows.
 	forecast := make([]RhythmBand, 0, len(estimate.PredictedSleepWindows))
@@ -191,13 +188,61 @@ func (e RobustEstimator) Project(ctx context.Context, sessions []domain.SleepSes
 	}, nil
 }
 
-func observedBand(episode domain.SleepSession, clock civilfmt.Clock) RhythmBand {
-	interval := episode.Intervals[0].Interval
+// RecordedRows are the sleeps an actogram draws when there is no estimate to
+// draw with them: the recorded nights are the person's own, and a forecast that
+// cannot be made is no reason to hide them. They reach as far back as an
+// estimate would have read.
+func (e RobustEstimator) RecordedRows(sessions []domain.SleepSession) []RhythmBand {
+	starts := make([]time.Time, 0, len(sessions))
+	for _, session := range sessions {
+		if session.IsPrincipalSleep() && len(session.Intervals) > 0 {
+			starts = append(starts, sleepStart(session))
+		}
+	}
+	sort.Slice(starts, func(i, j int) bool { return starts[i].After(starts[j]) })
+	var since time.Time
+	if maximum := configWithDefaults(e.Config).MaximumEpisodes; maximum > 0 && len(starts) > maximum {
+		since = starts[maximum-1]
+	}
+	return recordedRows(sessions, since, e.Clock)
+}
+
+// recordedRows are the main sleeps and naps that began at since or later,
+// newest first. Each piece of a broken night is drawn where it was slept, and a
+// sleep the fit left out is drawn like any other.
+func recordedRows(sessions []domain.SleepSession, since time.Time, clock civilfmt.Clock) []RhythmBand {
+	recorded := make([]domain.SleepSession, 0, len(sessions))
+	for _, session := range sessions {
+		if session.Suppressed || len(session.Intervals) == 0 || sleepStart(session).Before(since) {
+			continue
+		}
+		recorded = append(recorded, session)
+	}
+	sort.SliceStable(recorded, func(i, j int) bool { return sleepStart(recorded[i]).After(sleepStart(recorded[j])) })
+	rows := make([]RhythmBand, 0, len(recorded))
+	for _, session := range recorded {
+		for piece := range session.Intervals {
+			if session.Intervals[piece].Interval.Validate() == nil {
+				rows = append(rows, observedBand(session, piece, clock))
+			}
+		}
+	}
+	return rows
+}
+
+// observedBand is one recorded piece of a sleep; a night slept in one piece has
+// only the first.
+func observedBand(episode domain.SleepSession, piece int, clock civilfmt.Clock) RhythmBand {
+	interval := episode.Intervals[piece].Interval
+	id := "sleep-" + string(episode.ID)
+	if piece > 0 {
+		id = fmt.Sprintf("%s-%d", id, piece+1)
+	}
 	start := mustLocal(interval.Start)
 	end := mustLocal(interval.End)
 	kind, conf := episodeKind(episode)
 	return RhythmBand{
-		ID:            "sleep-" + string(episode.ID),
+		ID:            id,
 		Day:           start.Format("Jan 2"),
 		CivilDate:     start.Format("2006-01-02"),
 		ZoneID:        interval.Start.ZoneID,

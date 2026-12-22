@@ -27,7 +27,7 @@ export function stateTone(state: string): StateTone {
     normalized.includes("uncertain") ||
     normalized.includes("transition") ||
     normalized.includes("no sleep") ||
-    normalized.includes("need more") ||
+    normalized.includes("no forecast") ||
     normalized.includes("unavailable")
   )
     return "uncertain";
@@ -66,12 +66,10 @@ function edges(value: OutlookRange | undefined) {
 /** Before the first forecast: how far there is to go, counted in nights. */
 function beforeForecast(overview: OverviewData, say: (text: string) => void) {
   const progress = overview.progress;
-  if (!progress) {
-    say(
-      overview.status === "refused"
-        ? "Your records do not give a forecast yet."
-        : "There is not enough recorded sleep to look ahead yet.",
-    );
+  if (overview.refusal && overview.refusal.code !== "insufficient_data") {
+    say("There is no forecast just now.");
+  } else if (!progress) {
+    say("There is not enough recorded sleep to look ahead yet.");
   } else if (progress.nights > 0) {
     say(
       `You have recorded ${progress.nights} of the ${progress.needed} nights ZeitBoard needs before it can look ahead.`,

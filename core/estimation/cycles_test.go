@@ -2,7 +2,6 @@ package estimation
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -90,15 +89,10 @@ func TestAnUncountableGapIsLeftBehindOnceEnoughNightsFollowIt(t *testing.T) {
 		return append(before, later...)
 	}
 
-	// With too few nights since the gap, the estimate is refused, and says how
-	// far there is to go.
-	_, err := estimateAfter(t, shifted(4))
-	var refusal *EstimationRefusal
-	if !errors.As(err, &refusal) || refusal.Code != RefusalAmbiguousCycleIndex {
-		t.Fatalf("four nights after an uncountable gap gave %v, want an ambiguous-cycle refusal", err)
-	}
-	if !strings.Contains(refusal.Message, "4 of the 7 nights") {
-		t.Errorf("refusal %q does not say how many nights are recorded since the gap", refusal.Message)
+	// Until then the nights before it still say how long a cycle is, and the
+	// forecast carries on across it (breaks.go).
+	if estimate, err := estimateAfter(t, shifted(4)); err != nil || estimate.Shift == nil {
+		t.Fatalf("four nights after the gap: shift %v, err %v; want a forecast that names the move", estimate.Shift, err)
 	}
 
 	// Seven nights since the gap are a rhythm in their own right. This used
@@ -107,6 +101,9 @@ func TestAnUncountableGapIsLeftBehindOnceEnoughNightsFollowIt(t *testing.T) {
 	estimate, err := estimateAfter(t, sessions)
 	if err != nil {
 		t.Fatalf("seven clean nights after the gap were still refused: %v", err)
+	}
+	if estimate.Shift != nil {
+		t.Errorf("seven nights at the new times are the rhythm, not a move from one: %+v", estimate.Shift)
 	}
 	wantPeriod(t, estimate, longCycle)
 	if len(estimate.InputSessionIDs) != 7 || estimate.InputSessionIDs[0] != "later-00" {

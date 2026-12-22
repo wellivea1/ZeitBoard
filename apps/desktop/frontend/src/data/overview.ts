@@ -49,9 +49,14 @@ export interface OverviewData {
   };
   updatedLabel: string;
   /**
-   * The way to a first estimate while there is none: the nights the
-   * estimator can use so far and how many it needs. Absent once estimated,
-   * and for a refusal that more nights alone would not resolve.
+   * What to know about this forecast, as every screen says it: that the last
+   * sleeps began far from the rhythm, and what the forecast makes of it.
+   */
+  forecastNote?: string;
+  /**
+   * The way to an estimate while there is none: the nights that count so far
+   * and how many it needs. Absent once estimated, and for a refusal that more
+   * nights alone would not resolve.
    */
   progress?: {
     nights: number;

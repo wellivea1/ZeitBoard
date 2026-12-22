@@ -148,6 +148,9 @@ export function HomeScreen() {
               ),
             )}
           </p>
+          {hasEstimate && overview.freshness.trusted && overview.forecastNote && (
+            <p className="lead-note">{overview.forecastNote}</p>
+          )}
           <p className="lead-meta">
             <span className="sync-dot" data-mode={mode} aria-hidden="true" />
             <span>{estimateSourceLabel(mode, hasEstimate)}</span>

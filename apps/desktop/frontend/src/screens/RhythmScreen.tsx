@@ -10,7 +10,7 @@ import { useRhythmMarkers } from "../state/rhythmMarkers";
 import { useLoaded } from "../state/useLoaded";
 import type { RhythmTab } from "../types";
 import { ActogramPanel, DriftPanel } from "../components/RhythmVisuals";
-import { estimateSourceLabel, explainRefusal, inEstimatorWords } from "../data/estimateStatus";
+import { estimateSourceLabel, explainRefusal } from "../data/estimateStatus";
 import { loadRhythm, type RhythmData, type RhythmSource } from "../data/rhythm";
 import { loadSleepSources, sleepSourcesUnavailable } from "../data/sleepEntries";
 import { sleepDataChangedEvent } from "../data/sleepDataEvents";
@@ -132,8 +132,8 @@ function SourcesPanel() {
   );
 }
 
-// No chart: say why in plain words and offer the one step most likely to help.
-function NoChartPanel({ rhythm }: { rhythm: RhythmData }) {
+// No forecast: say why in plain words and offer the one step most likely to help.
+function NoForecastPanel({ rhythm }: { rhythm: RhythmData }) {
   if (rhythm.status === "unavailable") {
     return (
       <section
@@ -151,15 +151,13 @@ function NoChartPanel({ rhythm }: { rhythm: RhythmData }) {
       </section>
     );
   }
-  const explanation = rhythm.refusal
-    ? explainRefusal(rhythm.refusal)
-    : explainRefusal({ code: "insufficient_data", message: "" });
+  const explanation = explainRefusal(
+    rhythm.refusal ?? { code: "insufficient_data", message: rhythm.message ?? "" },
+  );
   return (
     <section className="panel empty-state rhythm-empty-state" aria-labelledby="rhythm-empty-title">
-      <h2 id="rhythm-empty-title">{explanation.sentence}</h2>
-      {rhythm.refusal && explanation.sentence !== rhythm.refusal.message && (
-        <p>{inEstimatorWords(rhythm.refusal.message)}</p>
-      )}
+      <h2 id="rhythm-empty-title">No forecast just now</h2>
+      <p>{explanation.sentence}</p>
       <p>{explanation.next.body}</p>
       {explanation.next.link && (
         <a className="button primary" href={explanation.next.link.href}>
@@ -175,13 +173,9 @@ function contextLine(rhythm: RhythmData, mode: RhythmSource): string | undefined
   if (rhythm.status === "unavailable") {
     return "Your records could not be read. Saved observations have not been changed; this retries by itself.";
   }
-  if (mode === "synced") {
-    return hasRhythm
-      ? "Computed by your synced server's estimate."
-      : "The synced server is waiting for enough sleep data before drawing rhythm charts.";
-  }
+  if (mode === "synced" && hasRhythm) return "Worked out on your own server.";
   if (mode === "fixture") {
-    return "Sample data, dated June 2026: a read-only preview of imported, estimated and incomplete records.";
+    return "Sample data from June 2026, to show what this page looks like.";
   }
   return undefined;
 }
@@ -207,7 +201,13 @@ export function RhythmScreen({
   const hasRhythm = rhythm?.status === "estimated";
   const context = rhythm && mode ? contextLine(rhythm, mode) : undefined;
   const chart = (draw: (rhythm: RhythmData) => ReactNode) =>
-    !rhythm ? <Loading /> : hasRhythm ? draw(rhythm) : <NoChartPanel rhythm={rhythm} />;
+    !rhythm ? <Loading /> : hasRhythm ? draw(rhythm) : <NoForecastPanel rhythm={rhythm} />;
+  const drawActogram = (ready: RhythmData) => (
+    <ActogramPanel
+      actogram={ready.actogram}
+      markers={mode === "fixture" ? [] : (markers.data?.markers ?? [])}
+    />
+  );
 
   return (
     <>
@@ -235,12 +235,9 @@ export function RhythmScreen({
         />
 
         <ScreenTabPanel name="rhythm" id="actogram" active={tab}>
-          {chart((ready) => (
-            <ActogramPanel
-              actogram={ready.actogram}
-              markers={mode === "fixture" ? [] : (markers.data?.markers ?? [])}
-            />
-          ))}
+          {chart(drawActogram)}
+          {/* Without a forecast the recorded nights are still the owner's. */}
+          {rhythm && !hasRhythm && rhythm.actogram.observedRows.length > 0 && drawActogram(rhythm)}
         </ScreenTabPanel>
 
         <ScreenTabPanel name="rhythm" id="drift" active={tab}>

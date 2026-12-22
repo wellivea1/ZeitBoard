@@ -63,10 +63,11 @@ type BacktestRefusal struct {
 func (e RobustEstimator) Backtest(ctx context.Context, sessions []domain.SleepSession) (BacktestReport, error) {
 	config := configWithDefaults(e.Config)
 	// Use the full principal-episode history (no recency cap) as the timeline.
-	full, err := selectEpisodes(sessions, 0)
+	every, err := mainSleeps(sessions)
 	if err != nil {
 		return BacktestReport{}, err
 	}
+	full := oneOnsetPerCycle(every)
 	if len(full) <= config.MinimumEpisodes {
 		return BacktestReport{}, &EstimationRefusal{
 			Code:    RefusalInsufficientData,
@@ -93,7 +94,8 @@ func (e RobustEstimator) Backtest(ctx context.Context, sessions []domain.SleepSe
 			return BacktestReport{}, configErr
 		}
 		modelEpisodes := boundedEpisodeWindow(full[:k], normalized.MaximumEpisodes)
-		model, perr := fitOrderedEpisodes(modelEpisodes, normalized)
+		known := every[:sort.Search(len(every), func(i int) bool { return !sleepStart(every[i]).Before(actual) })]
+		model, perr := fitOrderedEpisodes(modelEpisodes, known, normalized)
 		if perr != nil {
 			if appendBacktestRefusal(&report, k, actual, perr) {
 				continue
@@ -103,7 +105,7 @@ func (e RobustEstimator) Backtest(ctx context.Context, sessions []domain.SleepSe
 
 		lastModelOnset := modelEpisodes[len(modelEpisodes)-1].Intervals[0].Interval.Start.UTC
 		lastModelZone := modelEpisodes[len(modelEpisodes)-1].Intervals[0].Interval.Start.ZoneID
-		horizon, herr := cycleStep(actual.Sub(lastModelOnset), model.period)
+		horizon, herr := model.cyclesAhead(lastModelOnset, actual)
 		if herr != nil {
 			if appendBacktestRefusal(&report, k, actual, herr) {
 				continue

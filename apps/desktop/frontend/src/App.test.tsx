@@ -197,9 +197,7 @@ describe("desktop navigation", () => {
     // Actogram is the default tab; correction/source review lives under Sources.
     expect(await screen.findByRole("heading", { name: "Double-plot actogram" })).toBeVisible();
     expect(
-      screen.getByText(
-        "Approximate. Forecast widens with time and is shown as ranges, not hard lines.",
-      ),
+      screen.getByText("Each forecast sleep is a range, and the range grows with distance."),
     ).toBeVisible();
     expect(screen.getByLabelText("Show forecast")).not.toBeChecked();
     expect(
@@ -363,9 +361,24 @@ describe("desktop navigation", () => {
             status: "refused",
             refusal: {
               code: "insufficient_data",
-              message: "Add at least seven principal sleep episodes.",
+              message: "ZeitBoard needs 7 nights of main sleep to look ahead, and has 2 so far.",
             },
-            observedRows: [],
+            observedRows: [
+              {
+                id: "sleep-one",
+                day: "Jul 3",
+                civilDate: "2026-07-03",
+                zoneId: "America/New_York",
+                startHour: 23,
+                durationHours: 8,
+                kind: "observed",
+                startLabel: "Jul 3, 11:00 PM",
+                wakeLabel: "Jul 4, 7:00 AM",
+                durationLabel: "8 hr 0 min",
+                source: "Manual sleep log",
+                confidence: "High",
+              },
+            ],
             forecastRows: [],
             driftPoints: [],
             now: {
@@ -406,15 +419,16 @@ describe("desktop navigation", () => {
     render(<App />);
 
     await screen.findByText("Local data");
-    // The refusal is explained in plain words where the chart would be, with
-    // the estimator's own message; its code is never shown.
+    // The refusal is explained in plain words; its code is never shown.
+    expect(screen.getByRole("heading", { name: "No forecast just now" })).toBeVisible();
     expect(
-      screen.getByRole("heading", { name: "There are not enough nights yet to draw a forecast." }),
-    ).toBeVisible();
-    expect(
-      screen.getByText("In the estimator's words: Add at least seven principal sleep episodes."),
+      screen.getByText("ZeitBoard needs 7 nights of main sleep to look ahead, and has 2 so far."),
     ).toBeVisible();
     expect(screen.queryByText("insufficient_data")).toBeNull();
+    // The nights recorded so far are drawn all the same, with nothing to
+    // forecast from them.
+    expect(screen.getByRole("img", { name: /Jul 3, 11:00 PM to Jul 4, 7:00 AM/ })).toBeVisible();
+    expect(screen.queryByLabelText("Show forecast")).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: "Sources" }));
 
     // Real correction history drives the inspector; the fixture undo button is gone.
@@ -575,7 +589,7 @@ describe("desktop navigation", () => {
                   unplaced: [
                     {
                       title: "Local sleep data follow-up",
-                      reason: "No current estimate to plan against",
+                      reason: "There is no forecast to plan with yet",
                       reasonCode: "estimate_unavailable",
                       nextAction: "Add sleep entries.",
                     },

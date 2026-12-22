@@ -24,7 +24,15 @@ class CompanionContractTest {
         assertEquals("Server sample forecast", projection.estimate(beforeExpiry)?.label)
         assertEquals(Instant.parse("2026-09-03T03:00:00Z"), projection.estimate(beforeExpiry)?.predictedSleepWindow?.start)
         assertNull(projection.estimate(Instant.parse("2026-09-04T00:00:00Z")))
-        assertEquals("theil-sen-sleep-start/v2", projection.algorithm)
+        assertEquals("theil-sen-sleep-start/v3", projection.algorithm)
+        assertNull(projection.note)
+    }
+
+    @Test fun `a forecast after a sleep far from the rhythm carries the note that explains it`() {
+        val projection = parseCompanion(companionFixture("companion-moved.json"))
+        assertTrue(projection.note!!.startsWith("Your last sleep began about 10 hours later than your rhythm."))
+        val refused = companionFixture("companion-refused.json")
+        assertTrue(runCatching { parseCompanion(JsonObject(refused + ("note" to JsonPrimitive("synthetic")))) }.isFailure)
     }
 
     @Test fun `server refusal cannot leave an old forecast in the replacement projection`() {

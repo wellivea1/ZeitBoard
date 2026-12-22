@@ -15,23 +15,34 @@ import (
 
 // AlgorithmVersion names the fit. v2 counts the cycles between two recorded
 // sleeps against the rhythm's own period, where v1 counted them against 24
-// hours, and fits the nights since a gap it cannot count across.
-const AlgorithmVersion = "theil-sen-sleep-start/v2"
+// hours, and fits the nights since a gap it cannot count across. v3 gives the
+// same forecasts, and one more kind: across a night that broke the count,
+// where v2 gave none (breaks.go).
+const AlgorithmVersion = "theil-sen-sleep-start/v3"
 
 type RefusalCode string
 
 const (
-	RefusalInsufficientData        RefusalCode = "insufficient_data"
-	RefusalAmbiguousCycleIndex     RefusalCode = "ambiguous_cycle_index"
+	RefusalInsufficientData RefusalCode = "insufficient_data"
+	// RefusalAmbiguousCycleIndex is a gap long enough to hide nights that were
+	// not recorded, and too long or too odd to say how many.
+	RefusalAmbiguousCycleIndex RefusalCode = "ambiguous_cycle_index"
+	// RefusalUnsettledRhythm is a jump between two nights with no room for
+	// another between them: nothing is missing, and there is not yet enough of
+	// a steady rhythm on either side to forecast from.
+	RefusalUnsettledRhythm         RefusalCode = "unsettled_rhythm"
 	RefusalConflictingObservations RefusalCode = "conflicting_observations"
 	RefusalUnsupportedInput        RefusalCode = "unsupported_input"
 )
 
+// EstimationRefusal is why there is no forecast. The message is shown to the
+// person whose records these are, so it is a sentence in their words.
 type EstimationRefusal struct {
 	Code    RefusalCode `json:"code"`
 	Message string      `json:"message"`
-	// Set with insufficient_data: the usable principal sleep episodes found,
-	// and how many an estimate needs, so a reader can show the way to one.
+	// The nights that count toward a forecast, and how many one needs, so a
+	// reader can show the way to one. With ambiguous_cycle_index and
+	// unsettled_rhythm they are the nights since the gap or the jump.
 	Episodes        int `json:"episodes,omitempty"`
 	MinimumEpisodes int `json:"minimum_episodes,omitempty"`
 }
@@ -96,11 +107,12 @@ func (e RobustEstimator) estimateWithFit(ctx context.Context, sessions []domain.
 	if err != nil {
 		return fail(err)
 	}
-	episodes, err := selectEpisodes(sessions, config.MaximumEpisodes)
+	every, err := mainSleeps(sessions)
 	if err != nil {
 		return fail(err)
 	}
-	estimate, model, err := estimateOrderedEpisodes(episodes, asOf, config)
+	episodes := boundedEpisodeWindow(oneOnsetPerCycle(every), config.MaximumEpisodes)
+	estimate, model, err := estimateOrderedEpisodes(episodes, every, asOf, config)
 	if err != nil {
 		return fail(err)
 	}
@@ -120,7 +132,7 @@ func normalizedConfig(config Config) (Config, error) {
 		config.UncertaintyScale = 1
 	}
 	if config.UncertaintyScale <= 0 {
-		return Config{}, &EstimationRefusal{Code: RefusalUnsupportedInput, Message: "uncertainty scale must be positive"}
+		return Config{}, &EstimationRefusal{Code: RefusalUnsupportedInput, Message: "The forecast was asked for with a range below zero."}
 	}
 	return config, nil
 }
@@ -136,6 +148,9 @@ type onsetFit struct {
 	durationMedian float64
 	durationMAD    float64
 	slopeChange    float64
+	// shiftUncertainty is how many hours more either way a forecast allows
+	// when the newest sleeps may or may not have moved the rhythm.
+	shiftUncertainty float64
 }
 
 func fitOnsetTrend(episodes []domain.SleepSession) (onsetFit, error) {
@@ -191,8 +206,9 @@ func (f onsetFit) onsetAt(index int) time.Time {
 // estimateOrderedEpisodes estimates from an already filtered, chronological,
 // bounded principal-episode window. Keeping this path selection-free lets
 // backtesting walk one ordered history without rescanning each growing prefix.
-func estimateOrderedEpisodes(episodes []domain.SleepSession, asOf time.Time, config Config) (domain.PhaseEstimate, fittedEpisodeModel, error) {
-	model, err := fitOrderedEpisodes(episodes, config)
+// every holds the main sleeps before one was chosen for each cycle.
+func estimateOrderedEpisodes(episodes, every []domain.SleepSession, asOf time.Time, config Config) (domain.PhaseEstimate, fittedEpisodeModel, error) {
+	model, err := fitOrderedEpisodes(episodes, every, config)
 	if err != nil {
 		return domain.PhaseEstimate{}, fittedEpisodeModel{}, err
 	}
@@ -218,6 +234,7 @@ func estimateOrderedEpisodes(episodes []domain.SleepSession, asOf time.Time, con
 		ObservedDriftPerCycle:    model.period - 24*time.Hour,
 		TypicalSleepDuration:     hoursDuration(model.onset.durationMedian),
 		Confidence:               model.confidence,
+		Shift:                    model.shift,
 		AlgorithmVersion:         AlgorithmVersion,
 		CreatedAt:                time.Now().UTC(),
 	}
@@ -255,13 +272,27 @@ type fittedEpisodeModel struct {
 	// their cycle numbers, as the fit counted them.
 	episodes []domain.SleepSession
 	indices  []int
+	// shift, before and movedFrom are set when the newest sleeps sit apart
+	// from the rhythm: how far, the fit of the nights before them, and the
+	// index in episodes of the first that moved.
+	shift     *domain.RhythmShift
+	before    *onsetFit
+	movedFrom int
 }
 
-func fitOrderedEpisodes(episodes []domain.SleepSession, config Config) (fittedEpisodeModel, error) {
+// fittedOnset is where the fit puts the start of the night at index i.
+func (m fittedEpisodeModel) fittedOnset(i int) time.Time {
+	if m.before != nil && i < m.movedFrom {
+		return m.before.onsetAt(m.indices[i])
+	}
+	return m.onset.onsetAt(m.indices[i])
+}
+
+func fitOrderedEpisodes(episodes, every []domain.SleepSession, config Config) (fittedEpisodeModel, error) {
 	if len(episodes) < config.MinimumEpisodes {
 		return fittedEpisodeModel{}, &EstimationRefusal{
 			Code:            RefusalInsufficientData,
-			Message:         fmt.Sprintf("need at least %d usable principal sleep episodes; found %d", config.MinimumEpisodes, len(episodes)),
+			Message:         fmt.Sprintf("ZeitBoard needs %d nights of main sleep to look ahead, and has %d so far.", config.MinimumEpisodes, len(episodes)),
 			Episodes:        len(episodes),
 			MinimumEpisodes: config.MinimumEpisodes,
 		}
@@ -271,7 +302,7 @@ func fitOrderedEpisodes(episodes []domain.SleepSession, config Config) (fittedEp
 	// the gap left the fitting window, about three weeks later. The nights
 	// since the gap are a record of the rhythm in their own right, so once
 	// there are enough of them they are fitted alone.
-	offered := len(episodes)
+	offered, offeredEpisodes := len(episodes), episodes
 	counted, err := countCycles(episodes)
 	if err != nil {
 		return fittedEpisodeModel{}, err
@@ -279,30 +310,31 @@ func fitOrderedEpisodes(episodes []domain.SleepSession, config Config) (fittedEp
 	if counted.uncountedAt > 0 {
 		since := episodes[counted.uncountedAt:]
 		if len(since) < config.MinimumEpisodes {
-			return fittedEpisodeModel{}, &EstimationRefusal{
-				Code: RefusalAmbiguousCycleIndex,
-				Message: fmt.Sprintf("cannot identify missing sleep cycles across a %.1f-hour gap; %d of the %d nights needed are recorded since it",
-					counted.uncountedGap.Hours(), len(since), config.MinimumEpisodes),
+			if model, ok := fitAcrossBreak(contenders(episodes, every), counted, config); ok {
+				return model, nil
 			}
+			return fittedEpisodeModel{}, refuseGap(counted.uncountedGap, counted.period, len(since), config.MinimumEpisodes)
 		}
+		whole := counted
 		episodes = since
 		if counted, err = countCycles(episodes); err != nil {
 			return fittedEpisodeModel{}, err
 		}
 		if counted.uncountedAt > 0 {
 			// The nights since the gap read differently on their own.
-			return fittedEpisodeModel{}, &EstimationRefusal{
-				Code:    RefusalAmbiguousCycleIndex,
-				Message: fmt.Sprintf("cannot identify missing sleep cycles across a %.1f-hour gap", counted.uncountedGap.Hours()),
+			if model, ok := fitAcrossBreak(contenders(offeredEpisodes, every), whole, config); ok {
+				return model, nil
 			}
+			return fittedEpisodeModel{}, refuseGap(counted.uncountedGap, counted.period, len(episodes)-counted.uncountedAt, config.MinimumEpisodes)
 		}
 	}
 	fit := fitIndexedOnsets(episodes, counted.indices)
 	period := hoursDuration(fit.slope)
 	if period < config.MinimumPeriod || period > config.MaximumPeriod {
 		return fittedEpisodeModel{}, &EstimationRefusal{
-			Code:    RefusalUnsupportedInput,
-			Message: fmt.Sprintf("observed cycle length %s is outside the range the estimator was checked on", period.Round(time.Minute)),
+			Code: RefusalUnsupportedInput,
+			Message: fmt.Sprintf("Your recent nights read as a cycle of %.1f hours. ZeitBoard has only been checked on cycles of %.0f to %.0f hours.",
+				period.Hours(), config.MinimumPeriod.Hours(), config.MaximumPeriod.Hours()),
 		}
 	}
 	confidence := assessConfidence(episodes, fit.residualMAD, fit.slopeChange)
@@ -317,7 +349,7 @@ func forecastIntervals(model fittedEpisodeModel, config Config, horizon int, zon
 	fit := model.onset
 	baseUncertaintyHours := config.UncertaintyScale * math.Max(config.BaseUncertainty.Hours(), 1.4826*fit.residualMAD)
 	center := fit.onsetAt(fit.lastIndex + horizon)
-	uncertainty := hoursDuration(baseUncertaintyHours + config.UncertaintyScale*float64(horizon)*math.Max(0.25, fit.residualMAD*0.35))
+	uncertainty := hoursDuration(baseUncertaintyHours + config.UncertaintyScale*float64(horizon)*math.Max(0.25, fit.residualMAD*0.35) + fit.shiftUncertainty)
 	durationUncertainty := hoursDuration(config.UncertaintyScale * math.Max(0.25, 1.4826*fit.durationMAD))
 	sleepStart, _ := domain.NewZonedInstant(center.Add(-uncertainty), zoneID)
 	sleepEnd, _ := domain.NewZonedInstant(center.Add(hoursDuration(fit.durationMedian)).Add(uncertainty+durationUncertainty), zoneID)
@@ -327,6 +359,15 @@ func forecastIntervals(model fittedEpisodeModel, config Config, horizon int, zon
 }
 
 func selectEpisodes(sessions []domain.SleepSession, maximum int) ([]domain.SleepSession, error) {
+	every, err := mainSleeps(sessions)
+	if err != nil {
+		return nil, err
+	}
+	return boundedEpisodeWindow(oneOnsetPerCycle(every), maximum), nil
+}
+
+// mainSleeps are the main sleeps of three hours or more, in order.
+func mainSleeps(sessions []domain.SleepSession) ([]domain.SleepSession, error) {
 	var episodes []domain.SleepSession
 	for _, session := range sessions {
 		if !session.IsPrincipalSleep() {
@@ -336,7 +377,7 @@ func selectEpisodes(sessions []domain.SleepSession, maximum int) ([]domain.Sleep
 			continue
 		}
 		if err := session.Intervals[0].Interval.Validate(); err != nil {
-			return nil, &EstimationRefusal{Code: RefusalUnsupportedInput, Message: fmt.Sprintf("sleep session %s: %v", session.ID, err)}
+			return nil, &EstimationRefusal{Code: RefusalUnsupportedInput, Message: "One recorded sleep has a start or an end that cannot be read."}
 		}
 		if sleepSpan(session) < 3*time.Hour {
 			continue
@@ -346,7 +387,7 @@ func selectEpisodes(sessions []domain.SleepSession, maximum int) ([]domain.Sleep
 	sort.Slice(episodes, func(i, j int) bool {
 		return episodes[i].Intervals[0].Interval.Start.UTC.Before(episodes[j].Intervals[0].Interval.Start.UTC)
 	})
-	return boundedEpisodeWindow(oneOnsetPerCycle(episodes), maximum), nil
+	return episodes, nil
 }
 
 // oneOnsetPerCycle keeps one sleep start for each cycle. Two sleeps that begin
@@ -422,6 +463,8 @@ const (
 type cycleCount struct {
 	indices []int
 	period  time.Duration
+	// measured is whether the records gave the period, or it is only a day.
+	measured bool
 	// uncountedAt is the index of the first night after the latest gap whose
 	// cycles could not be counted, or zero when every gap could be. The
 	// indices are then not to be used across it.
@@ -441,11 +484,12 @@ func countCycles(episodes []domain.SleepSession) (cycleCount, error) {
 	for i := 1; i < len(episodes); i++ {
 		gap := episodes[i].Intervals[0].Interval.Start.UTC.Sub(episodes[i-1].Intervals[0].Interval.Start.UTC)
 		if gap <= 0 {
-			return cycleCount{}, &EstimationRefusal{Code: RefusalUnsupportedInput, Message: "sleep starts must increase in absolute time"}
+			return cycleCount{}, refuseSameStart()
 		}
 		gaps = append(gaps, gap)
 	}
-	result := cycleCount{indices: make([]int, len(episodes)), period: referencePeriod(gaps)}
+	period, measured := referencePeriod(gaps)
+	result := cycleCount{indices: make([]int, len(episodes)), period: period, measured: measured}
 	for i, gap := range gaps {
 		result.indices[i+1] = result.indices[i] + wholeCycles(gap, result.period)
 		if !countable(gap, result.period) {
@@ -456,8 +500,8 @@ func countCycles(episodes []domain.SleepSession) (cycleCount, error) {
 }
 
 // referencePeriod is the middle of the gaps that can only be one cycle, or a
-// day when there are too few of them to say.
-func referencePeriod(gaps []time.Duration) time.Duration {
+// day when there are too few of them to say, and which of the two it is.
+func referencePeriod(gaps []time.Duration) (time.Duration, bool) {
 	var single []float64
 	for _, gap := range gaps {
 		if gap >= singleCycleMinimum && gap <= singleCycleMaximum {
@@ -465,9 +509,9 @@ func referencePeriod(gaps []time.Duration) time.Duration {
 		}
 	}
 	if len(single) < singleCycleGapsNeeded {
-		return 24 * time.Hour
+		return 24 * time.Hour, false
 	}
-	return hoursDuration(median(single))
+	return hoursDuration(median(single)), true
 }
 
 func wholeCycles(gap, period time.Duration) int {
@@ -486,6 +530,37 @@ func countable(gap, period time.Duration) bool {
 	return cycles <= maximumCycleStep && math.Abs(ratio-float64(cycles)) <= cycleTolerance
 }
 
+// refuseGap says why a gap stops the forecast, and how far the nights since it
+// have come toward one. A gap with no room for a whole cycle hides no night:
+// the sleeps on either side simply began too far apart. Asking for "the nights
+// in between" then sends a person looking for something that is not there.
+func refuseGap(gap, period time.Duration, since, needed int) *EstimationRefusal {
+	refusal := &EstimationRefusal{Code: RefusalAmbiguousCycleIndex}
+	if gap.Hours() < period.Hours()*(2-cycleTolerance) {
+		refusal.Code = RefusalUnsettledRhythm
+		refusal.Message = fmt.Sprintf("Two recent sleeps began %s apart, which is too far from your usual rhythm to look ahead from.", gapWords(gap))
+	} else {
+		refusal.Message = fmt.Sprintf("Two recorded nights are %s apart, and how many sleeps came between them cannot be told.", gapWords(gap))
+	}
+	if since < needed {
+		refusal.Episodes, refusal.MinimumEpisodes = since, needed
+		refusal.Message += fmt.Sprintf(" %d of the %d nights needed are recorded since.", since, needed)
+	}
+	return refusal
+}
+
+func refuseSameStart() *EstimationRefusal {
+	return &EstimationRefusal{Code: RefusalConflictingObservations, Message: "Two recorded sleeps begin at the same time."}
+}
+
+// gapWords is a gap as a person would say it: hours up to two days, then days.
+func gapWords(gap time.Duration) string {
+	if gap < 60*time.Hour {
+		return fmt.Sprintf("about %.0f hours", gap.Hours())
+	}
+	return fmt.Sprintf("about %.0f days", gap.Hours()/24)
+}
+
 // cycleIndices numbers each sleep start by its cycle, and refuses when any
 // gap cannot be counted.
 func cycleIndices(episodes []domain.SleepSession) ([]int, error) {
@@ -494,10 +569,7 @@ func cycleIndices(episodes []domain.SleepSession) ([]int, error) {
 		return nil, err
 	}
 	if counted.uncountedAt > 0 {
-		return nil, &EstimationRefusal{
-			Code:    RefusalAmbiguousCycleIndex,
-			Message: fmt.Sprintf("cannot identify missing sleep cycles across a %.1f-hour gap", counted.uncountedGap.Hours()),
-		}
+		return nil, refuseGap(counted.uncountedGap, counted.period, 0, 0)
 	}
 	return counted.indices, nil
 }
@@ -505,13 +577,10 @@ func cycleIndices(episodes []domain.SleepSession) ([]int, error) {
 // cycleStep counts the cycles in one gap against a known period.
 func cycleStep(delta, period time.Duration) (int, error) {
 	if delta <= 0 {
-		return 0, &EstimationRefusal{Code: RefusalUnsupportedInput, Message: "sleep starts must increase in absolute time"}
+		return 0, refuseSameStart()
 	}
 	if !countable(delta, period) {
-		return 0, &EstimationRefusal{
-			Code:    RefusalAmbiguousCycleIndex,
-			Message: fmt.Sprintf("cannot identify missing sleep cycles across a %.1f-hour gap", delta.Hours()),
-		}
+		return 0, refuseGap(delta, period, 0, 0)
 	}
 	return wholeCycles(delta, period), nil
 }

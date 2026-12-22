@@ -81,6 +81,7 @@ var fixtureManifest = []fixtureSpec{
 	{"v2/medication-event-set", ManifestEntry{Version: "v2", Name: "medication-event-set.json", Schema: "medication-event-set.schema.json"}},
 	{"v2/medication-data-export", ManifestEntry{Version: "v2", Name: "medication-data-export.json", Schema: "medication-data-export.schema.json"}},
 	{"v2/companion", ManifestEntry{Version: "v2", Name: "companion.json", Schema: "companion.schema.json"}},
+	{"v2/companion-moved", ManifestEntry{Version: "v2", Name: "companion-moved.json", Schema: "companion.schema.json"}},
 	{"v2/companion-refused", ManifestEntry{Version: "v2", Name: "companion-refused.json", Schema: "companion.schema.json"}},
 }
 
@@ -1568,6 +1569,7 @@ func Build() ([]File, error) {
 		"v1/sync-android-source-presence": androidSourcePresenceFixture(),
 		"v2/companion":                    companionFixture(false),
 		"v1/sleep-review":                 sleepReviewFixture(),
+		"v2/companion-moved":              movedCompanionFixture(),
 		"v2/companion-refused":            companionFixture(true),
 		"v1/sync-erase":                   syncEraseFixture,
 		"v1/task-set":                     taskSetFixture,
@@ -1762,10 +1764,25 @@ func sleepReviewFixture() map[string]any {
 	}
 }
 
+// movedCompanionFixture is a forecast after a sleep that began far from the
+// rhythm: a wide first window, low confidence, and the note that says why.
+func movedCompanionFixture() map[string]any {
+	result := companionFixture(false)
+	note := "Your last sleep began about 10 hours later than your rhythm. It is too soon to say whether your rhythm moved with it, so these times allow for both."
+	result["note"] = note
+	result["confidence"] = map[string]any{"level": "low", "reasons": []string{note}}
+	result["forecasts"] = []any{map[string]any{
+		"predicted_sleep_window":  map[string]any{"start_at": "2026-09-03T03:00:00Z", "end_at": "2026-09-03T23:00:00Z", "zone_id": "UTC"},
+		"predicted_waking_window": map[string]any{"start_at": "2026-09-03T12:00:00Z", "end_at": "2026-09-04T15:00:00Z", "zone_id": "UTC"},
+	}}
+	result["waking_until"] = "2026-09-03T15:00:00Z"
+	return result
+}
+
 func companionFixture(refused bool) map[string]any {
 	result := map[string]any{
 		"schema_version": "v2", "contains_synthetic_data": true, "source_cursor": 2, "generated_at": "2026-09-02T12:00:00Z", "valid_until": "2026-09-02T12:15:00Z",
-		"algorithm_version": "theil-sen-sleep-start/v2", "provenance": "self_hosted_synced_sleep", "status": "estimated",
+		"algorithm_version": "theil-sen-sleep-start/v3", "provenance": "self_hosted_synced_sleep", "status": "estimated",
 		"freshness":  map[string]any{"state": "current", "reason": "", "explanation": "Based on recent synced sleep."},
 		"confidence": map[string]any{"level": "medium", "reasons": []string{"Synthetic contract example with explicit uncertainty."}},
 		"forecasts": []any{map[string]any{
@@ -1778,8 +1795,9 @@ func companionFixture(refused bool) map[string]any {
 	if refused {
 		delete(result, "waking_until")
 		result["status"] = "refused"
-		result["refusal"] = map[string]any{"code": "insufficient_data", "message": "More usable sleep history is needed."}
-		result["freshness"] = map[string]any{"state": "withheld", "reason": "insufficient_data", "explanation": "More usable sleep history is needed."}
+		message := "ZeitBoard needs 7 nights of main sleep to look ahead, and has 1 so far."
+		result["refusal"] = map[string]any{"code": "insufficient_data", "message": message}
+		result["freshness"] = map[string]any{"state": "withheld", "reason": "insufficient_data", "explanation": message}
 		result["forecasts"] = []any{}
 		delete(result, "confidence")
 	}

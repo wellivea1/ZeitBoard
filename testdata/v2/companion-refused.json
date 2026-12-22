@@ -1,9 +1,9 @@
 {
-  "algorithm_version": "theil-sen-sleep-start/v2",
+  "algorithm_version": "theil-sen-sleep-start/v3",
   "contains_synthetic_data": true,
   "forecasts": [],
   "freshness": {
-    "explanation": "More usable sleep history is needed.",
+    "explanation": "ZeitBoard needs 7 nights of main sleep to look ahead, and has 1 so far.",
     "reason": "insufficient_data",
     "state": "withheld"
   },
@@ -11,7 +11,7 @@
   "provenance": "self_hosted_synced_sleep",
   "refusal": {
     "code": "insufficient_data",
-    "message": "More usable sleep history is needed."
+    "message": "ZeitBoard needs 7 nights of main sleep to look ahead, and has 1 so far."
   },
   "schema_version": "v2",
   "sleep": [

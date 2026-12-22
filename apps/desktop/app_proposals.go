@@ -255,7 +255,7 @@ func (a *App) buildLocalProposals(now time.Time) (localProposalBuild, error) {
 		return localProposalBuild{}, err
 	}
 	if state.Status != "estimated" {
-		result.dto.Unplaced = unplacedForUnavailableEstimate(tasks)
+		result.dto.Unplaced = unplacedForUnavailableEstimate(tasks, state)
 		return result, nil
 	}
 

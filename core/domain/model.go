@@ -251,9 +251,22 @@ type PhaseEstimate struct {
 	PredictedSleepWindows    []AvailabilityWindow `json:"predictedSleepWindows"`
 	PredictedWakingWindows   []AvailabilityWindow `json:"predictedWakingWindows"`
 	Confidence               InferenceConfidence  `json:"confidence"`
-	InputSessionIDs          []SleepSessionID     `json:"inputSessionIds"`
-	AlgorithmVersion         string               `json:"algorithmVersion"`
-	CreatedAt                time.Time            `json:"createdAt"`
+	// Shift is set when the newest sleeps sit too far from the rhythm before
+	// them for one count to span both.
+	Shift            *RhythmShift     `json:"shift,omitempty"`
+	InputSessionIDs  []SleepSessionID `json:"inputSessionIds"`
+	AlgorithmVersion string           `json:"algorithmVersion"`
+	CreatedAt        time.Time        `json:"createdAt"`
+}
+
+// RhythmShift is how far the newest sleeps began from the rhythm before them.
+// Whether the rhythm moved with them is not known at once, so the forecast
+// allows for both until more nights settle it.
+type RhythmShift struct {
+	// Offset is positive when they began later than the rhythm.
+	Offset time.Duration `json:"offset"`
+	// Nights is how many of the newest sleeps keep the new times.
+	Nights int `json:"nights"`
 }
 
 type CalendarEvent struct {

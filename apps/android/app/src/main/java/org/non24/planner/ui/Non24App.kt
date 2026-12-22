@@ -493,7 +493,7 @@ private fun NowDial(state: AppUiState, companion: CompanionState, connected: Boo
             projection != null && !projection.isCurrentSnapshot(now) ->
                 "Cached forecast. Its current-state assessment has expired or the server clock differs; connect to refresh."
             projection != null && projection.freshness != "current" -> projection.freshnessExplanation
-            else -> null
+            else -> projection?.note
         }
         if (lead.isNotEmpty()) {
             Text(

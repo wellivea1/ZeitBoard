@@ -181,10 +181,15 @@ type OverviewDTO struct {
 	// sleep interval did not contain now, so it survived indefinitely.
 	Freshness FreshnessDTO `json:"freshness"`
 
-	// Progress counts the way to a first estimate while there is none: the
-	// nights the estimator can use and how many it needs. It is absent once
-	// there is an estimate, and for refusals more nights alone do not resolve.
+	// Progress counts the way to an estimate while there is none: the nights
+	// that count toward one, and how many it needs. After a gap or a jump they
+	// are the nights since. It is absent once there is an estimate, and for a
+	// refusal that more nights alone do not resolve.
 	Progress *EstimateProgressDTO `json:"progress,omitempty"`
+
+	// ForecastNote is what the owner should know about this forecast, as every
+	// surface says it: that their last sleeps began far from the rhythm.
+	ForecastNote string `json:"forecastNote,omitempty"`
 }
 
 type EstimateProgressDTO struct {
@@ -709,6 +714,12 @@ func (a *App) GetOverview() (OverviewDTO, error) {
 			return OverviewDTO{}, err
 		}
 		overview.Freshness = freshnessDTO(assessFreshness(state, now))
+		// Nor does it carry these two, which the same records also give here.
+		if overview.Status == "estimated" {
+			overview.ForecastNote = estimation.ForecastNote(state.Estimate)
+		} else {
+			overview.Progress = estimateProgress(state)
+		}
 		return overview, nil
 	}
 	return a.localOverview(ctx, now)
@@ -726,10 +737,10 @@ func (a *App) localOverview(ctx context.Context, now time.Time) (OverviewDTO, er
 	if !ok {
 		return overviewUnavailable(localEstimateState{
 			Status:  "refused",
-			Message: "Need at least seven usable principal sleep entries before estimating rhythm.",
+			Message: nightsNeeded,
 			Refusal: &estimation.EstimationRefusal{
 				Code:            estimation.RefusalInsufficientData,
-				Message:         "need at least 7 usable principal sleep episodes",
+				Message:         nightsNeeded,
 				MinimumEpisodes: estimation.DefaultConfig().MinimumEpisodes,
 			},
 		}, now), nil
@@ -810,6 +821,7 @@ func (a *App) localOverview(ctx context.Context, now time.Time) (OverviewDTO, er
 		// reports the age of the evidence, which is the useful fact.
 		UpdatedLabel: analysisUpdatedLabel(state),
 		Freshness:    freshnessDTO(assessment),
+		ForecastNote: estimation.ForecastNote(state.Estimate),
 	}, nil
 }
 
@@ -894,7 +906,7 @@ func (a *App) localRhythm(ctx context.Context, now time.Time) (estimation.Rhythm
 		return estimation.RhythmProjection{}, err
 	}
 	if state.Status != "estimated" {
-		return emptyRhythmProjection(state, now), nil
+		return rhythmWithoutEstimate(state, "local", state.Status, state.Refusal, state.Message, now), nil
 	}
 	projection, err := (estimation.RobustEstimator{Clock: displayClock()}).Project(ctx, state.Sessions, now)
 	if err != nil {
@@ -1165,23 +1177,32 @@ func (a *App) requireStore() (*storage.Store, error) {
 	return a.store, nil
 }
 
-func overviewUnavailable(state localEstimateState, now time.Time) OverviewDTO {
-	title := "No sleep entries yet"
-	message := state.Message
-	if message == "" {
-		message = "Add at least seven principal sleep episodes before the app estimates a rhythm."
-	}
-	if state.Status == "refused" {
-		title = "Need more sleep data"
-	} else if state.Status == "unavailable" {
-		title = "Local storage unavailable"
-	}
-	var progress *EstimateProgressDTO
+// nightsNeeded is said where there is nothing to count yet.
+const nightsNeeded = "ZeitBoard looks ahead once it has seven nights of main sleep."
+
+// estimateProgress is how far the records have come toward a forecast: the
+// nights that count, and how many one needs. It is nil when more nights alone
+// would not bring one.
+func estimateProgress(state localEstimateState) *EstimateProgressDTO {
 	switch {
 	case state.Status == "empty":
-		progress = &EstimateProgressDTO{Needed: estimation.DefaultConfig().MinimumEpisodes}
-	case state.Refusal != nil && state.Refusal.Code == estimation.RefusalInsufficientData && state.Refusal.MinimumEpisodes > 0:
-		progress = &EstimateProgressDTO{Nights: state.Refusal.Episodes, Needed: state.Refusal.MinimumEpisodes}
+		return &EstimateProgressDTO{Needed: estimation.DefaultConfig().MinimumEpisodes}
+	case state.Refusal != nil && state.Refusal.MinimumEpisodes > 0:
+		return &EstimateProgressDTO{Nights: state.Refusal.Episodes, Needed: state.Refusal.MinimumEpisodes}
+	}
+	return nil
+}
+
+func overviewUnavailable(state localEstimateState, now time.Time) OverviewDTO {
+	title := "No sleep recorded yet"
+	message := state.Message
+	if message == "" {
+		message = nightsNeeded
+	}
+	if state.Status == "refused" {
+		title = "No forecast yet"
+	} else if state.Status == "unavailable" {
+		title = "Your records could not be read"
 	}
 	return OverviewDTO{
 		EstimateSource:           "local",
@@ -1190,8 +1211,8 @@ func overviewUnavailable(state localEstimateState, now time.Time) OverviewDTO {
 		Refusal:                  refusalDTO(state.Refusal, message),
 		CurrentEstimatedState:    title,
 		TimeSinceWake:            "Not available",
-		PredictedNextSleepWindow: "Not enough local data",
-		DriftEstimate:            "Not enough local data",
+		PredictedNextSleepWindow: "No forecast yet",
+		DriftEstimate:            "No forecast yet",
 		Confidence:               string(domain.ConfidenceLow),
 		ConfidenceReasons:        []string{message},
 		NextUsefulTaskWindow:     "No reliable proposal",
@@ -1200,23 +1221,25 @@ func overviewUnavailable(state localEstimateState, now time.Time) OverviewDTO {
 		FixtureMode:              false,
 		Disclaimer:               disclaimer,
 		UpdatedLabel:             analysisUpdatedLabel(state),
-		Progress:                 progress,
+		Progress:                 estimateProgress(state),
 	}
 }
 
-func emptyRhythmProjection(state localEstimateState, now time.Time) estimation.RhythmProjection {
-	message := state.Message
+// rhythmWithoutEstimate is the Rhythm screen while there is no forecast: why,
+// and the recorded nights. They are the owner's own, and a forecast that cannot
+// be made is no reason to hide them.
+func rhythmWithoutEstimate(state localEstimateState, source, status string, refusal *estimation.EstimationRefusal, message string, now time.Time) estimation.RhythmProjection {
 	if message == "" {
-		message = "Add at least seven principal sleep episodes before the app estimates a rhythm."
+		message = nightsNeeded
 	}
 	localNow := now.In(locationOrUTC(localZoneID()))
 	return estimation.RhythmProjection{
 		FixtureMode:     false,
-		EstimateSource:  "local",
-		Status:          state.Status,
-		Refusal:         state.Refusal,
+		EstimateSource:  source,
+		Status:          status,
+		Refusal:         refusal,
 		ActogramSummary: message,
-		ObservedRows:    []estimation.RhythmBand{},
+		ObservedRows:    (estimation.RobustEstimator{Clock: displayClock()}).RecordedRows(state.Sessions),
 		ForecastRows:    []estimation.RhythmBand{},
 		Now: estimation.RhythmNow{
 			Label:     "now",
@@ -1533,7 +1556,39 @@ func latestPrincipalSession(sessions []domain.SleepSession) (domain.SleepSession
 	return domain.SleepSession{}, false
 }
 
-func unplacedForUnavailableEstimate(tasks []domain.FlexibleTask) []UnplacedDTO {
+// planningNextStep is what brings suggested times when there is no forecast to
+// plan with. It says what the refusal says: asking someone with a month of
+// nights on record to add seven sends them looking for a fault of their own.
+func planningNextStep(state localEstimateState) string {
+	more := "more nights"
+	if progress := estimateProgress(state); progress != nil {
+		if left := progress.Needed - progress.Nights; left == 1 {
+			more = "one more night"
+		} else {
+			more = fmt.Sprintf("%d more nights", left)
+		}
+	}
+	if state.Refusal == nil {
+		if state.Status == "empty" {
+			return "Record " + more + " of main sleep, and suggested times begin."
+		}
+		return "Suggested times return once your records can be read."
+	}
+	switch state.Refusal.Code {
+	case estimation.RefusalInsufficientData:
+		return "Record " + more + " of main sleep, and suggested times begin."
+	case estimation.RefusalUnsettledRhythm:
+		return "Nothing is missing. Keep recording: suggested times return within " + more + "."
+	case estimation.RefusalAmbiguousCycleIndex:
+		return "Add the nights missing from your log, or record " + more + ", and suggested times return."
+	case estimation.RefusalConflictingObservations:
+		return "Settle the two sleeps that disagree in your log, and suggested times return."
+	default:
+		return "Check your recent nights for a wrong date or time, and suggested times return."
+	}
+}
+
+func unplacedForUnavailableEstimate(tasks []domain.FlexibleTask, state localEstimateState) []UnplacedDTO {
 	result := make([]UnplacedDTO, 0, len(tasks))
 	for _, task := range tasks {
 		result = append(result, UnplacedDTO{
@@ -1541,7 +1596,7 @@ func unplacedForUnavailableEstimate(tasks []domain.FlexibleTask) []UnplacedDTO {
 			Title:      task.Title,
 			Reason:     unplacedReasonLabel(scheduling.ReasonEstimateUnavailable),
 			ReasonCode: string(scheduling.ReasonEstimateUnavailable),
-			NextAction: "Add at least seven principal sleep entries before planning.",
+			NextAction: planningNextStep(state),
 		})
 	}
 	return result
@@ -1647,13 +1702,13 @@ func reasonLabels(codes []string) []string {
 func unplacedReasonLabel(reason scheduling.UnplacedReason) string {
 	switch reason {
 	case scheduling.ReasonNoAvailableInterval:
-		return "No open window fits before its limits"
+		return "No free time fits inside its limits"
 	case scheduling.ReasonOutsideForecastHorizon:
-		return "Falls outside the forecast horizon"
+		return "It falls after the forecast ends"
 	case scheduling.ReasonEstimateUnavailable:
-		return "No current estimate to plan against"
+		return "There is no forecast to plan with yet"
 	default:
-		return "The task constraints conflict"
+		return "Its limits rule each other out"
 	}
 }
 

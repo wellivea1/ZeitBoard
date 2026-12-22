@@ -28,60 +28,49 @@ export function estimateSourceLabel(source: EstimateSource, hasEstimate: boolean
   return "Sample data";
 }
 
-/** The estimator's own message, quoted once and ending with one full stop. */
-export function inEstimatorWords(message: string): string {
-  return `In the estimator's words: ${message.trim().replace(/[.\s]+$/, "")}.`;
+// The service says why there is no forecast in a sentence of its own, which
+// every screen shows as it is. What to do about it depends on the reason.
+export function explainRefusal(refusal: Refusal): RefusalExplanation {
+  return { sentence: refusal.message, next: nextStep(refusal.code) };
 }
 
-// Each refusal the estimator can give, with the step most likely to resolve
-// it. A shortage of nights is resolved by more nights; the rest say what went
-// wrong.
-export function explainRefusal(refusal: Refusal): RefusalExplanation {
-  switch (refusal.code) {
+function nextStep(code: string): NextStep {
+  switch (code) {
     case "insufficient_data":
       return {
-        sentence: "There are not enough nights yet to draw a forecast.",
-        next: {
-          title: "Add more nights",
-          body: "Record tonight, or enter nights you remember.",
-          link: { href: "#/log/sleep/add", label: "Add a past night" },
-        },
+        title: "Add more nights",
+        body: "Record tonight, or enter nights you remember.",
+        link: { href: "#/log/sleep/add", label: "Add a past night" },
       };
     case "ambiguous_cycle_index":
       return {
-        sentence: "Two of your recorded sleeps are too far apart to count the cycles between them.",
-        next: {
-          title: "Fill the gap",
-          body: "Add the nights in between, if you remember them.",
-          link: { href: "#/log/sleep/add", label: "Add a past night" },
-        },
+        title: "Fill the gap",
+        body: "Add any nights you remember from it. If you cannot, the forecast returns as you record more.",
+        link: { href: "#/log/sleep/add", label: "Add a past night" },
       };
-    case "unsupported_input":
+    case "unsettled_rhythm":
       return {
-        sentence: "Your records give a pattern this estimator has not been checked on.",
-        next: {
-          title: "Look over recent nights",
-          body: "A date or time typed wrongly can cause this.",
-          link: { href: "#/log/sleep", label: "Open the sleep log" },
-        },
+        title: "Keep recording",
+        body: "Nothing is missing from your records, and the forecast returns as your nights settle. If a date or time was typed wrongly, correcting it brings it back at once.",
+        link: { href: "#/log/sleep", label: "Check recent nights" },
       };
     case "conflicting_observations":
       return {
-        sentence: "Some of your records disagree with each other.",
-        next: {
-          title: "Settle which is right",
-          body: "Review the nights that overlap in the sleep log.",
-          link: { href: "#/log/sleep", label: "Open the sleep log" },
-        },
+        title: "Settle which is right",
+        body: "Look at the nights that overlap in your sleep log.",
+        link: { href: "#/log/sleep", label: "Open the sleep log" },
+      };
+    case "unsupported_input":
+      return {
+        title: "Check recent nights",
+        body: "A date or time typed wrongly can cause this.",
+        link: { href: "#/log/sleep", label: "Open the sleep log" },
       };
     default:
       return {
-        sentence: refusal.message,
-        next: {
-          title: "Look over your records",
-          body: "Nothing saved has changed.",
-          link: { href: "#/log/sleep", label: "Open the sleep log" },
-        },
+        title: "Look over your records",
+        body: "Nothing saved has changed.",
+        link: { href: "#/log/sleep", label: "Open the sleep log" },
       };
   }
 }

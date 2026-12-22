@@ -50,6 +50,7 @@
           "enum": [
             "insufficient_data",
             "ambiguous_cycle_index",
+            "unsettled_rhythm",
             "conflicting_observations",
             "unsupported_input",
             "correction_review_required",
@@ -104,6 +105,12 @@
     "waking_until": {
       "description": "Where the waking stretch under way at generated_at stops being the likely state: the latest time the next sleep is likely to begin. Sent only with an estimate, and left out when sleep may already have begun.",
       "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "note": {
+      "description": "What the owner should know about this forecast, in a sentence or two to be shown as they are: that the last sleeps began far from the rhythm before them, and what the forecast makes of it. Sent only with an estimate.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 240
     },
     "forecasts": {
       "type": "array",
@@ -209,7 +216,14 @@
       },
       "required": ["refusal"],
       "not": {
-        "required": ["confidence"]
+        "anyOf": [
+          {
+            "required": ["confidence"]
+          },
+          {
+            "required": ["note"]
+          }
+        ]
       }
     }
   ]

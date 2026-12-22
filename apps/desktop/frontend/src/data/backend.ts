@@ -153,6 +153,9 @@ function normalizeWailsOverview(value: unknown): OverviewData | undefined {
       detail: "Trusted views contain only explicitly allowlisted fields",
     },
     updatedLabel: asString(value.updatedLabel) ?? "Updated from the local service just now",
+    ...(status === "estimated" && asString(value.forecastNote)
+      ? { forecastNote: asString(value.forecastNote) }
+      : {}),
     ...(status !== "estimated" && normalizeProgress(value.progress)
       ? { progress: normalizeProgress(value.progress) }
       : {}),

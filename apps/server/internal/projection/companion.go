@@ -33,8 +33,11 @@ type CompanionResponse struct {
 	// the next sleep, so without this the companion has no window for the
 	// hours it is in, and draws the next sleep beginning sharply at its
 	// earliest plausible onset. Absent when sleep may already have begun.
-	WakingUntil *time.Time       `json:"waking_until,omitempty"`
-	Sleep       []CompanionSleep `json:"sleep"`
+	WakingUntil *time.Time `json:"waking_until,omitempty"`
+	// Note is what the owner should know about this forecast, as every
+	// surface says it: that their last sleeps began far from the rhythm.
+	Note  string           `json:"note,omitempty"`
+	Sleep []CompanionSleep `json:"sleep"`
 }
 
 type CompanionFreshness struct {
@@ -127,6 +130,7 @@ func (s Service) Companion(ctx context.Context, sessions []domain.SleepSession, 
 		until = until.UTC()
 		result.WakingUntil = &until
 	}
+	result.Note = estimation.ForecastNote(estimate)
 	for i, sleep := range estimate.PredictedSleepWindows {
 		if i >= len(estimate.PredictedWakingWindows) {
 			break

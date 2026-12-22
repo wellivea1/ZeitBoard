@@ -130,6 +130,9 @@ export function ActogramPanel({
   markers?: RhythmMarker[];
 }) {
   const [showForecast, setShowForecast] = useState(false);
+  const hasForecast = actogram.forecastRows.length > 0;
+  const hasNaps = actogram.observedRows.some((band) => band.kind === "nap");
+  const hasInferred = actogram.observedRows.some((band) => band.kind === "inferred");
   const layout = actogramLayout(actogram, markers, showForecast);
   const hiddenMarkerCount = markers.length - layout.markers.length;
   const presentMarkerKinds = (
@@ -153,16 +156,18 @@ export function ActogramPanel({
           <p className="section-kicker">Recent cycles</p>
           <h2 id="actogram-title">Double-plot actogram</h2>
         </div>
-        <div className="actogram-controls">
-          <label>
-            <input
-              type="checkbox"
-              checked={showForecast}
-              onChange={(event) => setShowForecast(event.target.checked)}
-            />{" "}
-            Show forecast
-          </label>
-        </div>
+        {hasForecast && (
+          <div className="actogram-controls">
+            <label>
+              <input
+                type="checkbox"
+                checked={showForecast}
+                onChange={(event) => setShowForecast(event.target.checked)}
+              />{" "}
+              Show forecast
+            </label>
+          </div>
+        )}
       </div>
 
       <div className="actogram-chart" role="group" aria-label={actogram.summary}>
@@ -193,14 +198,23 @@ export function ActogramPanel({
 
       <div className="actogram-footer">
         <span>
-          <i className="legend-observed" /> Observed
+          <i className="legend-observed" /> Recorded sleep
         </span>
-        <span>
-          <i className="legend-inferred" /> Inferred
-        </span>
-        <span>
-          <i className="legend-forecast" /> Predicted
-        </span>
+        {hasNaps && (
+          <span>
+            <i className="legend-nap" /> Nap
+          </span>
+        )}
+        {hasInferred && (
+          <span>
+            <i className="legend-inferred" /> Estimated from activity
+          </span>
+        )}
+        {hasForecast && (
+          <span>
+            <i className="legend-forecast" /> Forecast
+          </span>
+        )}
         <span>
           <i className="legend-now" /> Now
         </span>
@@ -214,7 +228,7 @@ export function ActogramPanel({
             ))}
           </span>
         )}
-        <p>Approximate. Forecast widens with time and is shown as ranges, not hard lines.</p>
+        {hasForecast && <p>Each forecast sleep is a range, and the range grows with distance.</p>}
         {hiddenMarkerCount > 0 && (
           <p className="actogram-marker-note">
             {hiddenMarkerCount} context {hiddenMarkerCount === 1 ? "marker falls" : "markers fall"}{" "}

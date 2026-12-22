@@ -156,8 +156,19 @@ describe("the lead sentence", () => {
       "None of your records count yet. ZeitBoard needs 7 nights of main sleep.",
     );
     expect(text(leadParts({ ...awake, status: "refused" }, outlook, now))).toBe(
-      "Your records do not give a forecast yet.",
+      "There is not enough recorded sleep to look ahead yet.",
     );
+    // A jump or a gap is not a shortage of nights, so the count is not the point.
+    const refusal = { code: "unsettled_rhythm", message: "Two recent sleeps began far apart." };
+    expect(
+      text(
+        leadParts(
+          { ...awake, status: "refused", refusal, progress: { nights: 3, needed: 7 } },
+          outlook,
+          now,
+        ),
+      ),
+    ).toBe("There is no forecast just now.");
   });
 
   it("rounds long waking stretches to the hour", () => {

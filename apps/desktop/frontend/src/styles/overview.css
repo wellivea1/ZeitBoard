@@ -44,6 +44,18 @@
   color: var(--ink);
 }
 
+/* Why this forecast is not an ordinary one, under the sentence it explains. */
+.lead-note {
+  max-width: 46em;
+  margin: 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--accent);
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: 17px;
+  line-height: 1.45;
+}
+
 .lead-meta {
   margin: 0;
   display: flex;
@@ -298,10 +310,8 @@
   line-height: 1.45;
 }
 
-.home-setup-blocked .home-setup-detail {
-  color: var(--muted);
-  font-family: var(--font-sans);
-  font-size: var(--type-label);
+.home-setup-blocked .home-more {
+  justify-self: start;
 }
 
 .home-ways {
