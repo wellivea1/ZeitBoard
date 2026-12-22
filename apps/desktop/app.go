@@ -1715,7 +1715,7 @@ func rhythmContext(
 			}
 			offset := proposal.Window.Start.UTC.Sub(window.Interval.Start.UTC)
 			if offset < 5*time.Minute {
-				return "around when you are likely to wake"
+				return "soon after you are likely to wake"
 			}
 			return "about " + roundedDuration(offset) + " after you are likely to wake"
 		}

@@ -14,7 +14,7 @@ function NavigationLink({ item, active }: { item: NavItem; active: boolean }) {
       className="nav-link"
       data-active={active}
       href={`#/${item.id}`}
-      aria-label={item.badge ? `${item.label}, ${item.badge} pending` : item.label}
+      aria-label={item.badge ? `${item.label}, ${item.badge} waiting` : item.label}
       aria-current={active ? "page" : undefined}
     >
       {item.label}

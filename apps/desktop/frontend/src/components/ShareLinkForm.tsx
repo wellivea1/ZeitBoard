@@ -148,7 +148,7 @@ export function ShareLinkForm({
       </label>
 
       <fieldset className="sharing-grants">
-        <legend>What this link may do</legend>
+        <legend>What people with this link can do</legend>
         <label>
           <input
             type="checkbox"

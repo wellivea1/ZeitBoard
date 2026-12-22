@@ -32,10 +32,8 @@ export function MedicationFeasibility({
   reminderMessage: string;
 }) {
   const scheduled = medications.filter((medication) => medication.schedule !== undefined);
-  const collisions = scheduled.reduce(
-    (total, medication) => total + (medication.schedule?.forecast.collisionCount ?? 0),
-    0,
-  );
+  const total = (count: "collisionCount" | "coveredCount" | "outsideHorizonCount") =>
+    scheduled.reduce((sum, medication) => sum + (medication.schedule?.forecast[count] ?? 0), 0);
 
   return (
     // Occasional reading, so it opens on request. The summary still says
@@ -46,9 +44,13 @@ export function MedicationFeasibility({
         <span>
           {scheduled.length === 0
             ? "No set times"
-            : `Next 14 days: ${
-                collisions === 0 ? "none in likely sleep" : `${collisions} in likely sleep`
-              }`}
+            : total("coveredCount") === 0
+              ? "Nothing to compare with yet"
+              : `${total("collisionCount") || "None"} in likely sleep ${
+                  total("outsideHorizonCount") > 0
+                    ? "as far as the forecast reaches"
+                    : "in the next 14 days"
+                }`}
         </span>
       </summary>
 

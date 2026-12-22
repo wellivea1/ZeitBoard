@@ -240,7 +240,7 @@ export function clinicalChartLayout(
       stroke: track,
       width: 1,
     });
-    if (row.noData) text("no data", trackX + 6, top + 13, font(10), muted);
+    if (row.noData) text("none recorded", trackX + 6, top + 13, font(10), muted);
     for (const segment of row.sleep) {
       const style = sleepStyles[segment.kind] ?? { fill: muted };
       shapes.push({

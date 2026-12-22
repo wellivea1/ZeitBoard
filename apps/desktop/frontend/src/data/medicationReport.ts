@@ -333,7 +333,7 @@ function normalizeRow(value: unknown): MedicationClinicalActogramRow | undefined
     typeof value.noData !== "boolean" ||
     sleep.some((item) => !item) ||
     annotations.some((item) => !item) ||
-    value.noData !== sleep.every((item) => item?.repeat || item?.kind === "forecast")
+    (value.noData && !withoutRecordedSleep(sleep as MedicationClinicalSleepSegment[]))
   ) {
     return undefined;
   }
@@ -346,6 +346,16 @@ function normalizeRow(value: unknown): MedicationClinicalActogramRow | undefined
     sleep: sleep as MedicationClinicalSleepSegment[],
     annotations: annotations as MedicationClinicalAnnotation[],
   };
+}
+
+/** A forecast, or the next day's night drawn again, is not a record of this day. */
+function withoutRecordedSleep(sleep: MedicationClinicalSleepSegment[]): boolean {
+  return sleep.every((segment) => segment.repeat || segment.kind === "forecast");
+}
+
+/** The date a day before an instant, in UTC: earlier than its date in any zone. */
+function dayBefore(instant: string): string {
+  return new Date(Date.parse(instant) - 86_400_000).toISOString().slice(0, 10);
 }
 
 function normalizeDriftPoint(value: unknown): MedicationClinicalDriftPoint | undefined {
@@ -660,6 +670,12 @@ export function normalizeMedicationClinicalReport(
     ) ||
     countedSleepSegments !== observedSleepSegments ||
     countedNoDataRows !== noDataRows ||
+    // A day without a recorded sleep says so, unless its row had not begun when
+    // the report was made: that one is still to come.
+    normalizedRows.some(
+      (row) =>
+        !row.noData && withoutRecordedSleep(row.sleep) && row.civilDate < dayBefore(generatedAt),
+    ) ||
     countedMedicationEvents !== medicationEvents ||
     countedContextMarkers !== rhythmContextMarkers ||
     uniqueLegendKinds.size !== legendKinds.length ||

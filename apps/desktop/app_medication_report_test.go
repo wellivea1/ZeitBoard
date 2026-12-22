@@ -139,6 +139,62 @@ func TestMedicationClinicianReportUsesRealRecordsAndEnforcesRedaction(t *testing
 	}
 }
 
+// Found by using the app: a report made at 3 PM called that day "none
+// recorded", though its row, from 6 PM on, had not begun.
+func TestAReportDoesNotCallTonightADayWithoutRecords(t *testing.T) {
+	app := newTestApp(t)
+	app.nowFn = func() time.Time { return time.Date(2026, 7, 3, 15, 0, 0, 0, time.UTC) }
+	if _, err := app.AddSleepEntry(SleepEntryInput{StartLocal: "2026-07-01T22:00", EndLocal: "2026-07-02T06:00", ZoneID: "UTC", Classification: storage.SleepClassificationPrincipal}); err != nil {
+		t.Fatal(err)
+	}
+	report, err := app.GetMedicationClinicianReport(MedicationClinicalReportInput{RangeMode: "custom", FromDate: "2026-07-01", ToDate: "2026-07-03", ZoneID: "UTC", DayStartHour: 18})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := report.Actogram.Rows
+	if len(rows) != 3 || rows[0].NoData || !rows[1].NoData || rows[2].NoData {
+		t.Fatalf("days without records = %v, %v, %v; want only the second", rows[0].NoData, rows[1].NoData, rows[2].NoData)
+	}
+	if report.Summary.NoDataRows != 1 || report.Message != "1 of 3 days has no recorded sleep, and is shown empty." {
+		t.Fatalf("counted %d and said %q", report.Summary.NoDataRows, report.Message)
+	}
+	html, err := renderMedicationClinicalReportHTML(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(html, ">none recorded<") != 1 || strings.Count(html, "<td>No recorded sleep</td>") != 1 || strings.Count(html, "<td>Not yet</td>") != 1 {
+		t.Fatal("the printed report does not tell a day without records from one still to come")
+	}
+}
+
+// The printed key drew naps like nights and every dose in one colour, so a
+// clinician could not tell a dose taken from one skipped.
+func TestThePrintedKeyDrawsEachMarkAsTheChartDoes(t *testing.T) {
+	kinds := []string{"sleep_observed", "sleep_inferred", "sleep_nap", "forecast", "medication_taken", "medication_skipped", "medication_start", "context_travel"}
+	var report MedicationClinicalReportDTO
+	for _, kind := range kinds {
+		report.Actogram.Legend = append(report.Actogram.Legend, MedicationClinicalLegendDTO{Kind: kind, Label: "Key to " + kind})
+	}
+	report.Actogram.Rows = []MedicationClinicalActogramRowDTO{{CivilDate: "2026-07-01", DayLabel: "01 Wed", MonthLabel: "July 2026"}}
+	html, err := renderMedicationClinicalReportHTML(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range kinds {
+		drawn := `<line class="annotation ` + kind + `"`
+		if kind == "forecast" || strings.HasPrefix(kind, "sleep_") {
+			drawn = `<rect class="` + kind + `"`
+		}
+		key := strings.Index(html, "Key to "+kind)
+		if key < 0 || !strings.Contains(html[max(0, key-200):key], drawn) {
+			t.Errorf("the key to %s is not drawn as it is in the chart", kind)
+		}
+		if !strings.Contains(html, "."+kind+" {") && !strings.Contains(html, "."+kind+",") {
+			t.Errorf("%s has no style of its own", kind)
+		}
+	}
+}
+
 func TestMedicationClinicianReportSixPMAnchorKeepsOvernightSleepOnOneRow(t *testing.T) {
 	app := newTestApp(t)
 	app.nowFn = func() time.Time { return time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC) }
@@ -234,7 +290,11 @@ func TestMedicationClinicianReportDoublePlotShowsEachDayThenTheNext(t *testing.T
 		t.Fatal("export does not draw the double plot")
 	}
 	// Nine hours on the axis, each over its rule: midnight a quarter of a day in.
-	if strings.Count(html, "<text x=") != 9 || !strings.Contains(html, `<text x="30" y="7" text-anchor="middle">12 AM</text>`) || !strings.Contains(html, `<text x="120" y="7" text-anchor="middle">6 PM</text>`) {
+	// Bars, marks and hours are all placed in shares of the row, as the rules
+	// are. On a scale of their own they were squeezed into the middle of a wide
+	// page, and the rules marked the wrong hours.
+	if strings.Count(html, "<text x=") != 9 || strings.Contains(html, `viewBox="0 0 240`) ||
+		!strings.Contains(html, `<text x="12.5%" y="7pt" text-anchor="middle">12 AM</text>`) || !strings.Contains(html, `<text x="50%" y="7pt" text-anchor="middle">6 PM</text>`) {
 		t.Fatal("export axis labels are not placed on their hours")
 	}
 	table := html[strings.Index(html, "<table"):]

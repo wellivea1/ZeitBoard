@@ -511,3 +511,24 @@ func TestRemindersSayTheyAreUnavailableBeforeAnyIsOn(t *testing.T) {
 		t.Fatalf("with no notifications, status = %q, %q", status, message)
 	}
 }
+
+// The list wrote "21:00" beside a button that said "Usually at 9:00 PM".
+func TestSetTimesAreWrittenOnTheClockTheOwnerChose(t *testing.T) {
+	app := newTestApp(t)
+	schedule := storage.MedicationSchedule{Kind: storage.MedicationScheduleFixedClock, ZoneID: "America/New_York", CivilTimes: []string{"09:00", "21:30"}}
+	for preference, want := range map[string]string{
+		clock12: "9:00 AM, 9:30 PM, New York time",
+		clock24: "09:00, 21:30, New York time",
+	} {
+		current, err := app.GetClockSetting()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := app.SaveClockSetting(ClockSettingInput{Preference: preference, BaseRevision: current.Revision}); err != nil {
+			t.Fatal(err)
+		}
+		if got := medicationScheduleSummary(schedule); got != want {
+			t.Errorf("on the %s-hour clock the times read %q, want %q", preference, got, want)
+		}
+	}
+}

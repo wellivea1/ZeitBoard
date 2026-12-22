@@ -62,8 +62,12 @@ func renderMedicationClinicalReportHTML(report MedicationClinicalReportDTO) (str
 	}
 	view.DriftPoints, view.ObservedSegments, view.FitSegments, view.DriftBand = medicationReportHTMLDrift(report.Drift)
 	tmpl, err := template.New("clinician-report").Funcs(template.FuncMap{
-		"chartX": func(percent float64) float64 { return math.Round(percent*2.4*100) / 100 },
-		"chartW": func(percent float64) float64 { return math.Max(0.7, math.Round(percent*2.4*100)/100) },
+		// The chart is drawn in shares of its own width, as the rules behind it
+		// are, so a bar and the hour it reaches meet at any page size.
+		"chartX": func(percent float64) float64 { return math.Round(percent*100) / 100 },
+		"chartW": func(percent float64) float64 { return math.Max(0.3, math.Round(percent*100)/100) },
+		// A sleep is drawn as a bar; everything else in the chart is a line.
+		"isSleep": func(kind string) bool { return kind == "forecast" || strings.HasPrefix(kind, "sleep_") },
 		"title": func(value string) string {
 			if value == "" {
 				return ""
@@ -93,7 +97,7 @@ func medicationReportHTMLTicks(labels []string) []medicationReportHTMLTick {
 		}
 		x := 0.0
 		if len(labels) > 1 {
-			x = math.Round(float64(index)/float64(len(labels)-1)*240*100) / 100
+			x = math.Round(float64(index)/float64(len(labels)-1)*100*100) / 100
 		}
 		ticks = append(ticks, medicationReportHTMLTick{X: x, Anchor: anchor, Label: label})
 	}
@@ -200,27 +204,26 @@ const medicationClinicalReportTemplate = `<!doctype html>
     .month-heading h2 { flex: 1; margin: 0; }
     .axis { display: grid; grid-template-columns: 48pt 1fr; align-items: end; margin: 3pt 0; color: #5b6862; font-size: 7pt; }
     .axis svg.ticks { height: 8pt; }
-    .axis text { fill: #5b6862; font-size: 7px; }
+    .axis text { fill: #5b6862; font-size: 7pt; }
     .actogram-row { display: grid; grid-template-columns: 48pt 1fr; min-height: 13pt; border-top: .5pt solid #d8ddda; break-inside: avoid; }
     .actogram-row.weekend { background: #f4f6f5; }
     .actogram-row .date { padding: 1.5pt 4pt; font-size: 7.2pt; font-variant-numeric: tabular-nums; }
-    .actogram-row .track { border-left: .5pt solid #9ba7a1; background-image: linear-gradient(to right, transparent calc(25% - .25pt), #d9dfdc calc(25% - .25pt), #d9dfdc 25%, transparent 25%, transparent calc(50% - .25pt), #d9dfdc calc(50% - .25pt), #d9dfdc 50%, transparent 50%, transparent calc(75% - .25pt), #d9dfdc calc(75% - .25pt), #d9dfdc 75%, transparent 75%); }
-    .actogram-row .track.double { background-image: linear-gradient(to right, transparent calc(50% - .5pt), #9ba7a1 calc(50% - .5pt), #9ba7a1 50%, transparent 50%), repeating-linear-gradient(to right, transparent 0, transparent calc(12.5% - .25pt), #d9dfdc calc(12.5% - .25pt), #d9dfdc 12.5%); }
+    .actogram-row .track { border-left: .5pt solid #9ba7a1; background-image: linear-gradient(to right, transparent calc(25% - .75pt), #d9dfdc calc(25% - .75pt), #d9dfdc 25%, transparent 25%, transparent calc(50% - .75pt), #d9dfdc calc(50% - .75pt), #d9dfdc 50%, transparent 50%, transparent calc(75% - .75pt), #d9dfdc calc(75% - .75pt), #d9dfdc 75%, transparent 75%); }
+    .actogram-row .track.double { background-image: linear-gradient(to right, transparent calc(50% - .75pt), #9ba7a1 calc(50% - .75pt), #9ba7a1 50%, transparent 50%), repeating-linear-gradient(to right, transparent 0, transparent calc(12.5% - .75pt), #d9dfdc calc(12.5% - .75pt), #d9dfdc 12.5%); }
     svg { display: block; width: 100%; height: 12pt; overflow: visible; }
     rect.sleep_observed { fill: #315e91; }
     rect.sleep_inferred { fill: #9eb4c8; stroke: #315e91; stroke-width: .6; stroke-dasharray: 2 1; }
     rect.sleep_nap { fill: #6f8fae; }
     rect.forecast { fill: #d7e1ea; stroke: #758b9f; stroke-width: .6; stroke-dasharray: 2 1; }
-    line.annotation { stroke-width: 1.5; }
+    line.annotation { stroke-width: 1.5pt; }
     line.medication_taken { stroke: #255b46; }
     line.medication_skipped { stroke: #745b28; stroke-dasharray: 1.5 1; }
-    line.medication_start { stroke: #4e3e78; stroke-width: 2; }
+    line.medication_start { stroke: #4e3e78; stroke-width: 2pt; }
     line.context_travel, line.context_illness, line.context_disruption, line.context_forced_schedule { stroke: #7a4d3a; }
-    .no-data { fill: #6a756f; font-size: 7px; }
+    .no-data { fill: #6a756f; font-size: 7pt; }
     .legend { display: flex; flex-wrap: wrap; gap: 5pt 12pt; margin: 7pt 0 0; padding-top: 5pt; border-top: .5pt solid #9ba7a1; font-size: 7.5pt; }
-    .legend span::before { content: ""; display: inline-block; width: 10pt; height: 4pt; margin-right: 4pt; background: #315e91; vertical-align: middle; }
-    .legend .medication_taken::before, .legend .medication_skipped::before, .legend .medication_start::before, .legend [class^="context_"]::before { width: 1.5pt; height: 8pt; background: #4e3e78; }
-    .legend .sleep_inferred::before, .legend .forecast::before { background: #d7e1ea; border: .5pt dashed #315e91; }
+        .legend svg { display: inline-block; width: 12pt; height: 9pt; margin-right: 4pt; vertical-align: middle; }
+
     table { width: 100%; border-collapse: collapse; margin: 5pt 0 12pt; font-size: 8pt; }
     th { padding: 4pt; border-top: 1pt solid #617069; border-bottom: 1pt solid #617069; text-align: left; font-size: 7pt; letter-spacing: .04em; text-transform: uppercase; }
     td { padding: 4pt; border-bottom: .5pt solid #d5dcd8; vertical-align: top; }
@@ -277,20 +280,20 @@ const medicationClinicalReportTemplate = `<!doctype html>
   {{range .Months}}
   <section class="month">
     <div class="month-heading"><h2>{{.Label}}</h2></div>
-    <div class="axis"><span>Date</span><svg class="ticks" viewBox="0 0 240 8" aria-hidden="true">{{range $.Ticks}}<text x="{{.X}}" y="7" text-anchor="{{.Anchor}}">{{.Label}}</text>{{end}}</svg></div>
+    <div class="axis"><span>Date</span><svg class="ticks" aria-hidden="true">{{range $.Ticks}}<text x="{{.X}}%" y="7pt" text-anchor="{{.Anchor}}">{{.Label}}</text>{{end}}</svg></div>
     {{range .Rows}}
     <div class="actogram-row{{if .Weekend}} weekend{{end}}">
       <span class="date">{{.DayLabel}}</span>
       <div class="track{{if $.Double}} double{{end}}">
-        <svg viewBox="0 0 240 12" role="img" aria-label="{{.CivilDate}}: {{if .NoData}}no recorded sleep{{else}}{{len .Sleep}} recorded or forecast sleeps{{end}}, {{len .Annotations}} other marks">
-          {{if .NoData}}<text class="no-data" x="4" y="9">no data</text>{{end}}
-          {{range .Sleep}}<rect class="{{.Kind}}" x="{{chartX .StartPercent}}" y="3" width="{{chartW .WidthPercent}}" height="6"><title>{{.StartLabel}} to {{.WakeLabel}}; {{.Source}}</title></rect>{{end}}
-          {{range .Annotations}}<line class="annotation {{.Kind}}" x1="{{chartX .PositionPercent}}" x2="{{chartX .PositionPercent}}" y1="1" y2="11"><title>{{.Label}} at {{.AtLabel}}{{with .Detail}}; {{.}}{{end}}</title></line>{{end}}
+        <svg role="img" aria-label="{{.CivilDate}}: {{if .NoData}}no recorded sleep{{else}}{{len .Sleep}} recorded or forecast sleeps{{end}}, {{len .Annotations}} other marks">
+          {{if .NoData}}<text class="no-data" x="4pt" y="8.5pt">none recorded</text>{{end}}
+          {{range .Sleep}}<rect class="{{.Kind}}" x="{{chartX .StartPercent}}%" y="3pt" width="{{chartW .WidthPercent}}%" height="6pt"><title>{{.StartLabel}} to {{.WakeLabel}}; {{.Source}}</title></rect>{{end}}
+          {{range .Annotations}}<line class="annotation {{.Kind}}" x1="{{chartX .PositionPercent}}%" x2="{{chartX .PositionPercent}}%" y1="1pt" y2="11pt"><title>{{.Label}} at {{.AtLabel}}{{with .Detail}}; {{.}}{{end}}</title></line>{{end}}
         </svg>
       </div>
     </div>
     {{end}}
-    <div class="legend" aria-label="Chart legend">{{range $.Report.Actogram.Legend}}<span class="{{.Kind}}">{{.Label}}</span>{{end}}</div>
+    <div class="legend" aria-label="What the marks mean">{{range $.Report.Actogram.Legend}}<span><svg viewBox="0 0 16 12" aria-hidden="true">{{if isSleep .Kind}}<rect class="{{.Kind}}" x="0.5" y="3" width="15" height="6"/>{{else}}<line class="annotation {{.Kind}}" x1="8" x2="8" y1="1" y2="11"/>{{end}}</svg>{{.Label}}</span>{{end}}</div>
   </section>
   {{end}}
 
@@ -301,7 +304,7 @@ const medicationClinicalReportTemplate = `<!doctype html>
       {{range .TextRows}}
       <tr>
         <td>{{.CivilDate}}</td>
-        <td>{{if .Sleep}}{{range $index, $segment := .Sleep}}{{if $index}}; {{end}}{{$segment.StartLabel}} to {{$segment.WakeLabel}}, {{$segment.Source}}{{end}}{{else}}No recorded sleep{{end}}</td>
+        <td>{{if .Sleep}}{{range $index, $segment := .Sleep}}{{if $index}}; {{end}}{{$segment.StartLabel}} to {{$segment.WakeLabel}}, {{$segment.Source}}{{end}}{{else if .NoData}}No recorded sleep{{else}}Not yet{{end}}</td>
         <td>{{if .Annotations}}{{range $index, $annotation := .Annotations}}{{if $index}}; {{end}}{{$annotation.Label}} at {{$annotation.AtLabel}}{{with $annotation.Detail}}, {{.}}{{end}}{{end}}{{else}}None{{end}}</td>
       </tr>
       {{end}}

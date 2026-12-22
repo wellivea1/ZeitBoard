@@ -88,8 +88,7 @@ export function ClockSettings() {
       <div>
         <h2 id="clock-title">Clock</h2>
         <p className="settings-copy">
-          How times are written, here and in what ZeitBoard makes for you. Your phone uses the same
-          choice.
+          How times are written, here and in reports. Your phone uses the same choice.
         </p>
       </div>
       {setting && (

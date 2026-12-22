@@ -80,8 +80,8 @@ export function NeedsYou() {
         <article className="home-entry" key={proposal.id}>
           <h3>{proposal.title}</h3>
           <p>
-            A suggested time,{" "}
-            <strong>{blockWording(proposal.startAt, proposal.endAt, proposal.to, now)}</strong>.
+            Suggested time:{" "}
+            <strong>{blockWording(proposal.startAt, proposal.endAt, proposal.to, now)}</strong>
           </p>
           <div className="home-entry-actions">
             <button

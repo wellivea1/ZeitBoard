@@ -17,7 +17,7 @@ import (
 const (
 	medicationReportExportConfirmation = "EXPORT"
 	medicationReportMaximumRows        = 3660
-	medicationReportNotice             = "This report summarizes the sleep, doses and disruptions this person recorded. Forecast times are ranges, not predictions of an exact hour. It does not diagnose, show that a treatment works, recommend when to take anything, or check interactions."
+	medicationReportNotice             = "This report summarizes the sleep, doses and disruptions this person recorded. Forecast times are ranges, not exact hours. It does not diagnose, show that a treatment works, recommend when to take anything, or check interactions."
 )
 
 type MedicationClinicalReportInput struct {
@@ -287,7 +287,9 @@ func (a *App) medicationClinicianReportAt(ctx context.Context, input MedicationC
 				break
 			}
 		}
-		rows[index].NoData = !hasRecordedSleep
+		// Tonight's row, before it begins, is not a day without records.
+		rows[index].NoData = !hasRecordedSleep && !rowStarts[index].After(now)
+
 		if rows[index].NoData {
 			noDataRows++
 		}
@@ -302,7 +304,7 @@ func (a *App) medicationClinicianReportAt(ctx context.Context, input MedicationC
 		message = "No sleep is recorded in these days. They are shown empty."
 	} else if noDataRows > 0 {
 		status = "partial"
-		message = fmt.Sprintf("%d of %d days have no recorded sleep and are shown empty.", noDataRows, len(rows))
+		message = fmt.Sprintf("%d of %d days %s no recorded sleep, and %s shown empty.", noDataRows, len(rows), plural(noDataRows, "has", "have"), plural(noDataRows, "is", "are"))
 	}
 	redactions := medicationReportRedactions(input)
 	orientation, err := medicationReportOrientation(input.Orientation)
@@ -517,7 +519,7 @@ func addMedicationReportSleep(rows []MedicationClinicalActogramRowDTO, rowStarts
 				localEnd := end.In(reportRange.location)
 				source := strings.TrimSpace(session.SourceLabel)
 				if source == "" {
-					source = string(interval.StartEvidence.Acquisition) + " sleep evidence"
+					source = "Not said"
 				}
 				rows[index].Sleep = append(rows[index].Sleep, MedicationClinicalSleepSegmentDTO{
 					Kind:          kind,

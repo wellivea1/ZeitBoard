@@ -39,7 +39,7 @@ function stub(contacts: ReachingContact[] = [clinic()]) {
   return saves;
 }
 
-const save = () => fireEvent.click(screen.getByRole("button", { name: /save reaching hours/i }));
+const save = () => fireEvent.click(screen.getByRole("button", { name: /save these hours/i }));
 const names = () =>
   screen.getAllByLabelText("Name").map((input) => (input as HTMLInputElement).value);
 

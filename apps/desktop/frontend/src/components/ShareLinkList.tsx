@@ -141,7 +141,6 @@ export function ShareLinkList({
             <ConfirmDelete
               question={`Delete the record of ${link.label}?`}
               action="Delete record"
-              
               busy={busy}
               onConfirm={() => {
                 onErase(link.profileId, link.profileId);

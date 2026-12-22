@@ -67,7 +67,7 @@ describe("desktop navigation", () => {
     }
     // The pending count rides on Plan rather than on a destination that is
     // empty most of the time.
-    expect(screen.getByRole("link", { name: "Plan, 2 pending" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Plan, 2 waiting" })).toBeVisible();
 
     const utilities = screen.getByRole("navigation", { name: "Settings and sources" });
     for (const label of ["Data Sources", "Settings"]) {
@@ -153,13 +153,13 @@ describe("desktop navigation", () => {
       name: /^Accept the suggested time for/,
     });
     expect(accepts).toHaveLength(2);
-    expect(within(navigation()).getByRole("link", { name: "Plan, 2 pending" })).toBeVisible();
+    expect(within(navigation()).getByRole("link", { name: "Plan, 2 waiting" })).toBeVisible();
 
     fireEvent.click(accepts[0] as HTMLElement);
     expect(screen.getAllByRole("button", { name: /^Accept the suggested time for/ })).toHaveLength(
       1,
     );
-    expect(within(navigation()).getByRole("link", { name: "Plan, 1 pending" })).toBeVisible();
+    expect(within(navigation()).getByRole("link", { name: "Plan, 1 waiting" })).toBeVisible();
 
     fireEvent.click(screen.getByText(/Past decisions/));
     expect(screen.getByText("Email Dr. Okafor")).toBeVisible();
@@ -1094,7 +1094,7 @@ describe("assistant rail", () => {
     render(<App />);
 
     fireEvent.click(screen.getByRole("button", { name: "Assistant", pressed: false }));
-    expect(await screen.findByText("Connected: anthropic")).toBeVisible();
+    expect(await screen.findByText("Using Anthropic")).toBeVisible();
 
     // Example chips appear on the empty state; clicking one sends it.
     fireEvent.click(await screen.findByRole("button", { name: "When is my next free stretch?" }));

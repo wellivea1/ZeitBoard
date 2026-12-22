@@ -519,18 +519,15 @@
   gap: var(--space-1);
 }
 
+/* The same marks as in the chart, set in a line of text instead of a row. */
 .medication-report-legend i {
-  width: 12px;
-  height: 8px;
-  display: inline-block;
-  background: var(--state-asleep);
+  position: static;
+  transform: none;
+  font-style: normal;
 }
 
-.medication-report-legend i[data-kind^="medication_"],
-.medication-report-legend i[data-kind^="context_"] {
-  width: 8px;
-  height: 12px;
-  background: var(--ink);
+.medication-report-legend .clinical-sleep-segment {
+  width: 14px;
 }
 
 .medication-report-pagination {
@@ -573,9 +570,9 @@
 }
 
 .clinical-drift-point {
-  fill: var(--ink);
-  stroke: var(--paper);
-  stroke-width: 1;
+  stroke: var(--ink);
+  stroke-width: 7px;
+  stroke-linecap: round;
 }
 
 .clinical-drift-axis {

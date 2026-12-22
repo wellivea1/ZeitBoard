@@ -17,7 +17,9 @@ describe("ClaudePackagesCard", () => {
     install({ SaveClaudeExtension: extension, SaveClaudeSkill: skill });
     render(<ClaudePackagesCard />);
 
-    expect(screen.getByText(/goes to the model Claude uses, in Anthropic's cloud/)).toBeVisible();
+    expect(
+      screen.getByText(/goes to Anthropic's cloud, under your Anthropic account/),
+    ).toBeVisible();
     expect(extension).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Save the Claude Desktop extension" }));

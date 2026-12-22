@@ -14,7 +14,11 @@ import { MedicationClinicalReport } from "./MedicationClinicalReport";
 
 // jsdom draws no canvas; the drawing itself is tested in clinicalChartImage.
 vi.mock("../utils/clinicalChartImage", () => ({ saveClinicalChartImage: vi.fn() }));
-import { MedicationReportDrift, MedicationReportTables } from "./MedicationClinicalReportPreview";
+import {
+  MedicationReportActogram,
+  MedicationReportDrift,
+  MedicationReportTables,
+} from "./MedicationClinicalReportPreview";
 
 type GlobalWithGo = typeof globalThis & { go?: unknown };
 
@@ -321,6 +325,32 @@ describe("MedicationClinicalReport", () => {
     fireEvent.click(screen.getByRole("button", { name: "Later doses" }));
     expect(screen.getByText("Doses 101-101 of 101")).toBeVisible();
     expect(screen.getByText("Medication event 101")).toBeInTheDocument();
+  });
+
+  // The key drew naps in the colour of a night and every dose as the same bar.
+  it("draws each mark in the key as the chart does, and says which days are still to come", () => {
+    const report = medicationClinicalReportFixture();
+    report.actogram.legend = [
+      { kind: "sleep_nap", label: "Recorded nap" },
+      { kind: "medication_skipped", label: "Dose skipped" },
+      { kind: "context_illness", label: "Illness (self-reported)" },
+    ];
+    const tonight = { ...report.actogram.rows[0]!, sleep: [], annotations: [], noData: false };
+    report.actogram.rows = [{ ...tonight, noData: true, civilDate: "2026-07-20" }, tonight];
+
+    render(<MedicationReportActogram report={report} />);
+
+    const key = (label: string) => screen.getByText(label).querySelector("i");
+    expect(key("Recorded nap")).toHaveClass("clinical-sleep-segment");
+    expect(key("Recorded nap")).toHaveAttribute("data-kind", "sleep_nap");
+    expect(key("Dose skipped")).toHaveClass("clinical-annotation");
+    expect(key("Dose skipped")).toHaveTextContent("S");
+    expect(key("Illness (self-reported)")).toHaveTextContent("D");
+    const rows = within(screen.getByRole("table", { name: /the chart as text/i })).getAllByRole(
+      "row",
+    );
+    expect(rows[1]).toHaveTextContent("No recorded sleep");
+    expect(rows[2]).toHaveTextContent("Not yet");
   });
 
   it("labels an empty drift evidence table without an invalid row range", () => {

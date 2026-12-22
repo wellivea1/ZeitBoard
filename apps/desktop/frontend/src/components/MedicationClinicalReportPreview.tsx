@@ -31,8 +31,12 @@ function annotationSymbol(kind: MedicationClinicalAnnotationKind): string {
     case "medication_start":
       return "M";
     default:
-      return "C";
+      return "D";
   }
+}
+
+function isSleepKind(kind: string): kind is MedicationClinicalSleepKind {
+  return kind === "forecast" || kind.startsWith("sleep_");
 }
 
 function sleepKindLabel(kind: MedicationClinicalSleepKind): string {
@@ -112,7 +116,14 @@ export function MedicationReportActogram({ report }: { report: MedicationClinica
       <div className="medication-report-legend" aria-label="What the marks mean">
         {report.actogram.legend.map((item) => (
           <span key={item.kind}>
-            <i data-kind={item.kind} aria-hidden="true" />
+            {/* Each mark as the chart draws it. */}
+            {isSleepKind(item.kind) ? (
+              <i className="clinical-sleep-segment" data-kind={item.kind} aria-hidden="true" />
+            ) : (
+              <i className="clinical-annotation" data-kind={item.kind} aria-hidden="true">
+                {annotationSymbol(item.kind)}
+              </i>
+            )}
             {item.label}
           </span>
         ))}
@@ -160,13 +171,15 @@ export function MedicationReportActogram({ report }: { report: MedicationClinica
               <td>
                 {row.noData
                   ? "No recorded sleep"
-                  : row.sleep
-                      .filter((segment) => !segment.repeat)
-                      .map(
-                        (segment) =>
-                          `${sleepKindLabel(segment.kind)}, ${segment.startLabel} to ${segment.wakeLabel}, ${segment.durationLabel}`,
-                      )
-                      .join("; ")}
+                  : row.sleep.length === 0
+                    ? "Not yet"
+                    : row.sleep
+                        .filter((segment) => !segment.repeat)
+                        .map(
+                          (segment) =>
+                            `${sleepKindLabel(segment.kind)}, ${segment.startLabel} to ${segment.wakeLabel}, ${segment.durationLabel}`,
+                        )
+                        .join("; ")}
               </td>
               <td>
                 {row.annotations.every((annotation) => annotation.repeat)
@@ -282,10 +295,13 @@ export function MedicationReportDrift({ report }: { report: MedicationClinicalRe
               vectorEffect="non-scaling-stroke"
             />
             {visualPoints.map(({ item: point, index }) => (
-              <circle
-                cx={driftX(index, points.length)}
-                cy={driftY(point.onsetHour, report.drift.yMinHour, report.drift.yMaxHour)}
-                r="1.5"
+              // A line of no length with a round cap stays a circle where the
+              // chart is stretched to its width, as on the Rhythm screen.
+              <line
+                x1={driftX(index, points.length)}
+                x2={driftX(index, points.length)}
+                y1={driftY(point.onsetHour, report.drift.yMinHour, report.drift.yMaxHour)}
+                y2={driftY(point.onsetHour, report.drift.yMinHour, report.drift.yMaxHour)}
                 className="clinical-drift-point"
                 vectorEffect="non-scaling-stroke"
                 key={point.id}
@@ -342,7 +358,7 @@ export function MedicationReportDrift({ report }: { report: MedicationClinicalRe
         <tbody>
           {visiblePoints.map((point: MedicationClinicalDriftPoint) => (
             <tr key={point.id}>
-              <td>{point.civilDate}</td>
+              <td>{point.day}</td>
               <td>{point.onsetLabel}</td>
               <td>{point.source}</td>
             </tr>

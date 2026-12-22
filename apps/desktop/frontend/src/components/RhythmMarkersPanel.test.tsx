@@ -113,6 +113,6 @@ describe("RhythmMarkersPanel", () => {
     renderPanel(unavailable);
     expect(screen.getByText("A preview keeps none.")).toBeVisible();
     expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Export them" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Export disruptions" })).toBeDisabled();
   });
 });

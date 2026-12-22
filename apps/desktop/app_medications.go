@@ -731,12 +731,21 @@ func medicationScheduleSummary(schedule storage.MedicationSchedule) string {
 	case storage.MedicationScheduleAsNeeded:
 		return "As needed"
 	case storage.MedicationScheduleFixedClock:
-		return strings.Join(schedule.CivilTimes, ", ") + ", " + zoneWords(schedule.ZoneID)
+		return setTimes(schedule.CivilTimes) + ", " + zoneWords(schedule.ZoneID)
 	case storage.MedicationScheduleCycling:
-		return fmt.Sprintf("%d days on, %d days off, at %s, %s", schedule.DaysOn, schedule.DaysOff, strings.Join(schedule.CivilTimes, ", "), zoneWords(schedule.ZoneID))
+		return fmt.Sprintf("%d days on, %d days off, at %s, %s", schedule.DaysOn, schedule.DaysOff, setTimes(schedule.CivilTimes), zoneWords(schedule.ZoneID))
 	default:
 		return "No times set"
 	}
+}
+
+// setTimes writes the times of a schedule on the clock the owner chose.
+func setTimes(civilTimes []string) string {
+	written := make([]string, 0, len(civilTimes))
+	for _, civil := range civilTimes {
+		written = append(written, displayClock().Civil(civil))
+	}
+	return strings.Join(written, ", ")
 }
 
 func medicationForecastMessage(forecast medicationcore.CollisionForecast, occurrenceCount, gapCount int) string {

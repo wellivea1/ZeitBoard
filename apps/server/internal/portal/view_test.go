@@ -235,6 +235,42 @@ func TestCivilTimeIsPrimary(t *testing.T) {
 	}
 }
 
+// The page says the forecast is often off by about two hours, so a time to the
+// minute beside that would claim what the page denies. Rounding goes inward:
+// it never adds waking time.
+func TestForecastTimesAreWrittenToTheQuarterHour(t *testing.T) {
+	now := time.Date(2026, 8, 3, 15, 7, 0, 0, time.UTC) // 11:07 AM in New York
+	zone := "America/New_York"
+	at := func(hour, minute int) time.Time { return time.Date(2026, 8, 4, hour, minute, 0, 0, time.UTC) }
+	view := BuildView(snapshotAt(now,
+		Window{StartAt: now.Add(-time.Hour), EndAt: at(4, 14), ZoneID: zone},
+		Window{StartAt: at(13, 58), EndAt: at(29, 5), ZoneID: zone},
+		Window{StartAt: at(37, 46), EndAt: at(37, 58), ZoneID: zone},
+	), now)
+	var got []string
+	for _, window := range view.Windows {
+		got = append(got, window.DayLabel+": "+window.RangeLabel)
+	}
+	want := []string{
+		"Today: Until 12:00 AM on Tue, Aug 4",
+		"Tomorrow: 10:00 AM to 1:00 AM on Wed, Aug 5",
+		"Wed, Aug 5: 9:46 AM to 9:58 AM",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("windows are written as\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	// The headline names the next start the same way.
+	asleep := BuildView(snapshotAt(now, Window{StartAt: at(13, 58), EndAt: at(29, 5), ZoneID: zone}), now)
+	if !strings.Contains(asleep.Detail, "tomorrow from 10:00 AM") {
+		t.Fatalf("the next waking reads %q", asleep.Detail)
+	}
+	// In its last minutes a window's rounded end is already past.
+	ending := BuildView(snapshotAt(now, Window{StartAt: now.Add(-time.Hour), EndAt: now.Add(4 * time.Minute), ZoneID: zone}), now)
+	if len(ending.Windows) != 1 || ending.Windows[0].RangeLabel != "Until 11:11 AM" {
+		t.Fatalf("a window about to end reads %+v", ending.Windows)
+	}
+}
+
 // TestJSONAppliesTheSameAgeRules stops a JSON consumer from presenting an
 // out-of-date "awake now" the HTML page would have withheld.
 func TestJSONAppliesTheSameAgeRules(t *testing.T) {

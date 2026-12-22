@@ -51,7 +51,7 @@ describe("the clinical chart as an image", () => {
     const words = texts(layout.shapes).map((shape) => shape.text);
     expect(words).toContain("Sleep, doses and disruptions");
     expect(words).toContain("June 2026");
-    expect(words).toContain("no data");
+    expect(words).toContain("none recorded");
     expect(words).toContain(report.actogram.axisLabels[0]);
     // The report's own boundary travels with the image.
     expect(words.join(" ")).toContain(report.notice.split(" ").slice(0, 4).join(" "));

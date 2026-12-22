@@ -36,6 +36,15 @@ const examplePrompts = [
   "When am I likely to fall asleep tonight?",
 ];
 
+// The services a server can be set to ask, by their own names. One of the
+// owner's own choosing has no name to give.
+const providerNames: Record<string, string> = {
+  anthropic: "Anthropic",
+  openai: "OpenAI",
+  opencode_zen: "OpenCode Zen",
+  openrouter: "OpenRouter",
+};
+
 function backendLabel(status: AssistantStatus | undefined): { text: string; mode: string } {
   if (!status?.enabled) return { text: "Offline", mode: "off" };
   if (usesChatGPTPlan(status)) {
@@ -47,7 +56,8 @@ function backendLabel(status: AssistantStatus | undefined): { text: string; mode
     return { text: "ChatGPT · not signed in", mode: "connected" };
   }
   if (!status.configured) return { text: "Connected · no assistant set up", mode: "connected" };
-  return { text: `Connected: ${status.provider ?? "provider"}`, mode: "connected" };
+  const provider = providerNames[status.provider ?? ""];
+  return { text: provider ? `Using ${provider}` : "Connected", mode: "connected" };
 }
 
 /**
@@ -347,7 +357,7 @@ export function AssistantRail({ open, onClose }: { open: boolean; onClose: () =>
             aria-selected={tab === id}
             onClick={() => setTab(id)}
           >
-            {id === "chat" ? "Chat" : "Queue"}
+            {id === "chat" ? "Chat" : "Suggestions"}
           </button>
         ))}
       </div>

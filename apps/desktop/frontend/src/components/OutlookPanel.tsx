@@ -185,12 +185,12 @@ function OutlookTimeline({ data }: { data: OutlookData }) {
 
       <figcaption className="outlook-legend">
         <span data-presence="awake">Awake</span>
-        <span data-presence="uncertain">Uncertain</span>
+        <span data-presence="uncertain">Could go either way</span>
         <span data-presence="asleep">Asleep</span>
         {data.reaching.length > 0 && <span data-legend="reach">Reachable</span>}
         {placedEvents.length > 0 && <span data-legend="event">Event</span>}
         <small>
-          {data.awakeLabel} likely awake · {data.uncertainLabel} uncertain
+          {data.awakeLabel} likely awake · {data.uncertainLabel} could go either way
         </small>
       </figcaption>
     </figure>

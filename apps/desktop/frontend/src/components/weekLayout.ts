@@ -202,7 +202,7 @@ function forecastBands(
         ? "Sleep may begin"
         : touches(previous, "start")
           ? "Waking likely"
-          : "Uncertain";
+          : "Could go either way";
     }
     bands.push({
       key: `${date}-${segment.state}-${segment.startMinute}`,

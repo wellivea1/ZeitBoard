@@ -85,10 +85,10 @@ export function ReachingHoursSettings() {
         <p className="section-kicker">Reaching people</p>
         <h2>When the people you need are available</h2>
         <p className="settings-copy">
-          These are other people&apos;s hours, not yours &mdash; a clinic, a pharmacy, an employer,
-          family in another country. Home draws a row for each person shown, marking how much of
-          your predicted waking time overlaps their hours. Names stay on this computer: the
-          assistant knows people only by their place in this list.
+          These are other people&apos;s hours, not yours: a clinic, a pharmacy, an employer, family
+          in another country. Home draws a row for each one shown, and says how much of their hours
+          you are likely to be awake for. Names stay on this computer: the assistant knows people
+          only by their place in this list.
         </p>
       </div>
 
@@ -141,7 +141,7 @@ export function ReachingHoursSettings() {
               disabled={busy}
               onClick={() => submit()}
             >
-              Save reaching hours
+              Save these hours
             </button>
             <button
               className="button secondary"

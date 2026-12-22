@@ -74,7 +74,7 @@ export function ScreenTabs<Id extends string>({
         >
           {item.label}
           {item.badge ? (
-            <span className="screen-tab-badge" aria-label={`${item.badge} pending`}>
+            <span className="screen-tab-badge" aria-label={`${item.badge} waiting`}>
               {item.badge}
             </span>
           ) : null}

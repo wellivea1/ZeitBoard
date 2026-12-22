@@ -207,7 +207,7 @@ try {
             throw 'The new proposal is not listed.'
         }
         $checks.Add('a proposal waits for the owner')
-        Write-Host 'A synthetic "Place task" proposal now waits in ZeitBoard''s Plan. Decline it there.'
+        Write-Host 'A synthetic suggested time now waits in ZeitBoard''s Plan. Decline it there.'
     }
 
     if ($Assistant) {

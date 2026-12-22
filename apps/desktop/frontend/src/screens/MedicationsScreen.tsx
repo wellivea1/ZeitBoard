@@ -40,7 +40,7 @@ function medicationServiceLabel(
 ): string {
   if (!localServicePresent) return "Preview";
   if (!data) return "Reading your records…";
-  return data.status === "unavailable" ? "Could not be read" : "Kept on this computer";
+  return data.status === "unavailable" ? "Could not be read" : "Saved on this computer";
 }
 
 function useMedicationWorkspace() {

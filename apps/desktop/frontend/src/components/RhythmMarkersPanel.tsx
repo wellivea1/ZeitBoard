@@ -92,7 +92,7 @@ export function RhythmMarkersPanel({
             disabled={!available || exporting || data.markers.length === 0}
             onClick={onExport}
           >
-            {exporting ? "Exporting…" : "Export them"}
+            {exporting ? "Exporting…" : "Export disruptions"}
           </button>
           <small>The file includes your notes.</small>
         </div>

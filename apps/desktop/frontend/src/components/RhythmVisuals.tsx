@@ -172,15 +172,9 @@ export function ActogramPanel({
 
       <div className="actogram-chart" role="group" aria-label={actogram.summary}>
         <div className="actogram-visual-axis" aria-hidden="true">
-          <span>0</span>
-          <span>6</span>
-          <span>12</span>
-          <span>18</span>
-          <span>0 (24)</span>
-          <span>6</span>
-          <span>12</span>
-          <span>18</span>
-          <span>0 (48)</span>
+          {Array.from({ length: 9 }, (_, index) => (
+            <span key={index}>{formatClockHour(index * 6)}</span>
+          ))}
         </div>
         <div className="actogram-visual-grid">
           {layout.rows.map((row, index) => (

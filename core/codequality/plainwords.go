@@ -35,7 +35,8 @@ var internalWord = regexp.MustCompile(`(?i)\b(` + strings.Join([]string{
 	`synthetic`, `opaque`, `default-deny`, `trusted view`, `(waking|sleep) windows?`, `horizon`, `placements?`,
 	`proposals?`, `context markers?`, `rhythm context`, `model fit`, `principal`, `executable`, `persist(s|ed|ence)?`,
 	`artifacts?`, `invalid`, `suppress(ed|es|ion)?`, `materiali[sz]ed?`, `reconcil(e|ed|iation)`, `metadata`, `digest`,
-	`hash(es)?`, `tokens?`, `TLS`, `loopback`, `DTO`, `classifications?`, `evidence`, `occurrences?`, `per cycle`,
+	`hash(es)?`, `tokens?`, `TLS`, `loopback`, `DTO`, `classifications?`, `evidence`, `occurrences?`, `per cycle`, `predict(s|ed|ions?)?`,
+
 	`cycle \d+`, `phase`, `bearer`, `null`, `undefined`,
 }, "|") + `)\b`)
 

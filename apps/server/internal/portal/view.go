@@ -24,12 +24,12 @@ const (
 const Qualifier = "This is an estimate from recent patterns. It is often off by about 2 hours, and sometimes more."
 
 // NoticeNotMedical keeps the public surface's purpose unambiguous.
-const NoticeNotMedical = "This page shows scheduling availability only. It is not medical information and does not describe any health condition."
+const NoticeNotMedical = "This page only shows when someone is likely to be available. It is not medical information, and says nothing about their health."
 
 // NoticeWithDoses replaces it on a link that also shows doses logged as
 // skipped (ADR-0058). That page cannot claim to hold no medical information,
 // so it says what else it shows, and still claims nothing about a condition.
-const NoticeWithDoses = "This page shows scheduling availability and, by its owner's choice, when they logged a dose as skipped. It is not medical advice and does not describe any health condition."
+const NoticeWithDoses = "This page shows when someone is likely to be available and, by their own choice, when they logged a dose as skipped. It is not medical advice, and does not say what the dose was or what it is for."
 
 // AvailabilityView is the rendered form of a Snapshot. Every string here is
 // derived from the allowlisted snapshot; none of it reaches back into private
@@ -237,19 +237,19 @@ func BuildView(snapshot Snapshot, now time.Time) AvailabilityView {
 		if current {
 			view.LikelyAwake = true
 		}
-		// A window already in progress is shown from now, so the page never
-		// implies knowledge about a past the visitor cannot use. This runs at
-		// render rather than at materialization, where it was only correct for
-		// the instant the snapshot happened to be written.
-		displayStart := window.StartAt
-		if displayStart.Before(now) {
-			displayStart = now
+		start, end := writtenWindow(window)
+		shown := WindowView{DayLabel: describeDay(start, now, location), RangeLabel: describeRange(start, end, location)}
+		if current {
+			// Already under way, a window says only when it ends: its start is
+			// past, which a visitor cannot use. This runs at render rather than
+			// at materialization, where it was only correct for the instant the
+			// snapshot happened to be written.
+			if !end.After(now) {
+				end = window.EndAt
+			}
+			shown = WindowView{DayLabel: describeDay(now, now, location), RangeLabel: describeEnd(now, end, location), Current: true}
 		}
-		upcoming = append(upcoming, WindowView{
-			DayLabel:   describeDay(displayStart, now, location),
-			RangeLabel: describeRange(displayStart, window.EndAt, location),
-			Current:    current,
-		})
+		upcoming = append(upcoming, shown)
 	}
 	view.Windows = upcoming
 	view.Figure = buildFigure(snapshot.Windows, snapshot.HorizonEnd, now, location)
@@ -415,7 +415,8 @@ func zoneLabel(zoneID string, local time.Time) string {
 func startOnly(windows []Window, now time.Time, location *time.Location) string {
 	for _, window := range windows {
 		if window.EndAt.After(now) && window.StartAt.After(now) {
-			return formatClock(window.StartAt.In(location))
+			start, _ := writtenWindow(window)
+			return formatClock(start.In(location))
 		}
 	}
 	return "an unknown time"
@@ -466,6 +467,32 @@ func daysBetween(from, to time.Time) int {
 	fromDay := time.Date(from.Year(), from.Month(), from.Day(), 0, 0, 0, 0, from.Location())
 	toDay := time.Date(to.Year(), to.Month(), to.Day(), 0, 0, 0, 0, to.Location())
 	return int(toDay.Sub(fromDay).Hours() / 24)
+}
+
+// forecastStep is how finely the page writes the forecast's times. To the
+// minute, they would claim the exactness the page goes on to deny.
+const forecastStep = 15 * time.Minute
+
+// writtenWindow is when a window is written as starting and ending: at the
+// quarter hours inside it, so the page never offers waking time the forecast
+// does not. One too short to hold two of them is written as it is.
+func writtenWindow(window Window) (start, end time.Time) {
+	start = window.StartAt.Add(forecastStep - 1).Truncate(forecastStep)
+	end = window.EndAt.Truncate(forecastStep)
+	if !end.After(start) {
+		return window.StartAt, window.EndAt
+	}
+	return start, end
+}
+
+// describeEnd is the end of what is already under way: "Until 5:00 PM", or
+// "Until 1:00 AM on Thu, Dec 24".
+func describeEnd(now, end time.Time, location *time.Location) string {
+	localEnd := end.In(location)
+	if daysBetween(now.In(location), localEnd) == 0 {
+		return "Until " + formatClock(localEnd)
+	}
+	return "Until " + formatClock(localEnd) + " on " + localEnd.Format("Mon, Jan 2")
 }
 
 func describeRange(start, end time.Time, location *time.Location) string {
