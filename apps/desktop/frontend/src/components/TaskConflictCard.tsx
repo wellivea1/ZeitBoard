@@ -20,6 +20,7 @@ const conflictFields: { label: string; value: (task: Task) => string }[] = [
   { label: "Not before", value: (task) => exactTime(task.earliestStartAt) },
   { label: "Finish by", value: (task) => exactTime(task.latestFinishAt) },
   { label: "After waking", value: (task) => task.afterWakeLabel || "No preference" },
+  { label: "Can be done", value: (task) => task.openHoursLabel || "At any hour" },
   { label: "Minimum confidence", value: (task) => task.minimumConfidence || "Low" },
 ];
 function TaskVersionDetails({ task }: { task: Task }) {
@@ -48,6 +49,10 @@ function TaskVersionDetails({ task }: { task: Task }) {
       <div>
         <dt>After waking</dt>
         <dd>{task.afterWakeLabel || "No preference"}</dd>
+      </div>
+      <div>
+        <dt>Can be done</dt>
+        <dd>{task.openHoursLabel || "At any hour"}</dd>
       </div>
       <div>
         <dt>Minimum confidence</dt>

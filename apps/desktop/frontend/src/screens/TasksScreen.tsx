@@ -35,7 +35,12 @@ function TaskItem({
   onEdit: (task: Task) => void;
   onDelete: (task: Task) => void;
 }) {
-  const details = [task.durationLabel, task.windowLabel, task.afterWakeLabel]
+  const details = [
+    task.durationLabel,
+    task.windowLabel,
+    task.afterWakeLabel,
+    task.openHoursLabel && `Only ${task.openHoursLabel}`,
+  ]
     .filter(Boolean)
     .join(" · ");
   const scheduled = task.status === "open" ? task.scheduled : undefined;

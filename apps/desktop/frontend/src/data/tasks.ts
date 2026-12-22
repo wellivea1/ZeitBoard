@@ -1,3 +1,4 @@
+import { normalizeOpenHours, type OpenHours } from "./reachingHours";
 import { notifySleepDataChanged } from "./sleepDataEvents";
 import { findWailsMethod, hasDesktopBridge, type WailsRoot } from "./wailsBridge";
 
@@ -20,6 +21,9 @@ export interface Task {
   latestFinishAt?: string;
   preferredAfterWakeMinutes?: number;
   minimumConfidence?: string;
+  /** The only hours it can be done in, and the same in words. */
+  openHours?: OpenHours;
+  openHoursLabel?: string;
   editable: boolean;
   /** The block accepted for this version of the task, when there is one. */
   scheduled?: { startAt: string; endAt: string; label: string };
@@ -43,6 +47,7 @@ export interface TaskInput {
   zoneId?: string;
   preferredAfterWakeMinutes?: number;
   minimumConfidence?: string;
+  openHours?: OpenHours;
 }
 
 type UnknownRecord = Record<string, unknown>;
@@ -115,6 +120,10 @@ export function normalizeTask(value: unknown): Task | undefined {
   const minimumConfidence =
     typeof value.minimumConfidence === "string" ? value.minimumConfidence : undefined;
   if (minimumConfidence === undefined) return undefined;
+  // Hours that cannot be read are not left out: saving the task would drop them.
+  const openHours = value.openHours == null ? undefined : normalizeOpenHours(value.openHours);
+  const openHoursLabel = str(value.openHoursLabel);
+  if (value.openHours != null && (!openHours || !openHoursLabel)) return undefined;
   // All or nothing: half a block cannot be worded.
   const scheduledStartAt = str(value.scheduledStartAt);
   const scheduledEndAt = str(value.scheduledEndAt);
@@ -143,6 +152,7 @@ export function normalizeTask(value: unknown): Task | undefined {
     ...(latestFinishAt ? { latestFinishAt } : {}),
     preferredAfterWakeMinutes,
     minimumConfidence,
+    ...(openHours ? { openHours, openHoursLabel } : {}),
     // Conflicted task constraints are frozen until the owner reviews both versions.
     editable: !value.needsReview,
     ...(scheduled ? { scheduled } : {}),

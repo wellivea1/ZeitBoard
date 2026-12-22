@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"non24.app/core/agentactions"
+	"non24.app/core/domain"
 	"non24.app/server/internal/provider"
 	"non24.app/server/internal/store"
 )
@@ -42,10 +43,9 @@ type TaskContext struct {
 	NeedsReview               bool       `json:"needs_review,omitempty"`
 	// Mentioned is whether the owner's message shares words with the task's
 	// title, which stays on their computer.
-	Mentioned          bool   `json:"mentioned,omitempty"`
-	BusinessHours      bool   `json:"business_hours,omitempty"`
-	BusinessStartLocal string `json:"business_start_local,omitempty"`
-	BusinessEndLocal   string `json:"business_end_local,omitempty"`
+	Mentioned bool `json:"mentioned,omitempty"`
+	// OpenHours are the only hours it can be done in.
+	OpenHours *domain.OpenHours `json:"open_hours,omitempty"`
 }
 
 type AvailabilityContext struct {

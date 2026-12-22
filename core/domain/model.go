@@ -279,13 +279,12 @@ type CalendarEvent struct {
 }
 
 type TaskConstraint struct {
-	Deadline               *ZonedInstant   `json:"deadline,omitempty"`
-	EarliestStart          *ZonedInstant   `json:"earliestStart,omitempty"`
-	LatestFinish           *ZonedInstant   `json:"latestFinish,omitempty"`
-	PreferredAfterWake     *time.Duration  `json:"preferredAfterWake,omitempty"`
-	BusinessHours          bool            `json:"businessHours"`
-	BusinessStartLocal     string          `json:"businessStartLocal,omitempty"`
-	BusinessEndLocal       string          `json:"businessEndLocal,omitempty"`
+	Deadline           *ZonedInstant  `json:"deadline,omitempty"`
+	EarliestStart      *ZonedInstant  `json:"earliestStart,omitempty"`
+	LatestFinish       *ZonedInstant  `json:"latestFinish,omitempty"`
+	PreferredAfterWake *time.Duration `json:"preferredAfterWake,omitempty"`
+	// OpenHours, when set, are the only hours the task can be done in.
+	OpenHours              *OpenHours      `json:"openHours,omitempty"`
 	MinimumConfidence      ConfidenceLevel `json:"minimumConfidence"`
 	CognitiveDemand        string          `json:"cognitiveDemand,omitempty"`
 	PhysicalDemand         string          `json:"physicalDemand,omitempty"`

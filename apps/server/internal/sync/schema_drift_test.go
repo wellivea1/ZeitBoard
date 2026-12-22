@@ -38,6 +38,21 @@ func TestPushValidatorAndSchemaDriftGuard(t *testing.T) {
 			valid: true,
 		},
 		{
+			name:  "valid task with open hours",
+			body:  `{"schema_version":"v1","records":[{"recordId":"task_clinic_01_r1","kind":"task","createdAt":"2026-03-05T12:40:00Z","payload":{"task_id":"task_clinic_01","title":"Synthetic call","duration_minutes":20,"status":"open","created_at":"2026-03-05T12:40:00Z","updated_at":"2026-03-05T12:40:00Z","revision":1,"open_hours":{"zone_id":"America/New_York","days":[{"day":2,"start_local":"09:00","end_local":"12:30"}]}}}]}`,
+			valid: true,
+		},
+		{
+			name:  "task whose open hours name no day",
+			body:  `{"schema_version":"v1","records":[{"recordId":"task_clinic_01_r1","kind":"task","createdAt":"2026-03-05T12:40:00Z","payload":{"task_id":"task_clinic_01","title":"Synthetic call","duration_minutes":20,"status":"open","created_at":"2026-03-05T12:40:00Z","updated_at":"2026-03-05T12:40:00Z","revision":1,"open_hours":{"zone_id":"America/New_York","days":[]}}}]}`,
+			valid: false,
+		},
+		{
+			name:  "task whose open hours are not clock times",
+			body:  `{"schema_version":"v1","records":[{"recordId":"task_clinic_01_r1","kind":"task","createdAt":"2026-03-05T12:40:00Z","payload":{"task_id":"task_clinic_01","title":"Synthetic call","duration_minutes":20,"status":"open","created_at":"2026-03-05T12:40:00Z","updated_at":"2026-03-05T12:40:00Z","revision":1,"open_hours":{"zone_id":"America/New_York","days":[{"day":2,"start_local":"9 AM","end_local":"12:30"}]}}}]}`,
+			valid: false,
+		},
+		{
 			name:  "valid event revision push",
 			body:  `{"schema_version":"v1","records":[{"recordId":"event_dentist_01_r2","kind":"event","createdAt":"2026-10-27T12:40:00Z","payload":{"event_id":"event_dentist_01","title":"Synthetic dentist","start_at":"2026-10-29T19:00:00Z","end_at":"2026-10-29T20:00:00Z","zone_id":"America/New_York","revision":2,"created_at":"2026-10-27T12:00:00Z","updated_at":"2026-10-27T12:02:00Z"}}]}`,
 			valid: true,

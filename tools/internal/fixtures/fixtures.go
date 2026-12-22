@@ -212,17 +212,29 @@ type taskSet struct {
 }
 
 type taskItem struct {
-	TaskID                    string `json:"task_id"`
-	Title                     string `json:"title"`
-	DurationMinutes           int    `json:"duration_minutes"`
-	Status                    string `json:"status"`
-	CreatedAt                 string `json:"created_at"`
-	EarliestStartAt           string `json:"earliest_start_at,omitempty"`
-	LatestFinishAt            string `json:"latest_finish_at,omitempty"`
-	PreferredAfterWakeMinutes int    `json:"preferred_after_wake_minutes,omitempty"`
-	MinimumConfidence         string `json:"minimum_confidence,omitempty"`
-	Revision                  int    `json:"revision,omitempty"`
-	UpdatedAt                 string `json:"updated_at,omitempty"`
+	TaskID                    string     `json:"task_id"`
+	Title                     string     `json:"title"`
+	DurationMinutes           int        `json:"duration_minutes"`
+	Status                    string     `json:"status"`
+	CreatedAt                 string     `json:"created_at"`
+	EarliestStartAt           string     `json:"earliest_start_at,omitempty"`
+	LatestFinishAt            string     `json:"latest_finish_at,omitempty"`
+	PreferredAfterWakeMinutes int        `json:"preferred_after_wake_minutes,omitempty"`
+	MinimumConfidence         string     `json:"minimum_confidence,omitempty"`
+	OpenHours                 *openHours `json:"open_hours,omitempty"`
+	Revision                  int        `json:"revision,omitempty"`
+	UpdatedAt                 string     `json:"updated_at,omitempty"`
+}
+
+type openHours struct {
+	ZoneID string    `json:"zone_id"`
+	Days   []openDay `json:"days"`
+}
+
+type openDay struct {
+	Day        int    `json:"day"`
+	StartLocal string `json:"start_local"`
+	EndLocal   string `json:"end_local"`
 }
 
 type calendarEventSet struct {
@@ -978,6 +990,17 @@ func Build() ([]File, error) {
 				Status:                    "done",
 				CreatedAt:                 ts(generatedAt),
 				PreferredAfterWakeMinutes: 120,
+			},
+			{
+				TaskID:          "task_flexible_03",
+				Title:           "Synthetic call to a clinic",
+				DurationMinutes: 20,
+				Status:          "open",
+				CreatedAt:       ts(generatedAt),
+				OpenHours: &openHours{ZoneID: zoneID, Days: []openDay{
+					{Day: 2, StartLocal: "09:00", EndLocal: "12:30"},
+					{Day: 4, StartLocal: "13:00", EndLocal: "17:00"},
+				}},
 			},
 		},
 	}

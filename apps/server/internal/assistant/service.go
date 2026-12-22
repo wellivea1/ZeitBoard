@@ -452,9 +452,7 @@ func toDomainTask(task TaskContext, zoneID string) (domain.FlexibleTask, error) 
 		return domain.FlexibleTask{}, errors.New("task id and duration are required")
 	}
 	constraint := domain.TaskConstraint{
-		BusinessHours:          task.BusinessHours,
-		BusinessStartLocal:     task.BusinessStartLocal,
-		BusinessEndLocal:       task.BusinessEndLocal,
+		OpenHours:              task.OpenHours,
 		MinimumConfidence:      confidenceLevel(task.MinimumConfidence),
 		AllowAutomaticMovement: false,
 		RequiresApproval:       true,

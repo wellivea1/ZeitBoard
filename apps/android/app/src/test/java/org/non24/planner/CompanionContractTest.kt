@@ -71,6 +71,21 @@ class CompanionContractTest {
         assertTrue(runCatching { parsePullPage(invalid, 4) }.isFailure)
     }
 
+    @Test fun `a task keeps the hours it can be done in`() {
+        val file = generateSequence(java.io.File(requireNotNull(System.getProperty("user.dir"))).absoluteFile) { it.parentFile }
+            .map { java.io.File(it, "testdata/v1/task-set.json") }.first { it.isFile }
+        val call = Json.parseToJsonElement(file.readText()).jsonObject.getValue("tasks").jsonArray
+            .map { it.jsonObject }.first { it.containsKey("open_hours") }
+        val synced = JsonObject(call + mapOf("revision" to JsonPrimitive(1), "updated_at" to call.getValue("created_at")))
+        val hours = requireNotNull(parseSyncedTask("task_flexible_03_r1", synced).openHours)
+        assertEquals("Tue 09:00 to 12:30; Thu 13:00 to 17:00", hours.words("America/New_York") { it })
+        assertEquals("Tue 09:00 to 12:30; Thu 13:00 to 17:00, New York time", hours.words("Europe/Paris") { it })
+        val week = OpenHours("UTC", (1..5).map { OpenDay(it, "09:00", "17:00") } + OpenDay(6, "10:00", "13:00") + OpenDay(0, "00:00", "00:00"))
+        assertEquals("Mon to Fri 09:00 to 17:00; Sat 10:00 to 13:00; Sun all day", week.words("UTC") { it })
+        val broken = JsonObject(synced + ("open_hours" to buildJsonObject { put("zone_id", "UTC"); put("days", JsonArray(emptyList())) }))
+        assertTrue(runCatching { parseSyncedTask("task_flexible_03_r1", broken) }.isFailure)
+    }
+
     @Test fun `task identity must match the revision in the immutable record id`() {
         val task = buildJsonObject {
             put("task_id", "task_synthetic"); put("revision", 2); put("title", "Synthetic task")

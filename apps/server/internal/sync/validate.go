@@ -297,17 +297,18 @@ func validatePlacement(recordID string, payload json.RawMessage) error {
 }
 
 type taskPayload struct {
-	TaskID                    string    `json:"task_id"`
-	Title                     string    `json:"title"`
-	DurationMinutes           int       `json:"duration_minutes"`
-	Status                    string    `json:"status"`
-	CreatedAt                 time.Time `json:"created_at"`
-	EarliestStartAt           time.Time `json:"earliest_start_at,omitempty"`
-	LatestFinishAt            time.Time `json:"latest_finish_at,omitempty"`
-	PreferredAfterWakeMinutes int       `json:"preferred_after_wake_minutes,omitempty"`
-	MinimumConfidence         string    `json:"minimum_confidence,omitempty"`
-	Revision                  int       `json:"revision"`
-	UpdatedAt                 time.Time `json:"updated_at"`
+	TaskID                    string            `json:"task_id"`
+	Title                     string            `json:"title"`
+	DurationMinutes           int               `json:"duration_minutes"`
+	Status                    string            `json:"status"`
+	CreatedAt                 time.Time         `json:"created_at"`
+	EarliestStartAt           time.Time         `json:"earliest_start_at,omitempty"`
+	LatestFinishAt            time.Time         `json:"latest_finish_at,omitempty"`
+	PreferredAfterWakeMinutes int               `json:"preferred_after_wake_minutes,omitempty"`
+	MinimumConfidence         string            `json:"minimum_confidence,omitempty"`
+	OpenHours                 *domain.OpenHours `json:"open_hours,omitempty"`
+	Revision                  int               `json:"revision"`
+	UpdatedAt                 time.Time         `json:"updated_at"`
 }
 
 // validateTask mirrors task-set.schema.json#/$defs/task plus the sync-only
@@ -347,6 +348,9 @@ func validateTask(recordID string, payload json.RawMessage) error {
 	if !task.EarliestStartAt.IsZero() && !task.LatestFinishAt.IsZero() &&
 		!task.LatestFinishAt.After(task.EarliestStartAt) {
 		return errors.New("task latest_finish_at must be after earliest_start_at")
+	}
+	if task.OpenHours != nil {
+		return task.OpenHours.Validate()
 	}
 	return nil
 }

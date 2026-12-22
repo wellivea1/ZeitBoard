@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,6 +15,7 @@ import (
 
 	"non24.app/core/agentactions"
 	"non24.app/core/agentpolicy"
+	"non24.app/core/domain"
 	"non24.app/server/internal/auth"
 	"non24.app/server/internal/provider"
 	"non24.app/server/internal/store"
@@ -704,6 +706,41 @@ func TestAMentionedTaskIsMarkedForTheModel(t *testing.T) {
 	}
 	if !strings.Contains(fake.requests[0].System, "marked mentioned") {
 		t.Error("the model is not told what the mark means")
+	}
+}
+
+// A call to a clinic is only proposed while the clinic is open, and the model is
+// told when that is.
+func TestAProposalKeepsToATasksOpenHours(t *testing.T) {
+	st, device := testStoreAndDevice(t)
+	planning := planningContext()
+	planning.ZoneID = "UTC"
+	open := planning.Availability[0].StartAt.UTC().Add(2 * time.Hour).Truncate(time.Hour)
+	planning.Tasks = planning.Tasks[:1]
+	planning.Tasks[0].DurationMinutes, planning.Tasks[0].LatestFinishAt, planning.Tasks[0].EarliestStartAt = 20, nil, nil
+	planning.Tasks[0].OpenHours = &domain.OpenHours{ZoneID: "UTC", Days: []domain.OpenDay{{
+		Day: open.Weekday(), StartLocal: open.Format("15:04"), EndLocal: open.Add(time.Hour).Format("15:04"),
+	}}}
+	planning.FixedEvents = nil
+	fake := &fakeProvider{responses: []provider.Response{{Text: `{"schema_version":"v1","recommended_action":"propose_place_task","target":{"task_id":"` + planning.Tasks[0].TaskID + `"},"answer":"I found a time while they are open."}`}}}
+	service := New(fake, st)
+	service.now = fixedNow
+	resp, err := service.HandleMessage(context.Background(), device, MessageRequest{SchemaVersion: SchemaVersion, Message: "Find a time for my call", Context: planning})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Proposals) != 1 {
+		t.Fatalf("answered %q with no proposal", resp.Answer)
+	}
+	var payload storedProposalPayload
+	if err := json.Unmarshal(resp.Proposals[0].Payload, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if start := payload.ScheduleProposals.Proposals[0].StartAt; !start.Equal(open) {
+		t.Errorf("proposed %s, want when they open at %s", start, open)
+	}
+	if want := fmt.Sprintf(`"only_during":"%.3s %s-%s (UTC)"`, open.Weekday(), open.Format("15:04"), open.Add(time.Hour).Format("15:04")); !strings.Contains(string(fake.requests[0].Context), want) {
+		t.Errorf("the model was not told %s in %s", want, fake.requests[0].Context)
 	}
 }
 

@@ -59,6 +59,10 @@
           "type": "string",
           "enum": ["low", "medium", "high"]
         },
+        "open_hours": {
+          "description": "The only hours the task can be done in, because someone else has to be there.",
+          "$ref": "common.schema.json#/$defs/openHours"
+        },
         "revision": {
           "type": "integer",
           "minimum": 1

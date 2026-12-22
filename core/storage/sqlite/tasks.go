@@ -31,6 +31,10 @@ type TaskRecord struct {
 	LatestFinishAt            *time.Time `json:"latest_finish_at,omitempty"`
 	PreferredAfterWakeMinutes *int       `json:"preferred_after_wake_minutes,omitempty"`
 	MinimumConfidence         string     `json:"minimum_confidence,omitempty"`
+	// OpenHours are the only hours it can be done in, because someone else has
+	// to be there: a shop, a clinic. They are the hours themselves and not the
+	// name of whoever keeps them, which stays on the owner's computer.
+	OpenHours *domain.OpenHours `json:"open_hours,omitempty"`
 	// Revision makes mutable tasks syncable over the append-only log: each
 	// edit bumps it, and the revision syncs as an immutable record with id
 	// "<task_id>_r<revision>"; consumers keep the highest revision (ADR-0020).
@@ -333,6 +337,7 @@ func domainTaskFromRecord(record TaskRecord, zoneID string) (domain.FlexibleTask
 		duration := time.Duration(*record.PreferredAfterWakeMinutes) * time.Minute
 		constraint.PreferredAfterWake = &duration
 	}
+	constraint.OpenHours = record.OpenHours
 	return domain.FlexibleTask{
 		ID:                domain.FlexibleTaskID(record.TaskID),
 		Title:             record.Title,
@@ -385,6 +390,9 @@ func validateTask(record TaskRecord) error {
 	if record.EarliestStartAt != nil && record.LatestFinishAt != nil &&
 		!record.LatestFinishAt.After(*record.EarliestStartAt) {
 		return errors.New("latest_finish_at must be after earliest_start_at")
+	}
+	if record.OpenHours != nil {
+		return record.OpenHours.Validate()
 	}
 	return nil
 }

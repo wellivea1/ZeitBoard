@@ -26,6 +26,7 @@ var settingsFiles = []settingsFile{
 	{Name: "Reaching hours", FileName: reachingFileName, Holds: "the people to reach, their hours and their zones", Backup: true},
 	{Name: "Clock", FileName: regionalFileName, Holds: "the 12- or 24-hour clock", Backup: true},
 	{Name: "Status choices", FileName: statusSettingsFileName, Holds: "whether a reported status is shared by default, and whether the sleep buttons report one", Backup: true},
+	{Name: "Planning pace", FileName: planningPaceFileName, Holds: "how full a day the planner suggests", Backup: true},
 	{Name: "Closed notices", FileName: noticesFileName, Holds: "the notes the owner closed for good", Backup: true},
 	{Name: "Encryption choice", FileName: storageEncryptionFileName, Holds: "whether Windows encrypts ZeitBoard's files"},
 }

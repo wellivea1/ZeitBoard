@@ -265,3 +265,29 @@
 .batch-review-actions .button {
   min-height: 44px;
 }
+
+/* How full a day the suggestions make, beside them. */
+.planning-pace {
+  margin: 0 0 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.planning-pace label {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.planning-pace select {
+  min-height: 36px;
+  padding: 0 8px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  font-size: 13px;
+}

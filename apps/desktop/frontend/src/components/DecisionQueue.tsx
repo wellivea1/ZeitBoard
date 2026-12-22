@@ -2,6 +2,7 @@ import { decisionButton, decisionDone, decisionLabel } from "../data/decisionWor
 import { useState } from "react";
 import { AgentProposalCard, AgentProposalHistoryRow } from "./AgentProposalCard";
 import { BatchReview } from "./BatchReview";
+import { PlanningPaceControl } from "./PlanningPaceControl";
 import { ProposalCard } from "./ProposalCard";
 import { TaskConflictCard, TaskConflictHistoryCard } from "./TaskConflictCard";
 import { VisitorRequestCard } from "./VisitorRequestCard";
@@ -204,6 +205,7 @@ export function DecisionQueue() {
         )}
       </div>
       <QueueErrors />
+      {(local.pending.length > 0 || local.unplaced.length > 0) && <PlanningPaceControl />}
       {!summary.ready && <p role="status">Loading…</p>}
       {summary.ready && loaded === 0 && !summary.incomplete && (
         <p className="plan-empty">

@@ -447,7 +447,9 @@ func unplacedLabel(reason string) string {
 	case "estimate_unavailable":
 		return "No usable estimate"
 	case "invalid_constraints":
-		return "Its constraints cannot be satisfied"
+		return "Its limits rule each other out"
+	case "days_full":
+		return "The days ahead are full at your pace"
 	default:
 		return "Not placed"
 	}

@@ -140,6 +140,10 @@ type App struct {
 	statusSettings StatusSettingsDTO
 	statusRevision uint64
 
+	// paceMu guards how full the planner may make a day.
+	paceMu sync.Mutex
+	pace   PlanningPaceDTO
+
 	// noticesMu guards the notes the owner closed.
 	noticesMu       sync.Mutex
 	closedNotices   []string
@@ -930,6 +934,15 @@ type TaskInput struct {
 	ZoneID                    string `json:"zoneId,omitempty"`
 	PreferredAfterWakeMinutes int    `json:"preferredAfterWakeMinutes,omitempty"`
 	MinimumConfidence         string `json:"minimumConfidence,omitempty"`
+	// OpenHours are the only hours it can be done in; absent, any time will do.
+	OpenHours *TaskOpenHoursDTO `json:"openHours,omitempty"`
+}
+
+// TaskOpenHoursDTO is when the place or person a task needs is there: their
+// zone, and their hours on each weekday.
+type TaskOpenHoursDTO struct {
+	ZoneID string                `json:"zoneId"`
+	Hours  []ReachingDayHoursDTO `json:"hours"`
 }
 
 type TaskDTO struct {
@@ -948,6 +961,9 @@ type TaskDTO struct {
 	LatestFinishAt            string `json:"latestFinishAt,omitempty"`
 	PreferredAfterWakeMinutes int    `json:"preferredAfterWakeMinutes"`
 	MinimumConfidence         string `json:"minimumConfidence"`
+	// OpenHoursLabel says the open hours in words, as Home says a person's.
+	OpenHours      *TaskOpenHoursDTO `json:"openHours,omitempty"`
+	OpenHoursLabel string            `json:"openHoursLabel,omitempty"`
 	// The block accepted for this version of the task, if any. An edit makes
 	// it a placement of an older version, and it is no longer reported here.
 	ScheduledStartAt string `json:"scheduledStartAt,omitempty"`
@@ -1118,6 +1134,12 @@ func taskRecordFromInput(input TaskInput, taskID string, createdAt time.Time, st
 		value := input.PreferredAfterWakeMinutes
 		record.PreferredAfterWakeMinutes = &value
 	}
+	if input.OpenHours != nil {
+		record.OpenHours = &domain.OpenHours{ZoneID: input.OpenHours.ZoneID, Days: openDays(input.OpenHours.Hours)}
+		if err := record.OpenHours.Validate(); err != nil {
+			return storage.TaskRecord{}, errors.New("Those opening hours cannot be used. Check them in Settings › Reaching people.")
+		}
+	}
 	return record, nil
 }
 
@@ -1163,6 +1185,13 @@ func taskDTO(record storage.TaskRecord) TaskDTO {
 	if record.PreferredAfterWakeMinutes != nil {
 		dto.PreferredAfterWakeMinutes = *record.PreferredAfterWakeMinutes
 		dto.AfterWakeLabel = fmt.Sprintf("At least %d min after waking", *record.PreferredAfterWakeMinutes)
+	}
+	if record.OpenHours != nil {
+		dto.OpenHours = &TaskOpenHoursDTO{ZoneID: record.OpenHours.ZoneID, Hours: make([]ReachingDayHoursDTO, 0, len(record.OpenHours.Days))}
+		for _, day := range record.OpenHours.Days {
+			dto.OpenHours.Hours = append(dto.OpenHours.Hours, ReachingDayHoursDTO{Day: int(day.Day), StartLocal: day.StartLocal, EndLocal: day.EndLocal})
+		}
+		dto.OpenHoursLabel = openHoursPhrase(dto.OpenHours.Hours, dto.OpenHours.ZoneID)
 	}
 	return dto
 }
@@ -1707,6 +1736,8 @@ func unplacedReasonLabel(reason scheduling.UnplacedReason) string {
 		return "It falls after the forecast ends"
 	case scheduling.ReasonEstimateUnavailable:
 		return "There is no forecast to plan with yet"
+	case scheduling.ReasonDaysFull:
+		return "The days ahead already hold as much as your pace allows"
 	default:
 		return "Its limits rule each other out"
 	}

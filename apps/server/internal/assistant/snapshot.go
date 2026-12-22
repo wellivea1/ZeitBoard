@@ -366,7 +366,7 @@ func (k snapshotSanitizer) unplaced(unplaced []SnapshotUnplaced) []redactedUnpla
 		if len(out) == k.limit(maxSnapshotUnplaced, 2) {
 			break
 		}
-		reason := allowedValue(item.Reason, "no_available_interval", "outside_forecast_horizon", "estimate_unavailable", "invalid_constraints")
+		reason := allowedValue(item.Reason, "no_available_interval", "outside_forecast_horizon", "estimate_unavailable", "invalid_constraints", "days_full")
 		if reason == "" || !contextIdentifierPattern.MatchString(item.TaskID) {
 			continue
 		}

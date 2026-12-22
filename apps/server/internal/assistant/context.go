@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"non24.app/core/agentactions"
+	"non24.app/core/domain"
 )
 
 var (
@@ -45,6 +46,7 @@ type redactedTask struct {
 	PreferredAfterWakeMinutes *int   `json:"preferred_after_wake_minutes,omitempty"`
 	NeedsReview               bool   `json:"needs_review,omitempty"`
 	Mentioned                 bool   `json:"mentioned,omitempty"`
+	OnlyDuring                string `json:"only_during,omitempty"`
 }
 
 type redactedAvailability struct {
@@ -145,6 +147,7 @@ func sanitizeTaskContext(input TaskContext, zoneID string) (redactedTask, bool) 
 		PreferredAfterWakeMinutes: input.PreferredAfterWakeMinutes,
 		NeedsReview:               input.NeedsReview,
 		Mentioned:                 input.Mentioned,
+		OnlyDuring:                openHoursWords(input.OpenHours),
 	}
 	if input.EarliestStartAt != nil {
 		item.Earliest = civil(*input.EarliestStartAt, zoneID)
@@ -224,10 +227,20 @@ func validTaskContext(input TaskContext) bool {
 	if input.EarliestStartAt != nil && input.LatestFinishAt != nil && !input.EarliestStartAt.Before(*input.LatestFinishAt) {
 		return false
 	}
-	if (input.BusinessStartLocal != "" && !contextCivilTimePattern.MatchString(input.BusinessStartLocal)) || (input.BusinessEndLocal != "" && !contextCivilTimePattern.MatchString(input.BusinessEndLocal)) {
-		return false
+	return input.OpenHours == nil || input.OpenHours.Validate() == nil
+}
+
+// openHoursWords are a task's open hours for the model: "Tue 09:00-12:30, Thu
+// 13:00-17:00 (America/New_York)". Whose they are stays on the owner's computer.
+func openHoursWords(hours *domain.OpenHours) string {
+	if hours == nil {
+		return ""
 	}
-	return true
+	days := make([]string, 0, len(hours.Days))
+	for _, day := range hours.Days {
+		days = append(days, fmt.Sprintf("%.3s %s-%s", day.Day, day.StartLocal, day.EndLocal))
+	}
+	return strings.Join(days, ", ") + " (" + hours.ZoneID + ")"
 }
 
 func validAvailabilityContext(input AvailabilityContext, fallbackZone string) bool {

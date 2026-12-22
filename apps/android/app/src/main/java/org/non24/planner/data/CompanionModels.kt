@@ -13,6 +13,7 @@ data class SyncedTask(
     val id: String, val title: String, val durationMinutes: Int, val status: String, val revision: Long,
     val earliestStart: Instant?, val deadline: Instant?, val preferredAfterWakeMinutes: Int?,
     val minimumConfidence: String? = null,
+    val openHours: OpenHours? = null,
 )
 data class SyncedSleep(
     val id: String, val start: Instant, val end: Instant, val zoneId: String, val corrected: Boolean,
@@ -190,7 +191,7 @@ internal fun plansFrom(placements: List<SyncedPlacement>, tasks: List<SyncedTask
 
 internal fun parseSyncedTask(recordId: String, payload: JsonObject): SyncedTask {
     payload.exactKeys(setOf("task_id", "revision", "title", "duration_minutes", "status", "created_at", "updated_at"),
-        setOf("earliest_start_at", "latest_finish_at", "preferred_after_wake_minutes", "minimum_confidence"))
+        setOf("earliest_start_at", "latest_finish_at", "preferred_after_wake_minutes", "minimum_confidence", "open_hours"))
     val id = payload.string("task_id")
     val revision = payload.integer("revision")
     require(validSyncId(id) && revision >= 1 && recordId == "${id}_r$revision")
@@ -207,7 +208,8 @@ internal fun parseSyncedTask(recordId: String, payload: JsonObject): SyncedTask 
         require(it in setOf("low", "medium", "high"))
     } else null
     val afterWake = if (payload.containsKey("preferred_after_wake_minutes")) payload.integer("preferred_after_wake_minutes").also { require(it in 0..1440) }.toInt() else null
-    return SyncedTask(id, title, duration.toInt(), status, revision, earliest, deadline, afterWake, minimumConfidence)
+    val openHours = payload["open_hours"]?.let { parseOpenHours(it.jsonObject) }
+    return SyncedTask(id, title, duration.toInt(), status, revision, earliest, deadline, afterWake, minimumConfidence, openHours)
 }
 
 internal fun parseCompanion(json: JsonObject): CompanionProjection {

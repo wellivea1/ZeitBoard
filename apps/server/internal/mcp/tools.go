@@ -122,9 +122,34 @@ func taskSchema() map[string]any {
 			"latest_finish_at":             map[string]any{"type": "string", "format": "date-time"},
 			"preferred_after_wake_minutes": map[string]any{"type": "integer", "minimum": 0, "maximum": 1440},
 			"minimum_confidence":           map[string]any{"type": "string", "enum": []string{"low", "medium", "high"}},
-			"business_hours":               map[string]any{"type": "boolean"},
-			"business_start_local":         map[string]any{"type": "string", "pattern": `^(?:[01]\d|2[0-3]):[0-5]\d$`},
-			"business_end_local":           map[string]any{"type": "string", "pattern": `^(?:[01]\d|2[0-3]):[0-5]\d$`},
+			"open_hours":                   openHoursSchema(),
+		},
+	}
+}
+
+// openHoursSchema is the only hours a task can be done in, on the clock of the
+// place that keeps them. A day not listed is a day it is closed.
+func openHoursSchema() map[string]any {
+	clock := map[string]any{"type": "string", "pattern": `^(?:[01]\d|2[0-3]):[0-5]\d$`}
+	return map[string]any{
+		"type":                 "object",
+		"additionalProperties": false,
+		"required":             []string{"zone_id", "days"},
+		"properties": map[string]any{
+			"zone_id": map[string]any{"type": "string", "pattern": zoneSchemaPattern, "maxLength": 64},
+			"days": map[string]any{
+				"type": "array", "minItems": 1, "maxItems": 7,
+				"items": map[string]any{
+					"type":                 "object",
+					"additionalProperties": false,
+					"required":             []string{"day", "start_local", "end_local"},
+					"properties": map[string]any{
+						"day":         map[string]any{"type": "integer", "minimum": 0, "maximum": 6, "description": "Sunday 0 through Saturday 6"},
+						"start_local": clock,
+						"end_local":   clock,
+					},
+				},
+			},
 		},
 	}
 }

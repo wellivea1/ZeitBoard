@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"non24.app/core/domain"
 	"non24.app/core/outlook"
 )
 
@@ -88,6 +89,9 @@ type ReachingHoursEnvelopeDTO struct {
 	State    ReachingHoursDTO `json:"state"`
 	Revision uint64           `json:"revision"`
 	Conflict bool             `json:"conflict"`
+
+	// Phrases are each person's hours in words, by id, for the task form.
+	Phrases map[string]string `json:"phrases"`
 
 	// Message reports a storage problem without pretending the setting saved.
 	Message string `json:"message,omitempty"`
@@ -250,7 +254,14 @@ func (a *App) SaveReachingHours(input ReachingHoursSaveInput) (ReachingHoursEnve
 }
 
 func (a *App) reachingEnvelopeLocked(conflict bool) ReachingHoursEnvelopeDTO {
+	phrases := make(map[string]string, len(a.reaching.Contacts))
+	for _, contact := range a.reaching.Contacts {
+		if len(contact.Hours) > 0 {
+			phrases[contact.ID] = openHoursPhrase(contact.Hours, contact.ZoneID)
+		}
+	}
 	return ReachingHoursEnvelopeDTO{
+		Phrases:  phrases,
 		State:    a.reaching,
 		Revision: a.reachingRevision,
 		Conflict: conflict,
@@ -287,16 +298,30 @@ func (state ReachingHoursDTO) officeHours(fallbackZoneID string) []outlook.Offic
 			zoneID = fallbackZoneID
 		}
 		hours := outlook.OfficeHours{
-			ID: contact.ID, ZoneID: zoneID, Open: make([]outlook.DayHours, 0, len(contact.Hours)),
-		}
-		for _, day := range contact.Hours {
-			hours.Open = append(hours.Open, outlook.DayHours{
-				Day: time.Weekday(day.Day), StartLocal: day.StartLocal, EndLocal: day.EndLocal,
-			})
+			ID: contact.ID, ZoneID: zoneID, Open: openDays(contact.Hours),
 		}
 		schedules = append(schedules, hours)
 	}
 	return schedules
+}
+
+// openDays are a week's hours as the core reads them.
+func openDays(hours []ReachingDayHoursDTO) []domain.OpenDay {
+	days := make([]domain.OpenDay, 0, len(hours))
+	for _, day := range hours {
+		days = append(days, domain.OpenDay{Day: time.Weekday(day.Day), StartLocal: day.StartLocal, EndLocal: day.EndLocal})
+	}
+	return days
+}
+
+// openHoursPhrase is a week of hours in words, with whose clock they are on
+// when it is not the owner's.
+func openHoursPhrase(hours []ReachingDayHoursDTO, zoneID string) string {
+	phrase := reachingHoursPhrase(hours)
+	if zone := reachingZonePhrase(zoneID); zone != "" {
+		phrase += " " + zone
+	}
+	return phrase
 }
 
 // contactRefs names each person as the assistant snapshot does: by place in
@@ -356,11 +381,7 @@ func reachingSummary(contact ReachingContactDTO) string {
 	if len(contact.Hours) == 0 {
 		return contact.Label + ": no hours are set."
 	}
-	summary := contact.Label + ": you set " + reachingHoursPhrase(contact.Hours)
-	if zone := reachingZonePhrase(contact.ZoneID); zone != "" {
-		summary += " " + zone
-	}
-	return summary + "."
+	return contact.Label + ": you set " + openHoursPhrase(contact.Hours, contact.ZoneID) + "."
 }
 
 // reachingHoursPhrase reads a week of hours in week order. Days with the same

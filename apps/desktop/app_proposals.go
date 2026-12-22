@@ -274,7 +274,7 @@ func (a *App) buildLocalProposals(now time.Time) (localProposalBuild, error) {
 				Title:      task.Title,
 				ReasonCode: string(scheduling.ReasonNoAvailableInterval),
 				Reason:     unplacedReasonLabel(scheduling.ReasonNoAvailableInterval),
-				NextAction: "Wait for the next estimate refresh or add explicit task bounds.",
+				NextAction: "Suggested times return with the next forecast.",
 			})
 		}
 		return result, nil
@@ -285,7 +285,11 @@ func (a *App) buildLocalProposals(now time.Time) (localProposalBuild, error) {
 	}
 	wakeAnchor := planningWakeAnchor(state)
 	expiresAt := planningNow.Add(localProposalTTL)
-	scheduler := scheduling.Scheduler{}
+	pace := a.currentPlanningPace()
+	planned, err := plannedTimes(ctx, store, zoneID)
+	if err != nil {
+		return localProposalBuild{}, err
+	}
 	// The planning snapshot is pinned to the start of a 30-minute bucket so a
 	// proposal keeps its identity while someone reads it. Suggestions must not
 	// start inside that bucket, though: planning from its start offered, and
@@ -296,20 +300,22 @@ func (a *App) buildLocalProposals(now time.Time) (localProposalBuild, error) {
 	// set is a plan that can be accepted whole rather than several tasks
 	// stacked on one minute.
 	var reserved []domain.TimeRange
+	decided := len(result.dto.Proposals)
 	for _, index := range planningOrder(tasks) {
 		task := tasks[index]
 		record := taskRecords[index]
 		if approvedTaskRevisions[record.TaskID] == effectiveTaskRevision(record) {
 			continue
 		}
-		proposal, proposalErr := scheduler.Propose(scheduling.Request{
+		proposal, proposalErr := proposeAtPace(scheduling.Request{
 			Task:         task,
 			Availability: availability,
 			Events:       fixedEvents,
 			WakeAnchor:   wakeAnchor,
 			Now:          earliestStart,
 			Reserved:     reserved,
-		})
+			Planned:      append(planned[:len(planned):len(planned)], reserved...),
+		}, pace)
 		if proposalErr != nil {
 			reason := scheduling.ClassifyUnplaced(proposalErr)
 			result.dto.Unplaced = append(result.dto.Unplaced, UnplacedDTO{
@@ -317,7 +323,7 @@ func (a *App) buildLocalProposals(now time.Time) (localProposalBuild, error) {
 				Title:      task.Title,
 				ReasonCode: string(reason),
 				Reason:     unplacedReasonLabel(reason),
-				NextAction: "Adjust task bounds or wait for the calendar or estimate to refresh.",
+				NextAction: unplacedNextStep(reason, task),
 			})
 			continue
 		}
@@ -353,6 +359,10 @@ func (a *App) buildLocalProposals(now time.Time) (localProposalBuild, error) {
 			sleepSnapshotHash: sleepFingerprint,
 		}
 	}
+	// A short task can go back into a day a longer one did not fit in, so the
+	// order they were planned in is not the order they come in.
+	suggested := result.dto.Proposals[decided:]
+	sort.SliceStable(suggested, func(i, j int) bool { return suggested[i].StartAt < suggested[j].StartAt })
 	return result, nil
 }
 
@@ -427,6 +437,39 @@ func planningSnapshotRange(availability []domain.AvailabilityWindow) (time.Time,
 		}
 	}
 	return start.UTC(), end.UTC(), !start.IsZero() && start.Before(end)
+}
+
+// plannedTimes are the times the owner already accepted for tasks. They count
+// toward how full a day is, so accepting one suggestion does not bring another
+// into its place until the day is packed.
+func plannedTimes(ctx context.Context, store *storage.Store, zoneID string) ([]domain.TimeRange, error) {
+	owned, err := store.OwnedCalendarEvents(ctx)
+	if err != nil {
+		return nil, err
+	}
+	times := make([]domain.TimeRange, 0, len(owned))
+	for _, event := range owned {
+		start, startErr := domain.NewZonedInstant(event.StartAt, zoneID)
+		end, endErr := domain.NewZonedInstant(event.EndAt, zoneID)
+		if startErr == nil && endErr == nil {
+			times = append(times, domain.TimeRange{Start: start, End: end})
+		}
+	}
+	return times, nil
+}
+
+// unplacedNextStep is what would give a task a time.
+func unplacedNextStep(reason scheduling.UnplacedReason, task domain.FlexibleTask) string {
+	switch {
+	case reason == scheduling.ReasonDaysFull:
+		return "It gets a time as the days ahead free up, or choose a fuller pace."
+	case task.Constraint.OpenHours != nil:
+		return "You are not likely to be awake and free for long enough while they are open. A shorter time, or a later date, may fit."
+	case hasDeadline(task):
+		return "A shorter time or a later finish may fit."
+	default:
+		return "A shorter time may fit, or it gets one as the forecast moves on."
+	}
 }
 
 // planningOrder places the task with the nearest deadline first. Scheduling is

@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"non24.app/core/agentpolicy"
+	"non24.app/core/domain"
 	storage "non24.app/core/storage/sqlite"
 )
 
@@ -100,6 +101,8 @@ type assistantTaskContext struct {
 	NeedsReview               bool       `json:"needs_review,omitempty"`
 	// Mentioned is whether the owner's message shares words with the title.
 	Mentioned bool `json:"mentioned,omitempty"`
+	// OpenHours are the only hours it can be done in.
+	OpenHours *domain.OpenHours `json:"open_hours,omitempty"`
 }
 
 type assistantAvailabilityEntry struct {
@@ -367,6 +370,7 @@ func assistantTasks(ctx context.Context, store *storage.Store) ([]assistantTaskC
 			PreferredAfterWakeMinutes: record.PreferredAfterWakeMinutes,
 			MinimumConfidence:         record.MinimumConfidence,
 			NeedsReview:               conflicts[record.TaskID],
+			OpenHours:                 record.OpenHours,
 		})
 	}
 	return tasks, nil

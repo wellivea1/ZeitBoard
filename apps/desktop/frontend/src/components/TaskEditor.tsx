@@ -1,12 +1,51 @@
 import { useState, type FormEvent } from "react";
+import { loadReachingHours, sameHours, type OpenHours } from "../data/reachingHours";
 import type { Task, TaskInput } from "../data/tasks";
-import { localZone } from "../utils/civilTime";
+import { useLoaded } from "../state/useLoaded";
+import { localZone, zoneWords } from "../utils/civilTime";
 
 function civilInput(instant?: string): string {
   if (!instant) return "";
   const date = new Date(instant);
   const pad = (value: number) => String(value).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+// Where a task needs someone else to be there, it can only be done in their
+// hours. They are chosen from the people and places already set up, and the
+// task keeps a copy, so it still says when once the list changes.
+interface HoursChoice {
+  id: string;
+  name: string;
+  words: string;
+  hours: OpenHours;
+}
+
+function useHoursChoices(task: Task | null): HoursChoice[] {
+  const { data } = useLoaded(loadReachingHours);
+  const choices = (data?.state.contacts ?? []).flatMap((contact): HoursChoice[] => {
+    const words = data?.phrases[contact.id];
+    return words
+      ? [
+          {
+            id: contact.id,
+            name: contact.label,
+            words,
+            hours: { zoneId: contact.zoneId, hours: contact.hours },
+          },
+        ]
+      : [];
+  });
+  const kept = task?.openHours;
+  if (kept && !choices.some((choice) => sameHours(choice.hours, kept))) {
+    choices.push({
+      id: "kept",
+      name: "The hours it has now",
+      words: task.openHoursLabel ?? "",
+      hours: kept,
+    });
+  }
+  return choices;
 }
 
 export function TaskEditor({
@@ -27,6 +66,9 @@ export function TaskEditor({
   const [start, setStart] = useState(civilInput(task?.earliestStartAt));
   const [finish, setFinish] = useState(civilInput(task?.latestFinishAt));
   const [afterWake, setAfterWake] = useState(task?.preferredAfterWakeMinutes ?? 0);
+  const [openHours, setOpenHours] = useState(task?.openHours);
+  const choices = useHoursChoices(task);
+  const chosen = openHours && choices.find((choice) => sameHours(choice.hours, openHours));
   const zone = localZone();
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -44,6 +86,7 @@ export function TaskEditor({
         : { latestFinishLocal: finish }),
       preferredAfterWakeMinutes: afterWake,
       minimumConfidence: task?.minimumConfidence ?? "",
+      ...(openHours ? { openHours } : {}),
     });
   };
 
@@ -76,9 +119,31 @@ export function TaskEditor({
             onChange={(event) => setDuration(Number(event.target.value))}
           />
         </label>
+        <label className="task-hours">
+          Can be done
+          <select
+            value={chosen?.id ?? ""}
+            disabled={busy}
+            onChange={(event) =>
+              setOpenHours(choices.find((choice) => choice.id === event.target.value)?.hours)
+            }
+          >
+            <option value="">Any time I am awake</option>
+            {choices.map((choice) => (
+              <option key={choice.id} value={choice.id}>
+                {choice.id === "kept" ? choice.name : `During: ${choice.name}`}
+              </option>
+            ))}
+          </select>
+        </label>
+        {chosen && (
+          <p className="sleep-entry-hint task-hours-words">
+            {chosen.words}. <a href="#/settings/reaching">Change or add hours</a>
+          </p>
+        )}
         <details className="task-timing fold" open={task ? true : undefined}>
-          <summary>Timing constraints (optional)</summary>
-          <p>Times are shown in {zone}. Leave blank for any predicted waking window.</p>
+          <summary>Dates and limits (optional)</summary>
+          <p>In {zoneWords(zone)}. Leave these blank to let ZeitBoard choose.</p>
           <div className="sleep-entry-fields">
             <label>
               Not before

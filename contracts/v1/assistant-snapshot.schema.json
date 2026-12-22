@@ -206,7 +206,7 @@
               "task_id": { "$ref": "#/$defs/identifier" },
               "reason": {
                 "type": "string",
-                "enum": ["no_available_interval", "outside_forecast_horizon", "estimate_unavailable", "invalid_constraints"]
+                "enum": ["no_available_interval", "outside_forecast_horizon", "estimate_unavailable", "invalid_constraints", "days_full"]
               }
             }
           }
@@ -250,7 +250,8 @@
               "earliest_start_at": { "type": "string", "format": "date-time" },
               "latest_finish_at": { "type": "string", "format": "date-time" },
               "preferred_after_wake_minutes": { "type": "integer" },
-              "minimum_confidence": { "$ref": "#/$defs/level" }
+              "minimum_confidence": { "$ref": "#/$defs/level" },
+              "open_hours": { "$ref": "common.schema.json#/$defs/openHours" }
             }
           }
         }
