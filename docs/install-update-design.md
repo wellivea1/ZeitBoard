@@ -84,7 +84,7 @@ suite runs under stock Windows PowerShell and GitHub Actions.
 | Dependency | Accepted or pinned version | Implemented behavior | Elevation |
 |---|---|---|---|
 | Git | system Git 2.40+ | Required preflight; never bootstrapped | No |
-| Go | system Go 1.26.x or pinned Go 1.26.0 | Portable ZIP under `.tools\go` when needed | No |
+| Go | system Go 1.26.12 or a later 1.26, or pinned Go 1.26.12 | SHA-pinned portable ZIP under `.tools` when needed | No |
 | Node | exactly v24.16.0 | Portable ZIP under `.tools` when needed | No |
 | Wails CLI | exactly v2.12.0 | `go install` into `.tools\bin`; installed version is checked | No |
 | WebView2 | installed Evergreen runtime | Detect registry; offer per-user `winget`; fail with the official manual-install URL if declined or unavailable | No |

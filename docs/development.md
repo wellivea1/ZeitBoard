@@ -2,7 +2,9 @@
 
 ## Prerequisites
 
-- Go 1.26.x for the root module, the Wails service, and the contract/fixture tooling.
+- Go 1.26.12 or a later 1.26 for every module and the contract/fixture tooling. `go.work` and each
+  `go.mod` name it, so an older Go fetches it by itself. Raise it in one change with CI and
+  `scripts/installer/pins.psd1`; `test-installer.ps1` fails when they differ.
 - Node.js 24.16.0 and its bundled npm for the checked-in frontend lockfile.
 - JDK 17 through 21 for Android; CI uses 17 and Android Studio's bundled JDK 21 is supported.
 - Wails system prerequisites when running the desktop shell.

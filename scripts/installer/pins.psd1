@@ -22,12 +22,14 @@
     }
 
     Go = @{
-        Version   = 'go1.26.0'
-        Url       = 'https://go.dev/dl/go1.26.0.windows-amd64.zip'
-        # go.dev publishes a per-file checksum text at <url>.sha256.
-        Sha256Url = 'https://go.dev/dl/go1.26.0.windows-amd64.zip.sha256'
-        Match     = ''  # the .sha256 endpoint is a bare hash, no filename column
-        DirName   = 'go'
+        # go.work, every go.mod and CI name the same version, and
+        # test-installer.ps1 holds them together. The checksum is the one
+        # https://go.dev/dl/ lists for this file; go.dev answers <url>.sha256
+        # with a web page, so it cannot be fetched beside the download.
+        Version   = 'go1.26.12'
+        Url       = 'https://go.dev/dl/go1.26.12.windows-amd64.zip'
+        Sha256    = '9c7ccefaccc9865cc5493fb02f6eddc053d45acbc6e86f30ab6c400613d7fcf4'
+        DirName   = 'go1.26.12'
         ProbePath = 'bin\go.exe'
     }
 
