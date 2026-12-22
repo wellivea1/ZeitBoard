@@ -779,6 +779,9 @@ func overlapDuration(spans []span, from, to time.Time) time.Duration {
 // waking time. Every reader that needs "awake" takes it from here, so the
 // planner, the outlook and a shared link cannot disagree about those hours.
 func ConfidentWaking(estimate domain.PhaseEstimate, recorded []domain.TimeRange, now, end time.Time) []domain.AvailabilityWindow {
+	if !end.After(now) {
+		return nil
+	}
 	return awakeAvailability(estimate, Timeline(estimate, recorded, now, end))
 }
 

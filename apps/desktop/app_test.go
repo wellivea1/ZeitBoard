@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"non24.app/core/civilfmt"
 	"non24.app/core/scheduling"
 	storage "non24.app/core/storage/sqlite"
 )
@@ -403,6 +404,8 @@ func TestAddSleepEntryValidatesCivilRange(t *testing.T) {
 
 func newTestApp(t *testing.T) *App {
 	t.Helper()
+	// A test that chose the 24-hour clock does not leave it to the next one.
+	windowClock.Store(uint32(civilfmt.TwelveHour))
 	store, err := storage.Open(filepath.Join(t.TempDir(), "desktop.db"))
 	if err != nil {
 		t.Fatal(err)

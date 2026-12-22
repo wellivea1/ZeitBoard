@@ -116,7 +116,6 @@ import org.non24.planner.data.StatusReporting
 import kotlinx.coroutines.delay
 import org.non24.planner.domain.AcquisitionMethod
 import org.non24.planner.domain.BackgroundReadState
-import org.non24.planner.domain.Confidence
 import org.non24.planner.domain.DataMode
 import org.non24.planner.domain.EffectiveSleepEpisode
 import org.non24.planner.domain.EstimateSnapshot
@@ -574,17 +573,14 @@ private fun NowDial(state: AppUiState, companion: CompanionState, connected: Boo
     }
 }
 
-/** "Confidence: high. Updated today at 11:03 AM.": how sure the forecast is, and how fresh. */
-private fun forecastWords(estimate: EstimateSnapshot, now: Instant, zone: ZoneId, use24HourTime: Boolean): String {
-    val confidence = when (estimate.confidence) {
-        Confidence.LOW -> "low"
-        Confidence.MODERATE -> "medium"
-        Confidence.HIGH -> "high"
-    }
-    val made = if (estimate.provenance.acquisitionMethod == AcquisitionMethod.FIXTURE) "A sample forecast."
-        else "Updated " + dayAgo(estimate.createdAt, now, zone) + " at " + clock(estimate.createdAt.atZone(zone), use24HourTime) + "."
-    return "Confidence: $confidence. $made"
-}
+/**
+ * "Updated today at 11:03 AM.": how fresh the forecast is. Its confidence level
+ * is not said, as on the computer's Home: on real records it did not tell better
+ * forecasts from worse ones (ADR-0022). The ranges above say how sure it is.
+ */
+private fun forecastWords(estimate: EstimateSnapshot, now: Instant, zone: ZoneId, use24HourTime: Boolean): String =
+    if (estimate.provenance.acquisitionMethod == AcquisitionMethod.FIXTURE) "A sample forecast."
+    else "Updated " + dayAgo(estimate.createdAt, now, zone) + " at " + clock(estimate.createdAt.atZone(zone), use24HourTime) + "."
 
 @Composable
 private fun DialLegend(showPlans: Boolean) {
