@@ -35,8 +35,11 @@ acceptance gate.
 - **Planning.** Real tasks get suggested times that stay clear of busy events and of the hours
   around predicted sleep, and none on records too old to plan against (ADR-0069). The owner can
   add an appointment as a fixed event (ADR-0068). Suggestions are
-  reviewed and decided together, and each decision can be undone. Reaching hours can be set for
-  several people, each on their own days.
+    reviewed and decided together, and each decision can be undone. The owner chooses how full a day
+  may be, and a task can be kept to the hours a place is open (ADR-0078). Reaching hours can be set
+  for several people, each on their own days. Weeks ahead shows the coming five weeks for booking
+  things, with how far off such forecasts were on the owner's own nights (ADR-0079).
+
 - **Calendars.** ZeitBoard reads ICS files, CalDAV, a calendar's private iCal address (read again
   every hour), and Google or Microsoft accounts signed in through an app the owner registers
   (ADR-0064). Accepted times can be written to one calendar, by CalDAV or in such an account. The
@@ -50,8 +53,8 @@ acceptance gate.
 - **Your own server.** The self-hosted backend provides encrypted sync, server-side projections,
   passcode-protected availability links, time requests and notifications. The Android companion
   syncs Health Connect sleep, including nights recorded away from home and word of nights the
-  source removed (ADR-0072, ADR-0073), shows forecasts and tasks, and records doses as taken or
-  skipped. The owner can report a status (awake, trying to sleep, do not disturb) from the
+    source removed (ADR-0072, ADR-0073), shows forecasts, records a night with the same two buttons as
+  the computer, ticks off tasks (ADR-0080), and records doses as taken or skipped. The owner can report a status (awake, trying to sleep, do not disturb) from the
   computer or the phone. It always ends, stays private unless the owner lets a link show it, and
   each link can show it in full, as "not a good time" only, or not at all (ADR-0070). Sharing
   that status by default and the clock follow the owner's newest choice on either device

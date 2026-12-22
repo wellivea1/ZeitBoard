@@ -4299,3 +4299,51 @@ left status reports and source reports behind; only tests call it. The changed f
 written with Windows line endings, which `gofmt` flagged; they are LF again, as `.gitattributes`
 asks. The pull preparation and the night row each went over the complexity limits, and were
 split.
+
+## What an evaluation found, and plain words — 2026-12-22
+
+An evaluation of the app for somebody with Non-24 led to ADR-0075 to ADR-0081. Everything below ran
+on Windows from this tree, with synthetic records, throwaway profiles and a server on this computer.
+
+**Automated, all passing.**
+
+- Go: core, the server, the desktop and its tools, with `go vet` and `govulncheck` (no known
+  vulnerability in any of the three modules). The desktop package has 305 tests.
+- The window: 750 tests, lint, formatting, types and the production build.
+- The phone: 161 unit tests, lint, and 30 tests on an emulator, which push a tapped night and a
+  ticked task through a real server.
+- The installer: 47 tests under Windows PowerShell 5.1 and PowerShell 7, and its dry runs.
+
+**Seen in the running app**, dark and light, at 1280 and 760 pixels wide. At 760 none of its 17 pages
+scrolls sideways.
+
+- Every page of the window was read through with 91 recorded sleeps, six suggested tasks, a
+  medication with doses and a noted disruption. A suggested time was accepted, and the message, the
+  history and the calendar of accepted times named it by its task.
+- A share link was made and opened with its passcode. The visitor's page gives times to the quarter
+  hour and says nothing of why.
+- The assistant answered through a stand-in model.
+- The clinician's report was made with one and two days to a row, on screen and as the printed page.
+- The phone's first screen at normal and the largest text.
+
+**Found by looking, and fixed.** Tests had passed each of these.
+
+- **The printed report's hours were wrong.** Its bars were drawn on a scale of their own, squeezed
+  into the middle of the page, while the hour rules ran the full width behind them. A reader
+  counting hours by the rules was hours out. Bars, marks, hours and rules now share one scale.
+- **Its key did not match its chart.** Naps were keyed in the colour of nights, and a dose taken, a
+  dose skipped and a disruption all as the same purple line.
+- **A report made in the afternoon called that day "none recorded"**, though its row, from 6 PM on,
+  had not begun.
+- **Three sentences in Settings › Other assistants** still named "the desktop-local agent endpoint";
+  the new wording check found them.
+- The assistant's header ran off the window's edge and showed a provider's code name.
+- What the assistant's page said is sent to OpenAI was wrong in the safe direction: a question it
+  recognises as being about medication is answered by the owner's server and is not sent at all.
+
+**Found by lint, and fixed.** The phone's new task list used `LocalDate.EPOCH`, which Android has only
+from version 14. On an older phone, a task kept to a place's hours would have closed the app.
+
+**Not tested.** A physical phone or watch, TalkBack or a screen reader by ear, the owner's own
+history with ADR-0075 and ADR-0079, and a real ChatGPT model with the new wording. A clean-machine
+install still waits, as before.
