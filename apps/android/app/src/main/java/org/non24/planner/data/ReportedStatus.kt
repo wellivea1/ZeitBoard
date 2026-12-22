@@ -81,7 +81,7 @@ internal fun parseSyncedStatus(recordId: String, payload: JsonObject, pending: B
         require(expiresAt == null && !shared)
     } else {
         requireNotNull(expiresAt)
-        require(expiresAt.isAfter(reportedAt) && !Duration.between(reportedAt, expiresAt).minus(StatusReporting.MAX_LIFETIME).isPositive)
+        require(expiresAt.isAfter(reportedAt) && Duration.between(reportedAt, expiresAt) <= StatusReporting.MAX_LIFETIME)
     }
     return CompanionStatus(recordId, status, reportedAt, expiresAt, shared, pending)
 }
@@ -103,7 +103,7 @@ internal fun validateSyncedEvent(recordId: String, payload: JsonObject) {
     payload.boundedString("title", 120)
     val start = payload.instant("start_at")
     val end = payload.instant("end_at")
-    require(end.isAfter(start) && !Duration.between(start, end).minus(Duration.ofHours(24)).isPositive)
+    require(end.isAfter(start) && Duration.between(start, end) <= Duration.ofHours(24))
     ZoneId.of(payload.string("zone_id"))
     payload.instant("created_at")
     payload.instant("updated_at")

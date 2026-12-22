@@ -86,6 +86,17 @@ class ReportedStatusTest {
         }
     }
 
+    /** A day is the most either may last: exactly a day is taken, a second more is not. */
+    @Test
+    fun aStatusOrAnEventMayLastADayAndNoLonger() {
+        fun status(until: String) = payload("""{"status_id":"status-x1","status":"awake","reported_at":"2026-11-14T12:00:00Z","expires_at":"$until","shared":false}""")
+        validatePulledPayload("status-x1", "status", status("2026-11-15T12:00:00Z"))
+        assertThrows(Exception::class.java) { validatePulledPayload("status-x1", "status", status("2026-11-15T12:00:01Z")) }
+        fun event(end: String) = payload("""{"event_id":"event_0a1b","title":"Move (synthetic)","start_at":"2026-11-14T12:00:00Z","end_at":"$end","zone_id":"America/New_York","revision":1,"created_at":"2026-11-13T10:00:00Z","updated_at":"2026-11-13T10:00:00Z"}""")
+        validatePulledPayload("event_0a1b_r1", "event", event("2026-11-15T12:00:00Z"))
+        assertThrows(Exception::class.java) { validatePulledPayload("event_0a1b_r1", "event", event("2026-11-15T12:00:01Z")) }
+    }
+
     /**
      * Events the owner adds on their computer sync too (ADR-0068). A phone
      * that refused them would stop downloading everything after the first one.
