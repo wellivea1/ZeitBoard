@@ -49,7 +49,7 @@ const base: OutlookData = {
           hoursLabel: "9:00 AM to 5:00 PM",
           status: "reachable",
           reachableLabel: "10:40 AM to 5:00 PM",
-          detail: "Predicted awake for 6 hours 20 minutes of this window.",
+          detail: "Likely awake for 6 hours 20 minutes of these hours.",
           offsetHours: 15,
           durationHours: 8,
         },
@@ -58,7 +58,7 @@ const base: OutlookData = {
           hoursLabel: "9:00 AM to 5:00 PM",
           status: "partial",
           detail:
-            "Possibly awake for up to 1 hour 10 minutes, but this falls where the sleep boundary is uncertain.",
+            "You may be awake for up to 1 hour 10 minutes of these hours, but the forecast cannot say for sure.",
           offsetHours: 39,
           durationHours: 8,
         },
@@ -70,7 +70,7 @@ const base: OutlookData = {
       title: "Dentist",
       whenLabel: "Fri, Aug 7, 8:30 AM to 9:30 AM",
       conflict: "inside_predicted_sleep",
-      conflictLabel: "Falls entirely inside predicted sleep",
+      conflictLabel: "While you are likely to be asleep",
       offsetHours: 38.5,
       durationHours: 1,
     },
@@ -187,7 +187,7 @@ describe("OutlookPanel", () => {
   // that costs the drawing nothing.
   it("states every stretch in words as well as in colour", () => {
     render(<OutlookPanel data={base} />);
-    expect(screen.getByText(/Boundary uncertain, Wed 11:20 PM to 1:50 AM/)).toBeInTheDocument();
+    expect(screen.getByText(/Could go either way, Wed 11:20 PM to 1:50 AM/)).toBeInTheDocument();
     expect(screen.getByText(/Likely asleep, Thu 1:50 AM to 8:10 AM/)).toBeInTheDocument();
   });
 
@@ -198,12 +198,12 @@ describe("OutlookPanel", () => {
     const { container } = render(<OutlookPanel data={base} />);
     const partial = container.querySelector('.outlook-reach[data-status="partial"]');
     expect(partial).not.toBeNull();
-    expect(partial?.getAttribute("title")).toMatch(/uncertain/);
+    expect(partial?.getAttribute("title")).toMatch(/the forecast cannot say for sure/);
     expect(partial?.getAttribute("title")).not.toMatch(/Awake /);
 
-    const words = screen.getByText(/^Fri, Aug 7, .*uncertain/);
+    const words = screen.getByText(/^Fri, Aug 7, .*cannot say for sure/);
     expect(words.textContent).not.toMatch(/Predicted awake/);
-    expect(screen.getByText(/^Thu, Aug 6, .*Predicted awake/)).toBeInTheDocument();
+    expect(screen.getByText(/^Thu, Aug 6, .*Likely awake/)).toBeInTheDocument();
   });
 
   // The most useful thing this view can point at, so it is the one mark that
@@ -212,7 +212,7 @@ describe("OutlookPanel", () => {
     const { container } = render(<OutlookPanel data={base} />);
     const event = container.querySelector(".outlook-event");
     expect(event).toHaveAttribute("data-conflict", "true");
-    expect(event?.getAttribute("title")).toContain("Falls entirely inside predicted sleep");
+    expect(event?.getAttribute("title")).toContain("While you are likely to be asleep");
   });
 
   // Suggestions are decisions, and decisions live in Plan, where they can be

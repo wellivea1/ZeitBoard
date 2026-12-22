@@ -22,16 +22,18 @@ function page() {
 describe("dismissible notes", () => {
   it("closes with its ×, stays closed, and comes back from Settings", () => {
     const { unmount } = page();
-    expect(screen.getByRole("complementary", { name: "What a context marker does" })).toBeVisible();
+    expect(
+      screen.getByRole("complementary", { name: "What noting a disruption does" }),
+    ).toBeVisible();
     expect(screen.getByText("None are hidden.")).toBeVisible();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Hide the note “What a context marker does”" }),
+      screen.getByRole("button", { name: "Hide the note “What noting a disruption does”" }),
     );
     expect(screen.queryByText("Markers are context only.")).toBeNull();
     const list = screen.getByRole("list");
-    expect(within(list).getByText("What a context marker does")).toBeVisible();
-    expect(within(list).getByText("Log › Context")).toBeVisible();
+    expect(within(list).getByText("What noting a disruption does")).toBeVisible();
+    expect(within(list).getByText("Log › Disruptions")).toBeVisible();
 
     // Remembered across a reload of the page.
     unmount();
@@ -46,7 +48,7 @@ describe("dismissible notes", () => {
   it("shows every hidden note again at once", () => {
     page();
     fireEvent.click(
-      screen.getByRole("button", { name: "Hide the note “What a context marker does”" }),
+      screen.getByRole("button", { name: "Hide the note “What noting a disruption does”" }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Hide the note “How importing works”" }));
     fireEvent.click(screen.getByRole("button", { name: "Show all 2 again" }));

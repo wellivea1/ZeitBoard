@@ -18,7 +18,7 @@ const (
 )
 
 var (
-	ErrRhythmMarkerNotFound = errors.New("rhythm marker does not exist")
+	ErrRhythmMarkerNotFound = errors.New("That note is no longer here.")
 	rhythmMarkerZoneID      = regexp.MustCompile(`^(?:UTC|[A-Za-z0-9._+-]+(?:/[A-Za-z0-9._+-]+)+)$`)
 )
 

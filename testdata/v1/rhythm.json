@@ -14,7 +14,7 @@
         "startLabel": "Mar 14, 7:40 AM",
         "wakeLabel": "Mar 14, 3:40 PM",
         "durationLabel": "8 hr 0 min",
-        "source": "Synthetic sleep",
+        "source": "Sample",
         "confidence": "High"
       },
       {
@@ -26,7 +26,7 @@
         "startLabel": "Mar 13, 6:50 AM",
         "wakeLabel": "Mar 13, 2:50 PM",
         "durationLabel": "8 hr 0 min",
-        "source": "Synthetic sleep",
+        "source": "Sample",
         "confidence": "High"
       }
     ],
@@ -37,10 +37,10 @@
         "startHour": 8.33,
         "durationHours": 9.25,
         "kind": "forecast",
-        "startLabel": "Mar 15, 8:20 AM earliest",
-        "wakeLabel": "Mar 15, 5:35 PM latest",
-        "durationLabel": "9 hr 15 min window",
-        "source": "Forecast cycle 1",
+        "startLabel": "Mar 15, 8:20 AM at the earliest",
+        "wakeLabel": "Mar 15, 5:35 PM at the latest",
+        "durationLabel": "9 hr 15 min range",
+        "source": "Forecast, your next sleep",
         "confidence": "Medium"
       },
       {
@@ -49,10 +49,10 @@
         "startHour": 9,
         "durationHours": 9.75,
         "kind": "forecast",
-        "startLabel": "Mar 16, 9:00 AM earliest",
-        "wakeLabel": "Mar 16, 6:45 PM latest",
-        "durationLabel": "9 hr 45 min window",
-        "source": "Forecast cycle 2",
+        "startLabel": "Mar 16, 9:00 AM at the earliest",
+        "wakeLabel": "Mar 16, 6:45 PM at the latest",
+        "durationLabel": "9 hr 45 min range",
+        "source": "Forecast, 2 sleeps ahead",
         "confidence": "Medium"
       }
     ],
@@ -76,7 +76,7 @@
         "bandLowHour": 4,
         "bandHighHour": 5,
         "onsetLabel": "4:30 AM",
-        "source": "Synthetic sleep",
+        "source": "Sample",
         "confidence": "High"
       },
       {
@@ -87,7 +87,7 @@
         "bandLowHour": 4.83,
         "bandHighHour": 5.83,
         "onsetLabel": "5:20 AM",
-        "source": "Synthetic sleep",
+        "source": "Sample",
         "confidence": "High"
       }
     ]

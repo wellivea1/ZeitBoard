@@ -68,7 +68,7 @@
       "properties": {
         "code": {
           "type": "string",
-          "enum": ["insufficient_data", "ambiguous_cycle_index", "conflicting_observations", "unsupported_input"]
+          "enum": ["insufficient_data", "ambiguous_cycle_index", "unsettled_rhythm", "conflicting_observations", "unsupported_input"]
         },
         "message": {
           "type": "string",

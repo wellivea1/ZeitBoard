@@ -127,7 +127,7 @@ func (d desktopSleepAnalysis) Prepare(ctx context.Context, now time.Time) (recom
 
 func (a *App) computeSleepAnalysis(ctx context.Context, input storage.SleepAnalysisInput, now time.Time) (storage.SleepAnalysis, error) {
 	asOf := now.UTC().Truncate(time.Minute)
-	value := storage.SleepAnalysis{Inputs: input.Fingerprint, Algorithm: estimation.AlgorithmVersion, AsOf: asOf, ComputedAt: now.UTC(), ValidUntil: asOf.Add(time.Minute), Status: "empty", Message: "Add your first sleep entry to start a local estimate."}
+	value := storage.SleepAnalysis{Inputs: input.Fingerprint, Algorithm: estimation.AlgorithmVersion, AsOf: asOf, ComputedAt: now.UTC(), ValidUntil: asOf.Add(time.Minute), Status: "empty", Message: "Record your first night to begin."}
 	sessions := input.Snapshot.EffectiveSessions
 	if len(sessions) > 0 {
 		estimator := a.analysisEstimator
@@ -239,7 +239,7 @@ func (a *App) localEstimate(ctx context.Context, now time.Time) (localEstimateSt
 			break
 		}
 		if a.closing.Load() {
-			return localEstimateState{}, errors.New("ZeitBoard is quitting; analysis has stopped")
+			return localEstimateState{}, errors.New("ZeitBoard is closing.")
 		}
 		if err := a.localAnalysisWorker().RunAt(ctx, recompute.ReasonEvidence, now); err != nil && !errors.Is(err, storage.ErrStaleAnalysis) {
 			return localEstimateState{}, err
@@ -250,7 +250,7 @@ func (a *App) localEstimate(ctx context.Context, now time.Time) (localEstimateSt
 
 func analysisUpdatedLabel(state localEstimateState) string {
 	if state.ChangedAt.IsZero() {
-		return "Local estimate unavailable"
+		return "No forecast yet"
 	}
-	return "Estimate content changed " + displayClock().Format(state.ChangedAt.Local(), "Jan 2, 3:04 PM")
+	return "Forecast last changed " + displayClock().Format(state.ChangedAt.Local(), "Jan 2, 3:04 PM")
 }

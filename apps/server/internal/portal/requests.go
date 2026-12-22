@@ -354,6 +354,34 @@ func (s *Store) AuthorizeRequestSecret(ctx context.Context, profileID, requestID
 	return SessionToken{Session: sessionValue, ExpiresAt: expiresAt}, nil
 }
 
+// RequestOfSession is the request a browser sent, by its request cookie, so the
+// page behind the link can show the visitor their own answer. It gives nothing
+// for a cookie from another link, or one that has run out.
+func (s *Store) RequestOfSession(ctx context.Context, sessionValue, profileID string, now time.Time) (Request, error) {
+	if sessionValue == "" || profileID == "" {
+		return Request{}, ErrRequestNotFound
+	}
+	sessionHash := hashToken(sessionValue)
+	var requestID string
+	err := s.db.QueryRowContext(ctx,
+		`SELECT request_id FROM portal_request_sessions WHERE session_hash = ? AND profile_id = ?`,
+		sessionHash[:], profileID).Scan(&requestID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Request{}, ErrRequestNotFound
+	}
+	if err != nil {
+		return Request{}, err
+	}
+	authorized, err := s.AuthorizesRequest(ctx, sessionValue, profileID, requestID, now)
+	if err != nil {
+		return Request{}, err
+	}
+	if !authorized {
+		return Request{}, ErrRequestNotFound
+	}
+	return s.ReadRequest(ctx, profileID, requestID)
+}
+
 // AuthorizesRequest reports whether a request cookie proves authorship of one
 // specific request under one specific profile. All three must agree, so a
 // cookie for another visitor's request — or for the same request under a

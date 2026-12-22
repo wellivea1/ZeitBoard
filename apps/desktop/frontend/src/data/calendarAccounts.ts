@@ -4,7 +4,7 @@ import {
   type CalendarAccountProvider,
   type CalendarImportReport,
 } from "./calendar";
-import { findWailsMethod, type WailsRoot } from "./wailsBridge";
+import { findWailsMethod, needsApp, type WailsRoot } from "./wailsBridge";
 
 // Calendars from a Google or Microsoft account (ADR-0064), read through the
 // owner's own app registration. The window never holds a credential: the
@@ -110,7 +110,7 @@ export function canConnectCalendarAccounts(root: WailsRoot = globalThis as unkno
 
 async function call(name: string, root: WailsRoot, input?: unknown): Promise<unknown> {
   const method = findWailsMethod(root, [name]);
-  if (!method) throw new Error("Calendar accounts need the ZeitBoard desktop app.");
+  if (!method) throw new Error(needsApp);
   return method(input);
 }
 

@@ -13,22 +13,50 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-/**
- * A Go error is a lowercase clause without a full stop, by Go convention.
- * Shown to the owner, it reads as a sentence. One that begins with a host
- * name, as "calendar.example.test could not be reached", keeps it as spelled.
- */
+/** Said where a window has no app behind it, as in a browser preview. */
+export const needsApp = "This works in the ZeitBoard app, not in a preview.";
+
+/** Said when the app's answer is not one this window can read. */
+export const unreadableAnswer = "Something went wrong inside ZeitBoard. Restart it and try again.";
+
 // A host as an error names it: lowercase labels joined by dots.
 const hostName = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 
-export function asSentence(message: string): string {
-  const trimmed = message.trim();
-  if (!trimmed) return trimmed;
-  const startsWithHost = hostName.test(trimmed.split(/\s/, 1)[0] ?? "");
-  const capitalized = startsWithHost
-    ? trimmed
-    : trimmed.charAt(0).toLocaleUpperCase() + trimmed.slice(1);
-  return /[.!?…]$/.test(capitalized) ? capitalized : `${capitalized}.`;
+/**
+ * The sentence written for the owner in a Go error, or nothing.
+ *
+ * A Go error for the log is a lowercase clause without a full stop, by Go
+ * convention, and one for the owner is a sentence. Code on the way may have put
+ * its own clause before it ("save task: That task changed meanwhile."), and one
+ * may begin with a host's name ("calendar.example.test could not be reached.").
+ * Every message used to be shown, so "task revision conflict" reached the screen.
+ */
+export function ownerSentence(message: string): string | undefined {
+  let rest = message.trim();
+  for (;;) {
+    const forOwner = /^[\p{Lu}\d“"]/u.test(rest) || hostName.test(rest.split(/\s/, 1)[0] ?? "");
+    if (forOwner) return /[.!?…]$/.test(rest) ? rest : undefined;
+    const clause = rest.indexOf(": ");
+    if (clause < 0) return undefined;
+    rest = rest.slice(clause + 2).trim();
+  }
+}
+
+/** A failure with nothing written for the owner. Whoever shows it says what did not work. */
+class UnexplainedFailure {
+  readonly detail: string;
+
+  constructor(detail: string) {
+    this.detail = detail;
+  }
+}
+
+function failure(reason: unknown): unknown {
+  if (typeof reason !== "string") return reason;
+  const sentence = ownerSentence(reason);
+  if (sentence) return new Error(sentence);
+  console.error(reason);
+  return new UnexplainedFailure(reason);
 }
 
 export function findWailsMethod(
@@ -56,10 +84,9 @@ export function findWailsMethod(
                 : method.call(serviceValue, input));
             } catch (reason) {
               // Wails rejects with a Go error's bare message. Everything above
-              // the bridge reads a failure as an Error, and a string would fall
-              // through to a generic "that did not work"; the message is shown
-              // as the sentence it is meant to be.
-              throw typeof reason === "string" ? new Error(asSentence(reason)) : reason;
+              // the bridge shows an Error's message, and its own words for
+              // anything else.
+              throw failure(reason);
             }
           };
         }

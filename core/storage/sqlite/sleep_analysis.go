@@ -14,7 +14,7 @@ import (
 	"non24.app/core/recompute"
 )
 
-var ErrStaleAnalysis = errors.New("sleep evidence changed while analysis was running")
+var ErrStaleAnalysis = errors.New("Your records changed while the forecast was being worked out. Try again.")
 
 // SleepAnalysis contains derived data only. Source sessions are read alongside
 // it in one transaction, rather than copied into another retained history.

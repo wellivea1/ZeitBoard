@@ -56,7 +56,7 @@ func TestSleepImportBindingPreviewsThenCommitsContractData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries.Entries) != 1 || entries.Entries[0].SourceLabel != "Imported sleep" || !strings.Contains(entries.Entries[0].ProvenanceLabel, "file import") {
+	if len(entries.Entries) != 1 || entries.Entries[0].SourceLabel != "Imported" || !strings.Contains(entries.Entries[0].ProvenanceLabel, "file import") {
 		t.Fatalf("imported entry did not reach the local read model: %#v", entries)
 	}
 }
@@ -144,7 +144,7 @@ func TestNativeSleepImportRejectsFileChangedAfterPreview(t *testing.T) {
 	if err := os.WriteFile(path, []byte(original+"# changed\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := app.ImportSleepDataFile(SleepImportFileInput{ImportToken: preview.ImportToken}); err == nil || !strings.Contains(err.Error(), "changed after preview") {
+	if _, err := app.ImportSleepDataFile(SleepImportFileInput{ImportToken: preview.ImportToken}); err == nil || !strings.Contains(err.Error(), "changed after the preview") {
 		t.Fatalf("expected changed-file rejection, got %v", err)
 	}
 	if _, err := app.ImportSleepDataFile(SleepImportFileInput{ImportToken: preview.ImportToken}); err == nil || !strings.Contains(err.Error(), "expired") {

@@ -251,7 +251,7 @@ func (a *App) AddAccountCalendar(input AccountCalendarInput) (CalendarImportDTO,
 // can.
 func (a *App) RemoveCalendarAccount(input RemoveCalendarAccountInput) (RemovedCalendarAccountDTO, error) {
 	if strings.TrimSpace(input.Confirmation) != removeConfirm {
-		return RemovedCalendarAccountDTO{}, errors.New("type REMOVE to confirm removing the account")
+		return RemovedCalendarAccountDTO{}, errors.New("Type REMOVE to confirm.")
 	}
 	ctx := a.applicationContext()
 	store, account, err := a.calendarAccount(ctx, input.AccountID)

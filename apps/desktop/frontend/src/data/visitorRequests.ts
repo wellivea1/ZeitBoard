@@ -32,8 +32,16 @@ export interface VisitorRequest {
   windowStartAt: string;
   windowEndAt: string;
   durationMinutes: number;
-  beyondHorizon: boolean;
-  beyondHorizonNote?: string;
+  /** Predicted sleeps over the time asked for, and events already there. */
+  sleepWindows: RequestSpan[];
+  clashes: RequestSpan[];
+  /** The first block the owner is likely awake and free for, if there is one. */
+  suggestedStartAt?: string;
+  suggestedEndAt?: string;
+  /** Why the time cannot be checked against the forecast, when it cannot. */
+  forecastNote?: string;
+  /** The time agreed to, on an accepted request. */
+  decidedLabel?: string;
   createdLabel: string;
   expiresLabel: string;
   approvalDisclosure: string;
@@ -41,6 +49,12 @@ export interface VisitorRequest {
   /** The request's thread, oldest first, and whether a reply can be added. */
   messages: VisitorMessage[];
   canMessage: boolean;
+}
+
+export interface RequestSpan {
+  title?: string;
+  startAt: string;
+  endAt: string;
 }
 
 export interface VisitorMessage {
@@ -52,6 +66,8 @@ export interface VisitorMessage {
 
 export interface VisitorRequestsData extends ReviewQueueSummary {
   decisionRecorded?: boolean;
+  /** What to know of the answer just given, beyond that it was recorded. */
+  decisionNote?: string;
   pagination: ReviewQueuePagination;
   status: "off" | "ok" | "error";
   message?: string;
@@ -66,6 +82,18 @@ function isRecord(value: unknown): value is UnknownRecord {
 
 function str(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+function spans(value: unknown): RequestSpan[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item): RequestSpan[] => {
+    if (!isRecord(item)) return [];
+    const startAt = str(item.startAt);
+    const endAt = str(item.endAt);
+    const title = str(item.title);
+    if (!startAt || !endAt || !(Date.parse(endAt) > Date.parse(startAt))) return [];
+    return [{ startAt, endAt, ...(title ? { title } : {}) }];
+  });
 }
 
 export function normalizeVisitorRequest(value: unknown): VisitorRequest | undefined {
@@ -107,7 +135,12 @@ export function normalizeVisitorRequest(value: unknown): VisitorRequest | undefi
   const handle = str(value.handle);
   const message = str(value.message);
   const durationLabel = str(value.durationLabel);
-  const beyondHorizonNote = str(value.beyondHorizonNote);
+  const forecastNote = str(value.forecastNote);
+  const decidedLabel = str(value.decidedLabel);
+  const suggestedStartAt = str(value.suggestedStartAt);
+  const suggestedEndAt = str(value.suggestedEndAt);
+  const suggested =
+    suggestedStartAt && suggestedEndAt && Date.parse(suggestedEndAt) > Date.parse(suggestedStartAt);
   const decisionToken = str(value.decisionToken);
   const messages: VisitorMessage[] = [];
   for (const item of Array.isArray(value.messages) ? value.messages : []) {
@@ -133,8 +166,11 @@ export function normalizeVisitorRequest(value: unknown): VisitorRequest | undefi
     windowStartAt,
     windowEndAt,
     durationMinutes: typeof value.durationMinutes === "number" ? value.durationMinutes : 0,
-    beyondHorizon: value.beyondHorizon === true,
-    ...(beyondHorizonNote ? { beyondHorizonNote } : {}),
+    sleepWindows: spans(value.sleepWindows),
+    clashes: spans(value.clashes),
+    ...(suggested ? { suggestedStartAt, suggestedEndAt } : {}),
+    ...(forecastNote ? { forecastNote } : {}),
+    ...(decidedLabel ? { decidedLabel } : {}),
     createdLabel,
     expiresLabel,
     approvalDisclosure,
@@ -161,8 +197,10 @@ export function normalizeVisitorRequests(value: unknown): VisitorRequestsData | 
     }
   }
   const message = str(value.message);
+  const decisionNote = str(value.decisionNote);
   return {
     ...(value.decisionRecorded === true ? { decisionRecorded: true } : {}),
+    ...(decisionNote ? { decisionNote } : {}),
     ...summary,
     pagination,
     status,
@@ -187,7 +225,7 @@ export async function loadVisitorRequests(
       ? {
           ...emptyVisitorRequests,
           status: "error",
-          message: "The desktop review service is unavailable. Restart the app to retry.",
+          message: "This list could not be read. Restart ZeitBoard to try again.",
         }
       : emptyVisitorRequests;
   try {
@@ -199,7 +237,7 @@ export async function loadVisitorRequests(
   return {
     ...emptyVisitorRequests,
     status: "error",
-    message: "Could not reach ZeitBoard's server.",
+    message: "Your server could not be reached.",
     requests: [],
   };
 }
@@ -220,7 +258,7 @@ export async function loadVisitorRequestPage(
   return {
     ...emptyVisitorRequests,
     status: "error",
-    message: "Could not load older time requests.",
+    message: "Older time requests could not be loaded.",
   };
 }
 
@@ -230,6 +268,8 @@ export interface VisitorDecisionInput {
   token: string;
   startAt?: string;
   endAt?: string;
+  /** Who asked: it names the event an accepted time becomes. */
+  who?: string;
 }
 
 export async function decideVisitorRequest(
@@ -242,7 +282,7 @@ export async function decideVisitorRequest(
       ? {
           ...emptyVisitorRequests,
           status: "error",
-          message: "The desktop review service is unavailable. Restart the app to retry.",
+          message: "This list could not be read. Restart ZeitBoard to try again.",
         }
       : emptyVisitorRequests;
   try {
@@ -253,6 +293,7 @@ export async function decideVisitorRequest(
         token: input.token,
         startAt: input.startAt ?? "",
         endAt: input.endAt ?? "",
+        who: input.who ?? "",
       }),
     );
     if (normalized) return normalized;
@@ -263,7 +304,7 @@ export async function decideVisitorRequest(
   return {
     ...emptyVisitorRequests,
     status: "error",
-    message: "Could not confirm the decision. Refresh the queue before retrying.",
+    message: "ZeitBoard could not tell whether your answer was recorded. Reload the list to see.",
     requests: [],
   };
 }
@@ -280,7 +321,7 @@ async function threadAction(
     return {
       ...emptyVisitorRequests,
       status: "error",
-      message: "Messages need the ZeitBoard desktop app.",
+      message: "Messages need the ZeitBoard app.",
     };
   }
   try {
@@ -294,7 +335,7 @@ async function threadAction(
   return {
     ...emptyVisitorRequests,
     status: "error",
-    message: "Could not reach ZeitBoard's server. Nothing was sent.",
+    message: "Your server could not be reached, so nothing was sent.",
   };
 }
 
@@ -313,15 +354,24 @@ export function eraseVisitorThread(
   return threadAction("EraseBackendVisitorThread", { proposalId }, root);
 }
 
-// defaultSlot proposes a starting block: the requested length from the window
-// start, or the whole window when the visitor named no length. The owner can
-// change it, and the backend re-checks whatever they send.
+// defaultSlot proposes a starting block: the first the owner is likely awake
+// and free for. Without one it is the requested length from the window start,
+// or the whole window when the visitor named no length. The owner can change
+// it, and the server re-checks whatever they send.
 export function defaultSlot(request: VisitorRequest): {
   start: string;
   end: string;
   startAt: string;
   endAt: string;
 } {
+  if (request.suggestedStartAt && request.suggestedEndAt) {
+    return {
+      start: civilMinute(Date.parse(request.suggestedStartAt)),
+      end: civilMinute(Date.parse(request.suggestedEndAt)),
+      startAt: request.suggestedStartAt,
+      endAt: request.suggestedEndAt,
+    };
+  }
   const start = Date.parse(request.windowStartAt);
   const end =
     request.durationMinutes > 0

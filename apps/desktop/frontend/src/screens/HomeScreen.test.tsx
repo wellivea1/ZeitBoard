@@ -11,6 +11,9 @@ vi.mock("../state/approvalQueue", () => ({
     breakdown: { suggestions: 0, conflicts: 0, assistant: 0, requests: 0 },
   }),
 }));
+vi.mock("../state/agentProposals", () => ({
+  useAgentProposals: () => ({ data: { pending: [] }, busyProposalId: null, decide: vi.fn() }),
+}));
 vi.mock("../state/approvals", () => ({
   useApprovals: () => ({ pending: [], busyProposalId: null, decide: vi.fn() }),
 }));
@@ -33,7 +36,7 @@ describe("Home data recovery", () => {
         ...overviewUnavailable,
         status: "empty",
         empty: true,
-        state: "No sleep entries yet",
+        state: "No sleep recorded yet",
       });
     (globalThis as { go?: unknown }).go = { main: { App: { GetOverview } } };
     render(<HomeScreen />);
@@ -54,16 +57,53 @@ describe("Home data recovery", () => {
   });
 });
 
+describe("Home after a sleep far from the rhythm", () => {
+  it("says why the forecast is wider, under the sentence it explains", async () => {
+    const note =
+      "Your last sleep began about 10 hours later than your rhythm. It is too soon to say whether your rhythm moved with it, so these times allow for both.";
+    const overview = (freshness: Record<string, unknown>) => ({
+      status: "estimated",
+      currentEstimatedState: "Likely awake",
+      timeSinceWake: "3 hours 0 minutes",
+      predictedNextSleepWindow: "Tonight",
+      driftEstimate: "+84 minutes per observed sleep cycle",
+      confidence: "low",
+      confidenceReasons: [],
+      nextUsefulTaskWindow: "None",
+      sharingStatus: "No active trusted view; local data only",
+      fixtureMode: false,
+      empty: false,
+      forecastNote: note,
+      freshness,
+    });
+    const serve = (freshness: Record<string, unknown>) => {
+      (globalThis as { go?: unknown }).go = {
+        main: { App: { GetOverview: async () => overview(freshness) } },
+      };
+    };
+    serve({ state: "current", explanation: "Recent.", ageLabel: "3 hours ago", trusted: true });
+    const { unmount } = render(<HomeScreen />);
+    expect(await screen.findByText(note)).toBeVisible();
+    unmount();
+
+    // Records too old to speak for now have their own sentence.
+    serve({ state: "stale", explanation: "A record is due.", ageLabel: "", trusted: false });
+    render(<HomeScreen />);
+    expect(await screen.findByText(/A record is due/)).toBeVisible();
+    expect(screen.queryByText(note)).toBeNull();
+  });
+});
+
 describe("Home before the first forecast", () => {
   function serve(overview: Record<string, unknown>) {
     (globalThis as { go?: unknown }).go = {
       main: {
         App: {
           GetOverview: async () => ({
-            currentEstimatedState: "Need more sleep data",
+            currentEstimatedState: "No forecast yet",
             timeSinceWake: "Not available",
-            predictedNextSleepWindow: "Not enough local data",
-            driftEstimate: "Not enough local data",
+            predictedNextSleepWindow: "No forecast yet",
+            driftEstimate: "No forecast yet",
             confidence: "low",
             confidenceReasons: [],
             nextUsefulTaskWindow: "No reliable proposal",
@@ -110,25 +150,44 @@ describe("Home before the first forecast", () => {
     expect(screen.getByRole("button", { name: /going to sleep/ })).toBeVisible();
   });
 
-  it("says why records give no forecast when more nights alone would not help", async () => {
+  it("says why records give no forecast, and sends no one after nights that are not missing", async () => {
+    const message =
+      "Two recent sleeps began about 36 hours apart, which is too far from your usual rhythm to look ahead from. 3 of the 7 nights needed are recorded since.";
+    serve({
+      status: "refused",
+      refusal: { code: "unsettled_rhythm", message },
+      progress: { nights: 3, needed: 7 },
+    });
+    const { container } = render(<HomeScreen />);
+
+    expect(await screen.findByText("There is no forecast just now.")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Fig. 1 Why there is no forecast" })).toBeVisible();
+    expect(screen.getByText(message)).toBeVisible();
+    expect(screen.getByText(/Nothing is missing from your records/)).toBeVisible();
+    // Its sentence carries the count, and the recorded nights are one step away.
+    expect(container.querySelector(".nights-tally")).toBeNull();
+    expect(screen.getByRole("link", { name: "See your recorded nights" })).toHaveAttribute(
+      "href",
+      "#/rhythm",
+    );
+    expect(screen.queryByRole("link", { name: "Add a past night" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Set up sync" })).toBeNull();
+  });
+
+  it("offers to fill a gap that can hide nights", async () => {
     serve({
       status: "refused",
       refusal: {
         code: "ambiguous_cycle_index",
-        message: "cannot identify missing sleep cycles across a 36.2-hour gap",
+        message:
+          "Two recorded nights are about 14 days apart, and how many sleeps came between them cannot be told. 4 of the 7 nights needed are recorded since.",
       },
     });
-    const { container } = render(<HomeScreen />);
-
-    expect(await screen.findByText("Your records do not give a forecast yet.")).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Fig. 1 Why there is no forecast" })).toBeVisible();
-    expect(screen.getByText(/too far apart to count the cycles/)).toBeVisible();
-    expect(screen.getByText(/across a 36.2-hour gap/)).toBeVisible();
-    expect(container.querySelector(".nights-tally")).toBeNull();
+    render(<HomeScreen />);
+    expect(await screen.findByText(/about 14 days apart/)).toBeVisible();
     expect(screen.getByRole("link", { name: "Add a past night" })).toHaveAttribute(
       "href",
       "#/log/sleep/add",
     );
-    expect(screen.queryByRole("link", { name: "Set up sync" })).toBeNull();
   });
 });

@@ -63,6 +63,46 @@
         }
       }
     },
+    "openHours": {
+      "description": "When somewhere is open, on its own clock. A day not listed is a day it is closed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["zone_id", "days"],
+      "properties": {
+        "zone_id": {
+          "$ref": "#/$defs/zoneId"
+        },
+        "days": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 7,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["day", "start_local", "end_local"],
+            "properties": {
+              "day": {
+                "description": "The weekday it opens, Sunday 0 through Saturday 6. Hours that cross midnight belong to the day they open.",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 6
+              },
+              "start_local": {
+                "$ref": "#/$defs/civilClock"
+              },
+              "end_local": {
+                "description": "At or before the start it is on the following day; equal to it, the whole day is open.",
+                "$ref": "#/$defs/civilClock"
+              }
+            }
+          }
+        }
+      }
+    },
+    "civilClock": {
+      "type": "string",
+      "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+    },
     "uncertainWindow": {
       "type": "object",
       "additionalProperties": false,

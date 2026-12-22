@@ -126,7 +126,9 @@ describe("ActivityExportPanel", () => {
   it("cannot open an export outside the desktop app", () => {
     render(<ActivityExportPanel />);
     expect(screen.getByRole("button", { name: "Choose an export" })).toBeDisabled();
-    expect(screen.getByText("Opening an export needs the ZeitBoard desktop app.")).toBeVisible();
+    expect(
+      screen.getByText("Exports are opened in the ZeitBoard app, not in a preview."),
+    ).toBeVisible();
   });
 });
 

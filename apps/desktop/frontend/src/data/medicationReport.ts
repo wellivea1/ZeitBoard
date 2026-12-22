@@ -1,4 +1,4 @@
-import { findWailsMethod, type WailsRoot } from "./wailsBridge";
+import { findWailsMethod, needsApp, unreadableAnswer, type WailsRoot } from "./wailsBridge";
 
 export const medicationReportExportConfirmation = "EXPORT";
 
@@ -139,7 +139,7 @@ export interface MedicationClinicalReport {
     medicationLabel: string;
     civilTime: string;
     status: "taken" | "skipped";
-    scheduleContext: "Recorded scheduled event" | "As-needed / not marked scheduled";
+    scheduleContext: "Scheduled" | "As needed";
     wakeContext: string;
     sleepContext: string;
     confidence: string;
@@ -333,7 +333,7 @@ function normalizeRow(value: unknown): MedicationClinicalActogramRow | undefined
     typeof value.noData !== "boolean" ||
     sleep.some((item) => !item) ||
     annotations.some((item) => !item) ||
-    value.noData !== sleep.every((item) => item?.repeat || item?.kind === "forecast")
+    (value.noData && !withoutRecordedSleep(sleep as MedicationClinicalSleepSegment[]))
   ) {
     return undefined;
   }
@@ -346,6 +346,16 @@ function normalizeRow(value: unknown): MedicationClinicalActogramRow | undefined
     sleep: sleep as MedicationClinicalSleepSegment[],
     annotations: annotations as MedicationClinicalAnnotation[],
   };
+}
+
+/** A forecast, or the next day's night drawn again, is not a record of this day. */
+function withoutRecordedSleep(sleep: MedicationClinicalSleepSegment[]): boolean {
+  return sleep.every((segment) => segment.repeat || segment.kind === "forecast");
+}
+
+/** The date a day before an instant, in UTC: earlier than its date in any zone. */
+function dayBefore(instant: string): string {
+  return new Date(Date.parse(instant) - 86_400_000).toISOString().slice(0, 10);
 }
 
 function normalizeDriftPoint(value: unknown): MedicationClinicalDriftPoint | undefined {
@@ -541,8 +551,7 @@ export function normalizeMedicationClinicalReport(
     const civilTime = text(item.civilTime);
     const status = item.status === "taken" || item.status === "skipped" ? item.status : undefined;
     const scheduleContext =
-      item.scheduleContext === "Recorded scheduled event" ||
-      item.scheduleContext === "As-needed / not marked scheduled"
+      item.scheduleContext === "Scheduled" || item.scheduleContext === "As needed"
         ? item.scheduleContext
         : undefined;
     const wakeContext = text(item.wakeContext);
@@ -661,6 +670,12 @@ export function normalizeMedicationClinicalReport(
     ) ||
     countedSleepSegments !== observedSleepSegments ||
     countedNoDataRows !== noDataRows ||
+    // A day without a recorded sleep says so, unless its row had not begun when
+    // the report was made: that one is still to come.
+    normalizedRows.some(
+      (row) =>
+        !row.noData && withoutRecordedSleep(row.sleep) && row.civilDate < dayBefore(generatedAt),
+    ) ||
     countedMedicationEvents !== medicationEvents ||
     countedContextMarkers !== rhythmContextMarkers ||
     uniqueLegendKinds.size !== legendKinds.length ||
@@ -684,9 +699,9 @@ export function normalizeMedicationClinicalReport(
     ) ||
     new Set(normalizedPoints.map((point) => point.id)).size !== normalizedPoints.length ||
     new Set(redactions).size !== redactions.length ||
-    !redactions.includes("Personal diagnostic information omitted") ||
-    !redactions.includes("Calendar and location information omitted") ||
-    !redactions.includes("Clinician-entered medication guidance omitted")
+    !redactions.includes("Diagnoses") ||
+    !redactions.includes("Calendar and location") ||
+    !redactions.includes("Clinician's instructions")
   ) {
     return undefined;
   }
@@ -754,9 +769,9 @@ export async function loadMedicationClinicalReport(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<MedicationClinicalReport> {
   const method = findWailsMethod(root, ["GetMedicationClinicianReport"]);
-  if (!method) throw new Error("Clinician reports require the ZeitBoard desktop service.");
+  if (!method) throw new Error(needsApp);
   const report = normalizeMedicationClinicalReport(await method(input));
-  if (!report) throw new Error("Clinician report service returned an invalid response.");
+  if (!report) throw new Error(unreadableAnswer);
   return report;
 }
 
@@ -766,9 +781,9 @@ export async function exportMedicationClinicalReport(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<MedicationClinicalReportExport> {
   const method = findWailsMethod(root, ["ExportMedicationClinicianReport"]);
-  if (!method) throw new Error("Clinician reports require the ZeitBoard desktop service.");
+  if (!method) throw new Error(needsApp);
   const value = await method({ report, confirmation });
-  if (!isRecord(value)) throw new Error("Clinician report export returned an invalid response.");
+  if (!isRecord(value)) throw new Error(unreadableAnswer);
   const fileName = text(value.fileName);
   const html = text(value.html);
   const generatedAt = timestamp(value.generatedAt);
@@ -788,11 +803,11 @@ export async function exportMedicationClinicalReport(
     rowCount === undefined ||
     eventCount === undefined ||
     !redactions ||
-    !redactions.includes("Personal diagnostic information omitted") ||
-    !redactions.includes("Calendar and location information omitted") ||
-    !redactions.includes("Clinician-entered medication guidance omitted")
+    !redactions.includes("Diagnoses") ||
+    !redactions.includes("Calendar and location") ||
+    !redactions.includes("Clinician's instructions")
   ) {
-    throw new Error("Clinician report export returned an invalid response.");
+    throw new Error(unreadableAnswer);
   }
   return { fileName, html, generatedAt, generatedLabel, rowCount, eventCount, redactions };
 }

@@ -79,8 +79,8 @@ function PlanWelcome({ onClose }: { onClose: () => void }) {
       >
         <h2 id="plan-welcome-title">You're using your ChatGPT plan.</h2>
         <p id="plan-welcome-body">
-          The assistant's messages now count against your plan's limits. ZeitBoard sends it planning
-          facts only, never your notes or records.
+          The assistant's messages now count against your plan's limits. ZeitBoard sends it what you
+          write and the facts it needs to plan, never your notes or records.
         </p>
         <button ref={button} className="button primary" type="button" onClick={onClose}>
           Got it
@@ -95,10 +95,13 @@ function PlanWelcome({ onClose }: { onClose: () => void }) {
 function WhatIsSent() {
   return (
     <p className="assistant-plan-disclosure">
-      The assistant sends planning facts only: windows, durations, counts and opaque ids, and dose
-      timing without names when you ask about medication. Never titles, notes, labels or sleep
-      records. They reach OpenAI under your ChatGPT account and its terms. OpenAI's sign-in
-      documentation does not say how long it keeps such requests; ZeitBoard asks it to keep none.
+      OpenAI is sent what you write to the assistant and the facts it needs to plan: the time, when
+      you are likely to be awake or asleep, when you are busy, and how long each task takes. It is
+      never sent the names of your tasks, events or medications, your notes or your sleep records.
+      When ZeitBoard recognises a question about medication or a disruption, your own server answers
+      it and nothing is sent. What is sent falls under your ChatGPT account and its terms. OpenAI's
+      sign-in documentation does not say how long it keeps such requests; ZeitBoard asks it to keep
+      none.
     </p>
   );
 }
@@ -269,7 +272,11 @@ export function AssistantSettings({ syncKey }: { syncKey: string }) {
   if (connection === undefined) {
     body = <p className="settings-copy">Checking…</p>;
   } else if (connection === null) {
-    body = <p className="settings-copy">Signing in to ChatGPT needs the ZeitBoard desktop app.</p>;
+    body = (
+      <p className="settings-copy">
+        Signing in to ChatGPT works in the ZeitBoard app, not in a preview.
+      </p>
+    );
   } else if (!connection.reachable) {
     body = <p className="settings-copy">{connection.message}</p>;
   } else if (!connection.offered) {

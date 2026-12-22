@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -13,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"non24.app/core/domain"
 	"non24.app/core/outlook"
 )
 
@@ -36,12 +36,6 @@ import (
 const (
 	reachingFileName = "reaching.json"
 	reachingSchema   = "v2"
-
-	// legacyReachingFileName held the single schedule kept before ADR-0056. It
-	// is read once, to carry that schedule over, and removed once the list has
-	// been written in its place.
-	legacyReachingFileName = "reaching-hours.json"
-	legacyReachingSchema   = "v1"
 
 	// maxReachingContacts is a display limit, not a data one: Home draws a row
 	// for each person shown.
@@ -95,6 +89,9 @@ type ReachingHoursEnvelopeDTO struct {
 	State    ReachingHoursDTO `json:"state"`
 	Revision uint64           `json:"revision"`
 	Conflict bool             `json:"conflict"`
+
+	// Phrases are each person's hours in words, by id, for the task form.
+	Phrases map[string]string `json:"phrases"`
 
 	// Message reports a storage problem without pretending the setting saved.
 	Message string `json:"message,omitempty"`
@@ -154,7 +151,7 @@ func tidyReachingHours(state ReachingHoursDTO) ReachingHoursDTO {
 
 func validateReachingHours(state ReachingHoursDTO) error {
 	if len(state.Contacts) > maxReachingContacts {
-		return fmt.Errorf("home has room for %d people; remove someone first", maxReachingContacts)
+		return fmt.Errorf("Home has room for %d people. Remove someone first.", maxReachingContacts)
 	}
 	ids := make(map[string]bool, len(state.Contacts))
 	names := make(map[string]bool, len(state.Contacts))
@@ -169,7 +166,7 @@ func validateReachingHours(state ReachingHoursDTO) error {
 		// Two rows with one name would leave Home unable to say which is which.
 		name := strings.ToLower(contact.Label)
 		if names[name] {
-			return fmt.Errorf("two people are called %s; give them different names so Home can tell them apart", contact.Label)
+			return fmt.Errorf("Two people are called %s. Give them different names, so Home can tell them apart.", contact.Label)
 		}
 		names[name] = true
 	}
@@ -179,16 +176,16 @@ func validateReachingHours(state ReachingHoursDTO) error {
 func validateReachingContact(contact ReachingContactDTO) error {
 	label := contact.Label
 	if strings.TrimSpace(label) == "" {
-		return errors.New("give each person a name, so Home can tell them apart")
+		return errors.New("Give each person a name, so Home can tell them apart.")
 	}
 	if utf8.RuneCountInString(label) > maxReachingLabel {
-		return fmt.Errorf("keep each name to %d characters or fewer", maxReachingLabel)
+		return fmt.Errorf("Keep each name to %d characters.", maxReachingLabel)
 	}
 	if contact.ZoneID == "" {
-		return fmt.Errorf("choose a time zone for %s", label)
+		return fmt.Errorf("Choose a time zone for %s.", label)
 	}
 	if _, err := time.LoadLocation(contact.ZoneID); err != nil {
-		return fmt.Errorf("the time zone for %s is not one this computer knows", label)
+		return fmt.Errorf("This computer does not know the time zone set for %s.", label)
 	}
 	seen := make(map[int]bool, len(contact.Hours))
 	for _, hours := range contact.Hours {
@@ -201,16 +198,16 @@ func validateReachingContact(contact ReachingContactDTO) error {
 		}
 		seen[hours.Day] = true
 		if hours.StartLocal == "" || !civilClockPattern.MatchString(hours.StartLocal) {
-			return fmt.Errorf("the opening time for %s on %s must be a civil time like 09:00", label, day)
+			return fmt.Errorf("The opening time for %s on %s has to be a time like 09:00.", label, day)
 		}
 		if hours.EndLocal == "" || !civilClockPattern.MatchString(hours.EndLocal) {
-			return fmt.Errorf("the closing time for %s on %s must be a civil time like 17:00", label, day)
+			return fmt.Errorf("The closing time for %s on %s has to be a time like 17:00.", label, day)
 		}
 	}
 	// Someone shown with no open day would leave a row that never fills.
 	// Switching them off keeps the hours without showing them.
 	if !contact.Off && len(contact.Hours) == 0 {
-		return fmt.Errorf("choose at least one day for %s, or switch them off", label)
+		return fmt.Errorf("Choose at least one day for %s, or switch them off.", label)
 	}
 	return nil
 }
@@ -247,8 +244,8 @@ func (a *App) SaveReachingHours(input ReachingHoursSaveInput) (ReachingHoursEnve
 	}
 	next := a.reachingRevision + 1
 	if err := a.persistReachingLocked(state, next); err != nil {
-		a.reachingErr = "Reaching hours could not be stored, so the previous list is still in use."
-		return a.reachingEnvelopeLocked(false), errors.New("reaching hours could not be stored")
+		a.reachingErr = "Your list could not be saved, so the earlier one is still used."
+		return a.reachingEnvelopeLocked(false), errors.New("Your list could not be saved.")
 	}
 	a.reaching = state
 	a.reachingRevision = next
@@ -257,7 +254,14 @@ func (a *App) SaveReachingHours(input ReachingHoursSaveInput) (ReachingHoursEnve
 }
 
 func (a *App) reachingEnvelopeLocked(conflict bool) ReachingHoursEnvelopeDTO {
+	phrases := make(map[string]string, len(a.reaching.Contacts))
+	for _, contact := range a.reaching.Contacts {
+		if len(contact.Hours) > 0 {
+			phrases[contact.ID] = openHoursPhrase(contact.Hours, contact.ZoneID)
+		}
+	}
 	return ReachingHoursEnvelopeDTO{
+		Phrases:  phrases,
 		State:    a.reaching,
 		Revision: a.reachingRevision,
 		Conflict: conflict,
@@ -294,16 +298,30 @@ func (state ReachingHoursDTO) officeHours(fallbackZoneID string) []outlook.Offic
 			zoneID = fallbackZoneID
 		}
 		hours := outlook.OfficeHours{
-			ID: contact.ID, ZoneID: zoneID, Open: make([]outlook.DayHours, 0, len(contact.Hours)),
-		}
-		for _, day := range contact.Hours {
-			hours.Open = append(hours.Open, outlook.DayHours{
-				Day: time.Weekday(day.Day), StartLocal: day.StartLocal, EndLocal: day.EndLocal,
-			})
+			ID: contact.ID, ZoneID: zoneID, Open: openDays(contact.Hours),
 		}
 		schedules = append(schedules, hours)
 	}
 	return schedules
+}
+
+// openDays are a week's hours as the core reads them.
+func openDays(hours []ReachingDayHoursDTO) []domain.OpenDay {
+	days := make([]domain.OpenDay, 0, len(hours))
+	for _, day := range hours {
+		days = append(days, domain.OpenDay{Day: time.Weekday(day.Day), StartLocal: day.StartLocal, EndLocal: day.EndLocal})
+	}
+	return days
+}
+
+// openHoursPhrase is a week of hours in words, with whose clock they are on
+// when it is not the owner's.
+func openHoursPhrase(hours []ReachingDayHoursDTO, zoneID string) string {
+	phrase := reachingHoursPhrase(hours)
+	if zone := reachingZonePhrase(zoneID); zone != "" {
+		phrase += " " + zone
+	}
+	return phrase
 }
 
 // contactRefs names each person as the assistant snapshot does: by place in
@@ -326,11 +344,9 @@ func (a *App) loadReachingFromDisk() error {
 		return err
 	}
 	if !found {
-		stored, revision, found, err = a.migrateLegacyReaching()
-		if err != nil || !found {
-			return err
-		}
-	} else if recovered {
+		return nil
+	}
+	if recovered {
 		if err := store.restorePrimary(stored, revision); err != nil {
 			return err
 		}
@@ -343,80 +359,11 @@ func (a *App) loadReachingFromDisk() error {
 	return nil
 }
 
-// migrateLegacyReaching carries the single schedule kept before ADR-0056 over
-// as one person. The list is written before the old file is removed, so an
-// interruption leaves one or the other and never neither. If the list cannot
-// be written the hours are used all the same, and the move is tried again at
-// the next start.
-func (a *App) migrateLegacyReaching() (ReachingHoursDTO, uint64, bool, error) {
-	legacyPath := filepath.Join(a.configDir, legacyReachingFileName)
-	legacy, revision, found, _, err := legacyReachingStore(legacyPath).read()
-	if err != nil || !found {
-		return ReachingHoursDTO{}, 0, false, err
-	}
-	state := ReachingHoursDTO{Contacts: []ReachingContactDTO{legacy.contact()}}
-	if err := reachingStore(filepath.Join(a.configDir, reachingFileName)).write(state, revision); err == nil {
-		for _, path := range []string{legacyPath, legacyPath + ".bak"} {
-			_ = os.Remove(path)
-		}
-	}
-	return state, revision, true, nil
-}
-
 func (a *App) persistReachingLocked(state ReachingHoursDTO, revision uint64) error {
 	if a.configDir == "" {
 		return nil
 	}
 	return reachingStore(filepath.Join(a.configDir, reachingFileName)).write(state, revision)
-}
-
-// legacyReachingHours is the single schedule kept before ADR-0056: the same
-// hours on each chosen day, with one switch for the whole of it.
-type legacyReachingHours struct {
-	Enabled    bool   `json:"enabled"`
-	Label      string `json:"label"`
-	StartLocal string `json:"startLocal"`
-	EndLocal   string `json:"endLocal"`
-	Days       []int  `json:"days"`
-	ZoneID     string `json:"zoneId"`
-}
-
-// legacyReachingStore reads the old file. Its rules were a subset of a
-// person's, so a schedule that becomes a valid person was a valid schedule.
-func legacyReachingStore(path string) localSettingsStore[legacyReachingHours] {
-	return localSettingsStore[legacyReachingHours]{
-		Path:   path,
-		Schema: legacyReachingSchema,
-		Name:   "reaching-hours",
-		Validate: func(legacy legacyReachingHours) error {
-			return validateReachingContact(legacy.contact())
-		},
-	}
-}
-
-// contact is the old schedule as one person, with the same hours on each of
-// its days. A schedule that was off becomes a person who is off, so no hours
-// are lost.
-func (legacy legacyReachingHours) contact() ReachingContactDTO {
-	label := strings.TrimSpace(legacy.Label)
-	if label == "" {
-		label = "Reaching hours"
-	}
-	days := append([]int(nil), legacy.Days...)
-	sort.Ints(days)
-	contact := ReachingContactDTO{
-		ID:     newReachingContactID(),
-		Label:  label,
-		ZoneID: legacy.ZoneID,
-		Off:    !legacy.Enabled,
-		Hours:  make([]ReachingDayHoursDTO, 0, len(days)),
-	}
-	for _, day := range days {
-		contact.Hours = append(contact.Hours, ReachingDayHoursDTO{
-			Day: day, StartLocal: legacy.StartLocal, EndLocal: legacy.EndLocal,
-		})
-	}
-	return contact
 }
 
 var weekdayNames = [...]string{
@@ -434,11 +381,7 @@ func reachingSummary(contact ReachingContactDTO) string {
 	if len(contact.Hours) == 0 {
 		return contact.Label + ": no hours are set."
 	}
-	summary := contact.Label + ": you set " + reachingHoursPhrase(contact.Hours)
-	if zone := reachingZonePhrase(contact.ZoneID); zone != "" {
-		summary += " " + zone
-	}
-	return summary + "."
+	return contact.Label + ": you set " + openHoursPhrase(contact.Hours, contact.ZoneID) + "."
 }
 
 // reachingHoursPhrase reads a week of hours in week order. Days with the same

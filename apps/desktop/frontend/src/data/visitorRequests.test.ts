@@ -26,7 +26,6 @@ const raw = {
   windowLabel: "Tue, Aug 4, 10:00 AM to 2:00 PM",
   durationLabel: "45 minutes",
   durationMinutes: 45,
-  beyondHorizon: false,
   createdLabel: "Asked Aug 3, 9:00 AM",
   expiresLabel: "expires Aug 10, 9:00 AM",
   approvalDisclosure: "Approving tells them the exact time you pick.",

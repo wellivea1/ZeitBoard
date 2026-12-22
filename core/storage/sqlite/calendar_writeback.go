@@ -33,8 +33,8 @@ const (
 )
 
 var (
-	ErrCalendarNotWritable   = errors.New("accepted times can be written only to a CalDAV calendar or one brought in from an account")
-	ErrCalendarWriteNotFound = errors.New("no such written time")
+	ErrCalendarNotWritable   = errors.New("ZeitBoard can add accepted times only to a calendar you added by address or from an account.")
+	ErrCalendarWriteNotFound = errors.New("That time is no longer in the list.")
 )
 
 // CalendarWriteTarget is the calendar accepted times are written to, and how

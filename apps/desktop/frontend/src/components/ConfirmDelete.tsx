@@ -3,8 +3,8 @@ import { deleteWord } from "../data/deletion";
 
 // Every permanent deletion is confirmed the same way: a question, what is lost
 // (and the gentler option, when there is one), a word typed back, then the
-// action beside a way out. The word is DELETE unless a stronger check is
-// wanted, such as a share link's own id.
+// action beside a way out. The word is DELETE, or REMOVE where
+// the thing itself is kept elsewhere.
 export function ConfirmDelete({
   question,
   children,

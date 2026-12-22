@@ -34,7 +34,7 @@ describe("DataSourceStatusPanel", () => {
       <DataSourceStatusPanel
         sleepSources={{
           status: "empty",
-          message: "No sleep entries yet.",
+          message: "No sleep recorded yet.",
           total: 0,
           correctedCount: 0,
           suppressedCount: 0,
@@ -67,7 +67,7 @@ describe("DataSourceStatusPanel", () => {
     const row = screen
       .getByRole("heading", { name: "Health Connect on your phone" })
       .closest("article");
-    expect(row).toHaveTextContent("Permission off");
+    expect(row).toHaveTextContent("Not allowed");
     expect(row).toHaveTextContent(
       "The phone has not been allowed to read sleep since today at 9:05 AM. Allow it in ZeitBoard on the phone.",
     );
@@ -109,7 +109,7 @@ describe("DataSourceStatusPanel", () => {
     expect(row()).toHaveTextContent(
       "Recording when this computer is active, idle or locked. 1 record kept. Sleep and wake are read from Windows' log.",
     );
-    expect(row()).toHaveTextContent("Running");
+    expect(row()).toHaveTextContent(/On$/);
 
     // Reading Windows' log is not claimed while it fails.
     rerender(
@@ -125,18 +125,18 @@ describe("DataSourceStatusPanel", () => {
 
     // The reason already says what to do, and is not told twice.
     const reason =
-      "Activity collection stopped because its records could not be saved. Retry collection or check local storage.";
+      "Recording this computer's activity stopped, because it could not be saved. Turn it off and on again to retry.";
     rerender(
       <DataSourceStatusPanel
         activity={{ ...activity, enabled: true, recordCount: 6, lastError: reason }}
       />,
     );
     expect(row()).toHaveTextContent(`${reason} 6 records kept. See Settings.`);
-    expect(row()).toHaveTextContent("Stopped");
+    expect(row()).toHaveTextContent(/It has stopped$/);
 
     rerender(<DataSourceStatusPanel activity={{ ...activity, supported: false }} />);
     expect(row()).toHaveTextContent("This system cannot record it.");
-    expect(row()).toHaveTextContent("Unavailable");
+    expect(row()).toHaveTextContent("Not possible here");
 
     // Left on where it cannot run, as in a data folder brought from Windows: no
     // retry could start it, so the row says to turn it off.
@@ -156,7 +156,7 @@ describe("DataSourceStatusPanel", () => {
     // A read that failed says so, rather than leave the last answer standing.
     rerender(<DataSourceStatusPanel activity={null} />);
     expect(row()).toHaveTextContent("Its status could not be read.");
-    expect(row()).toHaveTextContent("Unavailable");
+    expect(row()).toHaveTextContent("Not possible here");
   });
 
   it("points to the nights with more than one record", () => {
@@ -179,12 +179,13 @@ describe("DataSourceStatusPanel", () => {
       overlaps: [],
     };
     const { rerender } = render(<DataSourceStatusPanel sleepSources={sources} />);
-    // An excluded night is said the way the rest of the app says it.
-    expect(screen.getByText("3 records · manual / user reported · 1 excluded")).toBeVisible();
+    // A night left out is said the way the rest of the app says it.
+    expect(screen.getByText("3 records · 1 left out")).toBeVisible();
     expect(screen.getByText(/2 nights have more than one record\./)).toBeVisible();
-    expect(
-      screen.getByRole("link", { name: "See how the estimator combines them" }),
-    ).toHaveAttribute("href", "#/rhythm/sources");
+    expect(screen.getByRole("link", { name: "See how they are combined" })).toHaveAttribute(
+      "href",
+      "#/rhythm/sources",
+    );
 
     rerender(<DataSourceStatusPanel sleepSources={{ ...sources, overlapCount: 0 }} />);
     expect(screen.queryByText(/more than one record/)).toBeNull();

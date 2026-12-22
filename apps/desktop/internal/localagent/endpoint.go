@@ -134,19 +134,19 @@ func Start(ctx context.Context, configDir string, capability Capability) (*Endpo
 
 func (e *Endpoint) Status() EndpointStatus {
 	if e == nil {
-		return EndpointStatus{Message: "The desktop-local agent endpoint is not running."}
+		return EndpointStatus{Message: "Other assistants cannot connect just now."}
 	}
 	e.mu.RLock()
 	err := e.serveErr
 	closed := e.closed
 	e.mu.RUnlock()
 	if closed {
-		return EndpointStatus{Endpoint: e.descriptor.Endpoint, Message: "The desktop-local agent endpoint is stopped."}
+		return EndpointStatus{Endpoint: e.descriptor.Endpoint, Message: "Other assistants cannot connect while ZeitBoard is closing."}
 	}
 	if err != nil {
-		return EndpointStatus{Endpoint: e.descriptor.Endpoint, Message: "The desktop-local agent endpoint stopped unexpectedly."}
+		return EndpointStatus{Endpoint: e.descriptor.Endpoint, Message: "The connection for other assistants stopped. Restart ZeitBoard to start it again."}
 	}
-	return EndpointStatus{Running: true, Endpoint: e.descriptor.Endpoint, Message: "Local agent ready; backend-independent read and appearance tools are available."}
+	return EndpointStatus{Running: true, Endpoint: e.descriptor.Endpoint, Message: "Ready for another assistant to connect."}
 }
 
 func (e *Endpoint) Close(ctx context.Context) error {

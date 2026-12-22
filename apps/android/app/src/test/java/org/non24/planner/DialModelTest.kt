@@ -12,9 +12,12 @@ import org.junit.Test
 import org.non24.planner.data.SyncedPlan
 import org.non24.planner.domain.TimeWindow
 import org.non24.planner.ui.dialPlans
+import org.non24.planner.ui.DialSegment
 import org.non24.planner.ui.DialState
 import org.non24.planner.ui.ForecastPair
+import org.non24.planner.ui.SleepAhead
 import org.non24.planner.ui.dayClock
+import org.non24.planner.ui.dayInSentence
 import org.non24.planner.ui.dialCenter
 import org.non24.planner.ui.dialSegments
 import org.non24.planner.ui.leadParts
@@ -75,6 +78,19 @@ class DialModelTest {
         )
     }
 
+    /** The words are the computer's (relativeTime.test.ts). */
+    @Test
+    fun theSmallHoursBelongToTheNightBeforeThem() {
+        val home = ZoneId.of("UTC")
+        fun day(at: String, now: String) = dayInSentence(Instant.parse("2026-09-${at}:00Z"), Instant.parse("2026-09-${now}:00Z"), home)
+        assertEquals(listOf("today", "tonight", "tonight", "tomorrow", "on Saturday"), listOf("24T17:15", "24T23:30", "25T00:15", "25T05:00", "26T00:15").map { day(it, "24T10:40") })
+        assertEquals(listOf("tonight", "today", "today", "tomorrow"), listOf("25T03:00", "25T09:00", "25T23:00", "26T01:00").map { day(it, "25T01:30") })
+        // Waking is named by the later end of its range.
+        val waking = DialSegment(DialState.UNCERTAIN, Instant.parse("2026-09-25T04:00:00Z"), Instant.parse("2026-09-25T08:00:00Z"))
+        val early = leadParts(SleepAhead(onset = null, wake = waking), Instant.parse("2026-09-24T22:00:00Z"), home, use24HourTime = true)
+        assertEquals("This sleep is likely to end between 04:00 and 08:00 tomorrow.", early.joinToString("") { it.text })
+    }
+
     @Test
     fun insideASleepOnlyItsEndIsGiven() {
         val asleepNow = listOf(
@@ -84,6 +100,46 @@ class DialModelTest {
         assertNull(ahead.onset)
         val sentence = leadParts(ahead, now, zone, use24HourTime = true).joinToString("") { it.text }
         assertEquals("This sleep is likely to end between 19:10 and 22:10 tonight.", sentence)
+    }
+
+    // What a server sends: each waking window follows its sleep, so the hours
+    // before the first sleep have no window of their own.
+    private val fromServer = listOf(
+        ForecastPair(sleep = TimeWindow(at(3.0), at(13.0)), waking = TimeWindow(at(11.0), at(29.5))),
+        ForecastPair(sleep = TimeWindow(at(28.0), at(38.0)), waking = TimeWindow(at(36.0), at(54.5))),
+    )
+
+    @Test
+    fun theServersWakingStretchMakesTheFirstOnsetARange() {
+        val segments = dialSegments(fromServer, now, now.plus(Duration.ofHours(24)), wakingUntil = at(4.5))
+        assertEquals(
+            listOf(DialState.AWAKE, DialState.UNCERTAIN, DialState.ASLEEP, DialState.UNCERTAIN, DialState.AWAKE),
+            segments.map { it.state },
+        )
+        val sentence = leadParts(sleepAhead(segments), now, zone, use24HourTime = true).joinToString("") { it.text }
+        assertEquals(
+            "Sleep is likely to begin between 19:10 and 20:40 tonight, " +
+                "and you will probably wake between 03:10 and 05:10 tomorrow.",
+            sentence,
+        )
+        // A stretch that has already run out adds nothing.
+        assertEquals(
+            dialSegments(fromServer, now, now.plus(Duration.ofHours(24))),
+            dialSegments(fromServer, now, now.plus(Duration.ofHours(24)), wakingUntil = now.minusSeconds(60)),
+        )
+    }
+
+    // An older cached forecast has no such stretch. The sleep has still not
+    // begun, so it is not called "this sleep".
+    @Test
+    fun aSleepThatHasNotBegunIsNeverCalledThisSleep() {
+        val ahead = sleepAhead(dialSegments(fromServer, now, now.plus(Duration.ofHours(24))))
+        assertNull(ahead.onset)
+        val sentence = leadParts(ahead, now, zone, use24HourTime = true).joinToString("") { it.text }
+        assertEquals(
+            "Sleep is likely to begin after 19:10 tonight, and you will probably wake between 03:10 and 05:10 tomorrow.",
+            sentence,
+        )
     }
 
     @Test

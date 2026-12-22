@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"non24.app/core/presence"
 )
 
 // Version names the registry. Adding, removing or reshaping an action is a new
@@ -42,6 +44,9 @@ const (
 	DoseSubject Subject = "dose"
 	// NewTaskSubject proposals name a NewTaskTarget, in the owner's words.
 	NewTaskSubject Subject = "new_task"
+	// StatusSubject proposals name a StatusTarget: what the owner says about
+	// now is theirs to say (ADR-0070), so it waits for them like a dose.
+	StatusSubject Subject = "status"
 )
 
 // Surface is a place an action is offered.
@@ -69,8 +74,10 @@ type Action struct {
 	// Title and Description are what a tool list shows.
 	Title       string
 	Description string
-	// CardTitle names a pending proposal of this action on a card; empty for
-	// a direct action.
+	// CardTitle says on a card what accepting would do. Only the actions that
+	// wait on the owner's computer have one: a suggested time is named by its
+	// task, as every other suggested time is.
+
 	CardTitle string
 }
 
@@ -88,17 +95,14 @@ var registry = []Action{
 	{
 		ID: "propose_move_task", Kind: Proposal, Subject: ScheduleSubject, Surfaces: ChatAssistant | ServerMCP | LocalMCP,
 		Title: "Propose Move Task", Description: "Create a pending proposal to move a task." + approvalRequired,
-		CardTitle: "Move task",
 	},
 	{
 		ID: "propose_place_task", Kind: Proposal, Subject: ScheduleSubject, Surfaces: ChatAssistant | ServerMCP | LocalMCP,
 		Title: "Propose Place Task", Description: "Create a pending proposal to place a task." + approvalRequired,
-		CardTitle: "Place task",
 	},
 	{
 		ID: "propose_reminder_shift", Kind: Proposal, Subject: ScheduleSubject, Surfaces: ChatAssistant | ServerMCP | LocalMCP,
 		Title: "Propose Reminder Shift", Description: "Create a pending proposal to shift a reminder." + approvalRequired,
-		CardTitle: "Shift reminder",
 	},
 	{
 		ID: "propose_log_dose", Kind: Proposal, Subject: DoseSubject, Surfaces: LocalMCP,
@@ -106,7 +110,7 @@ var registry = []Action{
 		Description: "Create a pending dose for the owner to record: a medication by its opaque id from get_snapshot " +
 			"or get_medication_timing, taken or skipped, and when, if not now. Nothing is recorded until the owner " +
 			"records it on their computer, and it lapses after a day." + approvalRequired,
-		CardTitle: "Record dose",
+		CardTitle: "Record a dose",
 	},
 	{
 		ID: "propose_add_task", Kind: Proposal, Subject: NewTaskSubject, Surfaces: LocalMCP,
@@ -114,7 +118,16 @@ var registry = []Action{
 		Description: "Create a pending new task for the owner to add: a short title in the owner's own words, how many " +
 			"minutes it takes, and optionally the earliest start and latest finish. Once added, ZeitBoard suggests a time " +
 			"for it as for any task. It lapses after a day." + approvalRequired,
-		CardTitle: "Add task",
+		CardTitle: "Add a task",
+	},
+	{
+		ID: "propose_report_status", Kind: Proposal, Subject: StatusSubject, Surfaces: LocalMCP,
+		Title: "Propose Report Status",
+		Description: "Create a pending status for the owner to report: awake, trying_to_sleep or do_not_disturb, and " +
+			"optionally for how many minutes; or cleared, to take back the one that stands. Whether share links may show " +
+			"it is the owner's own setting and cannot be chosen here. Nothing is reported until the owner accepts it on " +
+			"their computer, and it lapses after a day." + approvalRequired,
+		CardTitle: "Set your status",
 	},
 	{
 		ID: "set_appearance", Kind: Direct, Surfaces: LocalMCP,
@@ -189,18 +202,21 @@ func TargetSchema(subject Subject) map[string]any {
 		return DoseTargetSchema()
 	case NewTaskSubject:
 		return NewTaskTargetSchema()
+	case StatusSubject:
+		return StatusTargetSchema()
 	default:
 		return TaskTargetSchema()
 	}
 }
 
-// CardTitle names a pending proposal on a card: "Place task" before the task
-// it concerns, or "Schedule change" for an action the registry no longer has.
+// CardTitle says on a card what accepting a waiting proposal would do, also
+// for an action the registry no longer has.
+
 func CardTitle(id string) string {
 	if action, ok := Lookup(id); ok && action.CardTitle != "" {
 		return action.CardTitle
 	}
-	return "Schedule change"
+	return "Something your assistant asked for"
 }
 
 var identifier = regexp.MustCompile(`^[a-z][a-z0-9_-]{2,79}$`)
@@ -352,6 +368,50 @@ func NewTaskTargetSchema() map[string]any {
 			"duration_minutes":  map[string]any{"type": "integer", "minimum": 5, "maximum": 720},
 			"earliest_start_at": map[string]any{"type": "string", "format": "date-time"},
 			"latest_finish_at":  map[string]any{"type": "string", "format": "date-time"},
+		},
+	}
+}
+
+// StatusTarget is what a status proposal names: one of the statuses the owner
+// can report, and optionally how long it should stand. It cannot say whether
+// share links may show the report: that stays the owner's own setting.
+type StatusTarget struct {
+	Status  string `json:"status"`
+	Minutes int    `json:"minutes,omitempty"`
+}
+
+// The shortest a proposed status may be asked to stand.
+const minStatusMinutes = 5
+
+// Validate checks the target. Zero minutes means the status's usual length.
+func (t StatusTarget) Validate() error {
+	switch {
+	case !presence.ValidStatus(t.Status):
+		return errors.New("status must be awake, trying_to_sleep, do_not_disturb or cleared")
+	case t.Status == presence.Cleared && t.Minutes != 0:
+		return errors.New("clearing a status takes no minutes")
+	case t.Minutes != 0 && (t.Minutes < minStatusMinutes || time.Duration(t.Minutes)*time.Minute > presence.MaxLifetime):
+		return errors.New("minutes must be between 5 and 1440")
+	}
+	return nil
+}
+
+// StatusTargetSchema is the JSON Schema of a StatusTarget, for tool input
+// schemas.
+func StatusTargetSchema() map[string]any {
+	return map[string]any{
+		"type":                 "object",
+		"additionalProperties": false,
+		"required":             []string{"status"},
+		"properties": map[string]any{
+			"status": map[string]any{
+				"type": "string",
+				"enum": []string{presence.Awake, presence.TryingToSleep, presence.DoNotDisturb, presence.Cleared},
+			},
+			"minutes": map[string]any{
+				"type": "integer", "minimum": minStatusMinutes, "maximum": int(presence.MaxLifetime / time.Minute),
+				"description": "How long the status stands. Leave it out for the usual length.",
+			},
 		},
 	}
 }

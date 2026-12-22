@@ -121,9 +121,9 @@ describe("loadProposals", () => {
         unplaced: [
           {
             title: "Email the clinic",
-            reason: "No current estimate to plan against",
+            reason: "There is no forecast to plan with yet",
             reasonCode: "estimate_unavailable",
-            nextAction: "Add at least seven principal sleep entries before planning.",
+            nextAction: "Record 3 more nights of main sleep, and suggested times begin.",
           },
         ],
       }),

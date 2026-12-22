@@ -80,13 +80,13 @@ func TestMedicationClinicianReportUsesRealRecordsAndEnforcesRedaction(t *testing
 	if report.Summary.RecordedScheduled != 2 || report.Summary.RecordedTaken != 1 || report.Summary.RecordedSkipped != 1 || report.Summary.ExcludedEvents != 1 {
 		t.Fatalf("recorded adherence counts = %#v", report.Summary)
 	}
-	if len(report.Adherence) != 1 || report.Adherence[0].MedicationLabel != "Medication 1" || !strings.Contains(report.Adherence[0].Summary, "No unlogged dose is counted as missed") {
+	if len(report.Adherence) != 1 || report.Adherence[0].MedicationLabel != "Medication 1" || !strings.Contains(report.Adherence[0].Summary, "A dose nobody recorded is not counted as missed") {
 		t.Fatalf("adherence summary = %#v", report.Adherence)
 	}
 	if len(report.Associations) != 1 || report.Associations[0].Status != "available" || len(report.Associations[0].Context) != 1 {
 		t.Fatalf("association = %#v", report.Associations)
 	}
-	if !strings.Contains(report.Associations[0].Message, "does not establish cause") || report.Associations[0].Context[0].Note != "" {
+	if !strings.Contains(report.Associations[0].Message, "does not show that the medication caused it") || report.Associations[0].Context[0].Note != "" {
 		t.Fatalf("association boundary = %#v", report.Associations[0])
 	}
 	if !reportLegendHas(report.Actogram.Legend, "medication_taken") || !reportLegendHas(report.Actogram.Legend, "medication_skipped") || !reportLegendHas(report.Actogram.Legend, "medication_start") || !reportLegendHas(report.Actogram.Legend, "context_forced_schedule") || reportLegendHas(report.Actogram.Legend, "forecast") {
@@ -117,8 +117,8 @@ func TestMedicationClinicianReportUsesRealRecordsAndEnforcesRedaction(t *testing
 	if strings.TrimSpace(exported.HTML) != exported.HTML {
 		t.Fatal("printable export was not returned as a canonical HTML document")
 	}
-	if !strings.Contains(exported.HTML, "Clinical chart text alternative for every calendar row") ||
-		!strings.Contains(exported.HTML, "Clinician-entered medication guidance omitted") {
+	if !strings.Contains(exported.HTML, "The chart as text, one day to a row") ||
+		!strings.Contains(exported.HTML, "Clinician&#39;s instructions") {
 		t.Fatal("printable export omitted its full chart alternative or mandatory redaction")
 	}
 	for _, private := range []string{"Private & clinical label", "private taken note", "private light intervention context"} {
@@ -136,6 +136,62 @@ func TestMedicationClinicianReportUsesRealRecordsAndEnforcesRedaction(t *testing
 	}
 	if !strings.Contains(privateExport.HTML, "Private &amp; clinical label") || !strings.Contains(privateExport.HTML, "&lt;private taken note&gt;") || !strings.Contains(privateExport.HTML, "private light intervention context") {
 		t.Fatal("explicitly included private report fields were missing or not HTML-escaped")
+	}
+}
+
+// Found by using the app: a report made at 3 PM called that day "none
+// recorded", though its row, from 6 PM on, had not begun.
+func TestAReportDoesNotCallTonightADayWithoutRecords(t *testing.T) {
+	app := newTestApp(t)
+	app.nowFn = func() time.Time { return time.Date(2026, 7, 3, 15, 0, 0, 0, time.UTC) }
+	if _, err := app.AddSleepEntry(SleepEntryInput{StartLocal: "2026-07-01T22:00", EndLocal: "2026-07-02T06:00", ZoneID: "UTC", Classification: storage.SleepClassificationPrincipal}); err != nil {
+		t.Fatal(err)
+	}
+	report, err := app.GetMedicationClinicianReport(MedicationClinicalReportInput{RangeMode: "custom", FromDate: "2026-07-01", ToDate: "2026-07-03", ZoneID: "UTC", DayStartHour: 18})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := report.Actogram.Rows
+	if len(rows) != 3 || rows[0].NoData || !rows[1].NoData || rows[2].NoData {
+		t.Fatalf("days without records = %v, %v, %v; want only the second", rows[0].NoData, rows[1].NoData, rows[2].NoData)
+	}
+	if report.Summary.NoDataRows != 1 || report.Message != "1 of 3 days has no recorded sleep, and is shown empty." {
+		t.Fatalf("counted %d and said %q", report.Summary.NoDataRows, report.Message)
+	}
+	html, err := renderMedicationClinicalReportHTML(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(html, ">none recorded<") != 1 || strings.Count(html, "<td>No recorded sleep</td>") != 1 || strings.Count(html, "<td>Not yet</td>") != 1 {
+		t.Fatal("the printed report does not tell a day without records from one still to come")
+	}
+}
+
+// The printed key drew naps like nights and every dose in one colour, so a
+// clinician could not tell a dose taken from one skipped.
+func TestThePrintedKeyDrawsEachMarkAsTheChartDoes(t *testing.T) {
+	kinds := []string{"sleep_observed", "sleep_inferred", "sleep_nap", "forecast", "medication_taken", "medication_skipped", "medication_start", "context_travel"}
+	var report MedicationClinicalReportDTO
+	for _, kind := range kinds {
+		report.Actogram.Legend = append(report.Actogram.Legend, MedicationClinicalLegendDTO{Kind: kind, Label: "Key to " + kind})
+	}
+	report.Actogram.Rows = []MedicationClinicalActogramRowDTO{{CivilDate: "2026-07-01", DayLabel: "01 Wed", MonthLabel: "July 2026"}}
+	html, err := renderMedicationClinicalReportHTML(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range kinds {
+		drawn := `<line class="annotation ` + kind + `"`
+		if kind == "forecast" || strings.HasPrefix(kind, "sleep_") {
+			drawn = `<rect class="` + kind + `"`
+		}
+		key := strings.Index(html, "Key to "+kind)
+		if key < 0 || !strings.Contains(html[max(0, key-200):key], drawn) {
+			t.Errorf("the key to %s is not drawn as it is in the chart", kind)
+		}
+		if !strings.Contains(html, "."+kind+" {") && !strings.Contains(html, "."+kind+",") {
+			t.Errorf("%s has no style of its own", kind)
+		}
 	}
 }
 
@@ -230,11 +286,15 @@ func TestMedicationClinicianReportDoublePlotShowsEachDayThenTheNext(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(html, `class="track double"`) || !strings.Contains(html, "double plot, 48 hours a row") {
+	if !strings.Contains(html, `class="track double"`) || !strings.Contains(html, ", and shows two days") {
 		t.Fatal("export does not draw the double plot")
 	}
 	// Nine hours on the axis, each over its rule: midnight a quarter of a day in.
-	if strings.Count(html, "<text x=") != 9 || !strings.Contains(html, `<text x="30" y="7" text-anchor="middle">12 AM</text>`) || !strings.Contains(html, `<text x="120" y="7" text-anchor="middle">6 PM</text>`) {
+	// Bars, marks and hours are all placed in shares of the row, as the rules
+	// are. On a scale of their own they were squeezed into the middle of a wide
+	// page, and the rules marked the wrong hours.
+	if strings.Count(html, "<text x=") != 9 || strings.Contains(html, `viewBox="0 0 240`) ||
+		!strings.Contains(html, `<text x="12.5%" y="7pt" text-anchor="middle">12 AM</text>`) || !strings.Contains(html, `<text x="50%" y="7pt" text-anchor="middle">6 PM</text>`) {
 		t.Fatal("export axis labels are not placed on their hours")
 	}
 	table := html[strings.Index(html, "<table"):]
@@ -277,7 +337,7 @@ func TestMedicationClinicianReportDriftUsesOnlySelectedRange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if report.Drift.Status != "estimated" || !strings.Contains(report.Drift.SlopeLabel, "+30") || len(report.Drift.Points) != 7 {
+	if report.Drift.Status != "estimated" || !strings.Contains(report.Drift.SlopeLabel, "30 minutes later") || len(report.Drift.Points) != 7 {
 		t.Fatalf("selected-range drift = %#v", report.Drift)
 	}
 	for _, point := range report.Drift.Points {

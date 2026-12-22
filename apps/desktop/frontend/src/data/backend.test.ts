@@ -38,12 +38,7 @@ describe("loadOverview", () => {
 
     expect(result.source).toBe("fixture");
     expect(result.data.state).toBe("Likely awake");
-    expect(result.data.confidence).toEqual({
-      level: "Medium",
-      reason: "Nine recent sleep episodes",
-    });
     expect(result.data.fixtureMode).toBe(true);
-    expect(result.data.stateDetail).toBe("Sample projection for interface review");
   });
 
   it("marks synced server estimates only when the desktop DTO says so", async () => {
@@ -72,7 +67,6 @@ describe("loadOverview", () => {
     });
 
     expect(result.source).toBe("synced");
-    expect(result.data.stateDetail).toBe("Synced server estimate from the enrolled backend");
   });
 
   it("normalizes an empty local overview without falling back to fixture data", async () => {
@@ -87,10 +81,10 @@ describe("loadOverview", () => {
                 code: "estimate_unavailable",
                 message: "Add your first sleep entry.",
               },
-              currentEstimatedState: "No sleep entries yet",
+              currentEstimatedState: "No sleep recorded yet",
               timeSinceWake: "Not available",
-              predictedNextSleepWindow: "Not enough local data",
-              driftEstimate: "Not enough local data",
+              predictedNextSleepWindow: "No forecast yet",
+              driftEstimate: "No forecast yet",
               confidence: "low",
               confidenceReasons: ["Add your first sleep entry."],
               nextUsefulTaskWindow: "No reliable proposal",
@@ -119,10 +113,10 @@ describe("loadOverview", () => {
                 status,
                 empty: false,
                 refusal: { code: "insufficient_data", message: "need 7; found 3" },
-                currentEstimatedState: "Need more sleep data",
+                currentEstimatedState: "No forecast yet",
                 timeSinceWake: "Not available",
-                predictedNextSleepWindow: "Not enough local data",
-                driftEstimate: "Not enough local data",
+                predictedNextSleepWindow: "No forecast yet",
+                driftEstimate: "No forecast yet",
                 confidence: "low",
                 confidenceReasons: [],
                 nextUsefulTaskWindow: "No reliable proposal",

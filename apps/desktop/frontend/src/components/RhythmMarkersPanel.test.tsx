@@ -14,7 +14,7 @@ const readyData: RhythmMarkersData = {
     {
       markerId: "marker_test_01",
       kind: "travel",
-      kindLabel: "Travel / time-zone context",
+      kindLabel: "Travel or a new time zone",
       startAt: "2026-07-22T13:00:00Z",
       endAt: "2026-07-22T15:00:00Z",
       zoneId: "America/New_York",
@@ -53,12 +53,14 @@ function renderPanel(
 describe("RhythmMarkersPanel", () => {
   it("states the non-causal boundary and submits a dense append-only entry", async () => {
     const { onAdd } = renderPanel();
-    const boundary = screen.getByRole("complementary", { name: "What a context marker does" });
-    expect(boundary).toHaveTextContent(/do not change the estimate, establish a cause/i);
-    expect(boundary).toHaveTextContent(/never edited in place/i);
-    expect(screen.getByText("Owner export includes private notes.")).toBeVisible();
+    const boundary = screen.getByRole("complementary", { name: "What noting a disruption does" });
+    expect(boundary).toHaveTextContent(
+      /do not change the forecast, and do not show what caused what/i,
+    );
+    expect(boundary).toHaveTextContent(/delete it and add it again/i);
+    expect(screen.getByText("The file includes your notes.")).toBeVisible();
 
-    fireEvent.change(screen.getByLabelText("Context type"), {
+    fireEvent.change(screen.getByLabelText("What it was"), {
       target: { value: "illness" },
     });
     fireEvent.change(screen.getByLabelText("Started"), {
@@ -73,7 +75,7 @@ describe("RhythmMarkersPanel", () => {
     fireEvent.change(screen.getByLabelText("Private note (optional)"), {
       target: { value: "  self reported context  " },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Add marker" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
 
     await waitFor(() =>
       expect(onAdd).toHaveBeenCalledWith({
@@ -88,9 +90,9 @@ describe("RhythmMarkersPanel", () => {
 
   it("keeps permanent erase distinct from suppression and requires typed DELETE", async () => {
     const { onDelete } = renderPanel();
-    fireEvent.click(screen.getByRole("button", { name: /^Delete Travel \/ time-zone context, / }));
+    fireEvent.click(screen.getByRole("button", { name: /^Delete Travel or a new time zone, / }));
     expect(screen.getByText(/Its note is deleted with it/)).toBeVisible();
-    const erase = screen.getByRole("button", { name: "Delete marker" });
+    const erase = screen.getByRole("button", { name: "Delete" });
     expect(erase).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Type DELETE to confirm"), {
       target: { value: "DELETE" },
@@ -103,14 +105,14 @@ describe("RhythmMarkersPanel", () => {
     const unavailable: RhythmMarkersData = {
       status: "unavailable",
       empty: true,
-      message: "Desktop service unavailable. Sample markers are not substituted.",
+      message: "Preview. Sample markers are not substituted.",
       markers: [],
       fixtureMode: false,
-      updatedLabel: "Desktop service unavailable",
+      updatedLabel: "Preview",
     };
     renderPanel(unavailable);
-    expect(screen.getByText("This browser preview does not invent health context.")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Add marker" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Export markers" })).toBeDisabled();
+    expect(screen.getByText("A preview keeps none.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Export disruptions" })).toBeDisabled();
   });
 });

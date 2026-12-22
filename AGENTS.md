@@ -2,7 +2,8 @@
 
 ## Product language
 
-- Say **estimated sleep-wake phase**, **predicted sleep window**, **predicted waking window**, and **confidence/uncertainty**.
+- In code, contracts and documents, say **estimated sleep-wake phase**, **predicted sleep window**, **predicted waking window**, and **confidence/uncertainty**.
+- On a screen, say **forecast**, **likely asleep**, **likely awake** and **could go either way**, and never the project's own words for its parts. An error is a sentence for the person reading, saying what happened and what to do ([ADR-0081](docs/decisions/0081-screens-speak-to-the-person-reading.md); `core/codequality` checks it).
 - Never claim that device activity identifies exact circadian phase or DLMO.
 - Do not add diagnosis, treatment, medication, light, meal, or exercise recommendations.
 

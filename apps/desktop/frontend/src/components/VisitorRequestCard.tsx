@@ -4,7 +4,47 @@ import { useVisitorRequests } from "../state/visitorRequests";
 import { VisitorThread } from "./VisitorThread";
 import { useApprovalQueue } from "../state/approvalQueue";
 import { reviewIsPending } from "../data/reviewQueue";
-import { civilCandidates, localZone, selectedCivilInstant } from "../utils/civilTime";
+import { civilCandidates, localZone, selectedCivilInstant, zoneWords } from "../utils/civilTime";
+import { sleepWindowOver } from "../utils/ownerEventForm";
+import { likelySleepNote, rangeInSentence } from "../utils/relativeTime";
+
+// What the chosen block runs into. It is said beside the pickers and does not
+// stop an answer: the owner may have reasons, but should not find out later.
+function BlockWarnings({
+  request,
+  startAt,
+  endAt,
+}: {
+  request: VisitorRequest;
+  startAt: string;
+  endAt: string;
+}) {
+  if (!startAt || !endAt) return null;
+  const now = new Date();
+  const sleep = sleepWindowOver(request.sleepWindows, startAt, endAt);
+  const clash = request.clashes.find(
+    (event) =>
+      Date.parse(event.startAt) < Date.parse(endAt) &&
+      Date.parse(event.endAt) > Date.parse(startAt),
+  );
+  if (!sleep && !clash) return null;
+  return (
+    <div className="visitor-warnings" role="status">
+      {sleep && (
+        <p>
+          {likelySleepNote(new Date(sleep.startAt), new Date(sleep.endAt), now)}
+          {!request.suggestedStartAt && " None of the time they asked for is clear of it."}
+        </p>
+      )}
+      {clash && (
+        <p>
+          You already have {clash.title ?? "an event"}{" "}
+          {rangeInSentence(new Date(clash.startAt), new Date(clash.endAt), now)}.
+        </p>
+      )}
+    </div>
+  );
+}
 
 export function VisitorRequestCard({ request }: { request: VisitorRequest }) {
   const queue = useVisitorRequests();
@@ -29,7 +69,7 @@ export function VisitorRequestCard({ request }: { request: VisitorRequest }) {
   return (
     <article className="proposal-card" data-origin="visitor">
       <div className="proposal-heading">
-        <p>Visitor request · {request.linkLabel}</p>
+        <p>Time request · {request.linkLabel}</p>
         <h3>
           {request.handle ? `${request.handle} asked for a time` : "Someone asked for a time"}
         </h3>
@@ -44,13 +84,17 @@ export function VisitorRequestCard({ request }: { request: VisitorRequest }) {
 
       <VisitorThread request={request} />
 
-      {request.beyondHorizonNote && (
+      {request.forecastNote && (
         <p className="diff-note" role="note">
-          {request.beyondHorizonNote}
+          {request.forecastNote}
         </p>
       )}
 
-      <p className="proposal-meta">Choose a block in {localZone()}.</p>
+      <p className="proposal-meta">
+        Pick the time to offer them, in {zoneWords(localZone())}.
+        {request.suggestedStartAt &&
+          " It starts at the first time you are likely awake and have nothing planned."}
+      </p>
 
       <div className="visitor-slot">
         {(["start", "end"] as const).map((field) => {
@@ -62,7 +106,7 @@ export function VisitorRequestCard({ request }: { request: VisitorRequest }) {
 
           return (
             <div className="visitor-slot-field" key={field}>
-              <label htmlFor={id}>{field === "start" ? "Block starts" : "Block ends"}</label>
+              <label htmlFor={id}>{field === "start" ? "Starts" : "Ends"}</label>
 
               <input
                 id={id}
@@ -80,7 +124,7 @@ export function VisitorRequestCard({ request }: { request: VisitorRequest }) {
               {candidates.length > 1 && (
                 <>
                   <label htmlFor={`${id}-occurrence`}>
-                    {field === "start" ? "Start clock occurrence" : "End clock occurrence"}
+                    {field === "start" ? "Which start" : "Which end"}
                   </label>
                   <select
                     id={`${id}-occurrence`}
@@ -90,7 +134,7 @@ export function VisitorRequestCard({ request }: { request: VisitorRequest }) {
                       queue.setDraft(request, { [`${field}At`]: event.target.value })
                     }
                   >
-                    <option value="">Choose an occurrence</option>
+                    <option value="">The clock shows this time twice. Choose one</option>
                     {candidates.map((candidate) => (
                       <option key={candidate.instant} value={candidate.instant}>
                         {candidate.label}
@@ -101,7 +145,9 @@ export function VisitorRequestCard({ request }: { request: VisitorRequest }) {
               )}
 
               {slot[field] && candidates.length === 0 && (
-                <small role="alert">This time does not exist in {localZone()}.</small>
+                <small role="alert">
+                  The clocks skip this time in {zoneWords(localZone())}. Choose another.
+                </small>
               )}
             </div>
           );
@@ -110,10 +156,12 @@ export function VisitorRequestCard({ request }: { request: VisitorRequest }) {
 
       {!valid && (
         <p className="diff-note">
-          Choose an end after the start, within the requested window. Select the clock occurrence
-          when a time repeats.
+          Pick an end after the start, inside the time they asked for. Where the clock shows a time
+          twice, say which you mean.
         </p>
       )}
+
+      {valid && <BlockWarnings request={request} startAt={startAt} endAt={endAt} />}
 
       <p className="proposal-disclosure">{request.approvalDisclosure}</p>
 
@@ -129,7 +177,7 @@ export function VisitorRequestCard({ request }: { request: VisitorRequest }) {
           aria-label={requestDecisionLabel("approved", request.handle)}
           onClick={() => void queue.decide(request, "approved", slot)}
         >
-          {queue.busyId === request.proposalId ? "Recording…" : decisionButton("approved")}
+          {queue.busyId === request.proposalId ? "Saving…" : decisionButton("approved")}
         </button>
         <button
           className="button secondary"

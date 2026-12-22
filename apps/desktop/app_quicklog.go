@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"non24.app/core/presence"
 	"non24.app/core/quicklog"
 	"non24.app/core/recompute"
 	storage "non24.app/core/storage/sqlite"
@@ -72,7 +73,7 @@ func (a *App) GetQuickLogState() (QuickLogStateDTO, error) {
 	if err != nil {
 		return QuickLogStateDTO{
 			Status:  "unavailable",
-			Message: "Quick logging needs the desktop app service.",
+			Message: "ZeitBoard could not open its records, so nothing was recorded. Restart it to try again.",
 		}, nil
 	}
 	return a.quickLogState(a.applicationContext(), store), nil
@@ -99,7 +100,7 @@ func (a *App) BeginQuickSleep() (QuickLogResultDTO, error) {
 	if err != nil {
 		return QuickLogResultDTO{
 			Outcome: "reject",
-			Reason:  "Quick logging needs the desktop app service.",
+			Reason:  "ZeitBoard could not open its records, so nothing was recorded. Restart it to try again.",
 			State:   QuickLogStateDTO{Status: "unavailable"},
 		}, nil
 	}
@@ -124,6 +125,9 @@ func (a *App) BeginQuickSleep() (QuickLogResultDTO, error) {
 	}); err != nil {
 		return QuickLogResultDTO{}, err
 	}
+	// Where the owner asked for it, the tap also says "trying to sleep": an
+	// intention, kept apart from the night, which is recorded only on waking.
+	a.followSleepTap(presence.TryingToSleep)
 	return QuickLogResultDTO{
 		Outcome: "pending",
 		Reason:  decision.Reason,
@@ -139,7 +143,7 @@ func (a *App) DiscardQuickSleep() (QuickLogResultDTO, error) {
 	if err != nil {
 		return QuickLogResultDTO{
 			Outcome: "reject",
-			Reason:  "Quick logging needs the desktop app service.",
+			Reason:  "ZeitBoard could not open its records, so nothing was recorded. Restart it to try again.",
 			State:   QuickLogStateDTO{Status: "unavailable"},
 		}, nil
 	}
@@ -149,7 +153,7 @@ func (a *App) DiscardQuickSleep() (QuickLogResultDTO, error) {
 	}
 	return QuickLogResultDTO{
 		Outcome: "discarded",
-		Reason:  "The unfinished sleep was discarded. Nothing was recorded.",
+		Reason:  "Taken back. Nothing was recorded.",
 		State:   a.quickLogState(ctx, store),
 	}, nil
 }
@@ -162,7 +166,7 @@ func (a *App) CompleteQuickSleep() (QuickLogResultDTO, error) {
 	if err != nil {
 		return QuickLogResultDTO{
 			Outcome: "reject",
-			Reason:  "Quick logging needs the desktop app service.",
+			Reason:  "ZeitBoard could not open its records, so nothing was recorded. Restart it to try again.",
 			State:   QuickLogStateDTO{Status: "unavailable"},
 		}, nil
 	}
@@ -213,6 +217,7 @@ func (a *App) CompleteQuickSleep() (QuickLogResultDTO, error) {
 	result.Recorded = true
 	result.Entry = entry
 	result.State = a.quickLogState(ctx, store)
+	a.followSleepTap(presence.Awake)
 	return result, nil
 }
 
@@ -224,7 +229,7 @@ func (a *App) ConfirmQuickSleep(input ConfirmQuickSleepInput) (QuickLogResultDTO
 	if err != nil {
 		return QuickLogResultDTO{
 			Outcome: "reject",
-			Reason:  "Quick logging needs the desktop app service.",
+			Reason:  "ZeitBoard could not open its records, so nothing was recorded. Restart it to try again.",
 			State:   QuickLogStateDTO{Status: "unavailable"},
 		}, nil
 	}
@@ -261,6 +266,7 @@ func (a *App) ConfirmQuickSleep(input ConfirmQuickSleepInput) (QuickLogResultDTO
 	if err := store.ClearPendingSleep(ctx); err != nil {
 		return QuickLogResultDTO{}, err
 	}
+	a.followSleepTap(presence.Awake)
 	return QuickLogResultDTO{
 		Outcome:  "record",
 		Recorded: true,
@@ -328,7 +334,7 @@ func parseQuickLocal(value, field string) (time.Time, error) {
 		return time.Time{}, errors.New("Choose a " + field + ".")
 	}
 	if parsed.Format(quickLogLocalLayout) != trimmed {
-		return time.Time{}, errors.New("That local time does not exist on that date.")
+		return time.Time{}, errors.New("The clocks went forward and skipped that time. Choose another.")
 	}
 	return parsed.UTC(), nil
 }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,6 +15,7 @@ import (
 
 	"non24.app/core/agentactions"
 	"non24.app/core/agentpolicy"
+	"non24.app/core/domain"
 	"non24.app/server/internal/auth"
 	"non24.app/server/internal/provider"
 	"non24.app/server/internal/store"
@@ -114,7 +116,7 @@ func TestATimeAlreadyAwaitingDecisionIsNotProposedAgain(t *testing.T) {
 				t.Fatalf("answered %+v, %v", resp, err)
 			}
 			if test.proposals == 0 && (resp.Result != ResultAnswerOnly ||
-				resp.Answer != "A time that fits is already waiting for your decision in Plan, so no new proposal was created.") {
+				resp.Answer != "A time that fits is already waiting for your answer in Plan.") {
 				t.Errorf("answered %+v", resp)
 			}
 			if count, err := st.CountProposals(context.Background()); err != nil || count != test.proposals {
@@ -136,10 +138,10 @@ func TestAProposalNotMadeIsNotDescribedAsMade(t *testing.T) {
 		target  string
 		want    string
 	}{
-		"nothing to plan against": {noEstimate, `{"task_id":"task_flexible_01"}`, "There is no current estimate to plan against yet, so no proposal was created."},
+		"nothing to plan against": {noEstimate, `{"task_id":"task_flexible_01"}`, "There is no forecast to plan with just now, so I suggested nothing."},
 		// Fifteen hours is longer than any waking window the context holds.
-		"no window fits":  {planningContext(), `{"task_id":"task_flexible_01","duration_minutes":900}`, "No reliable window fits that yet, so no proposal was created."},
-		"a task not held": {planningContext(), `{"task_id":"task_missing_01"}`, "I could not match that to one of your tasks, so no proposal was created."},
+		"no window fits":  {planningContext(), `{"task_id":"task_flexible_01","duration_minutes":900}`, "I found no time that fits while you are likely to be awake, so I suggested nothing."},
+		"a task not held": {planningContext(), `{"task_id":"task_missing_01"}`, "I could not tell which of your tasks that is, so I suggested nothing. Try the words you gave it in Plan."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			st, device := testStoreAndDevice(t)
@@ -404,8 +406,8 @@ func TestAssistantMedicationFactsAreDeterministicAndProviderFree(t *testing.T) {
 		t.Fatal(err)
 	}
 	if resp.Result != ResultAnswerOnly || len(resp.Proposals) != 0 ||
-		!strings.Contains(resp.Answer, "2026-03-06 20:00 UTC") ||
-		!strings.Contains(resp.Answer, "not dosing or treatment advice") {
+		!strings.Contains(resp.Answer, "Fri Mar 6 at 20:00") ||
+		!strings.Contains(resp.Answer, "not advice about taking anything") {
 		t.Fatalf("deterministic medication answer = %#v", resp)
 	}
 	for _, forbidden := range []string{"You should take", "private-medication-note", "api-key-secret"} {
@@ -446,7 +448,7 @@ func TestAssistantMarkerFactsDoNotIncludeMedicationFacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	if resp.Result != ResultAnswerOnly || len(resp.Proposals) != 0 ||
-		!strings.Contains(resp.Answer, "travel on 2026-03-01 through 2026-03-03") ||
+		!strings.Contains(resp.Answer, "travel, Mar 1 to Mar 3") ||
 		strings.Contains(resp.Answer, "Medication") || strings.Contains(resp.Answer, "private-causal-claim") {
 		t.Fatalf("marker-only answer = %#v", resp)
 	}
@@ -656,6 +658,92 @@ func TestAssistantScreensUnsolicitedDosingAdviceInModelAnswer(t *testing.T) {
 	}
 }
 
+// Ordinary questions used to be answered with the medical refusal, or from an
+// empty list of rhythm markers, without the model ever reading them.
+func TestOrdinaryQuestionsReachTheModel(t *testing.T) {
+	st, device := testStoreAndDevice(t)
+	for _, message := range []string{
+		"Do I have anything on Thursday?",
+		"What day do I have free this week?",
+		"Is my appointment confirmed for Friday?",
+		"Can I take my kids to school tomorrow?",
+		"When can I travel to see my parents next week?",
+		"Find a time to pick up my prescription",
+	} {
+		fake := &fakeProvider{responses: []provider.Response{{Text: `{"schema_version":"v1","recommended_action":"answer_only","answer":"Friday is confirmed, and you should be awake from about 2 PM."}`}}}
+		service := New(fake, st)
+		service.now = fixedNow
+		resp, err := service.HandleMessage(context.Background(), device, MessageRequest{SchemaVersion: SchemaVersion, Message: message, Context: planningContext()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(fake.requests) != 1 || resp.Answer != "Friday is confirmed, and you should be awake from about 2 PM." {
+			t.Errorf("%q: asked the model %d times and answered %q", message, len(fake.requests), resp.Answer)
+		}
+	}
+}
+
+// The model is told which task the owner's own words name, and no title.
+func TestAMentionedTaskIsMarkedForTheModel(t *testing.T) {
+	st, device := testStoreAndDevice(t)
+	fake := &fakeProvider{responses: []provider.Response{{Text: `{"schema_version":"v1","recommended_action":"answer_only","answer":"Thursday afternoon looks clear."}`}}}
+	service := New(fake, st)
+	service.now = fixedNow
+	planning := planningContext()
+	planning.Tasks = append([]TaskContext{{TaskID: "task_other_01", DurationMinutes: 30}}, planning.Tasks...)
+	planning.Tasks[1].Mentioned = true
+	if _, err := service.HandleMessage(context.Background(), device, MessageRequest{SchemaVersion: SchemaVersion, Message: "Find a time for paperwork", Context: planning}); err != nil {
+		t.Fatal(err)
+	}
+	var sent struct {
+		Tasks []map[string]any `json:"tasks"`
+	}
+	if err := json.Unmarshal(fake.requests[0].Context, &sent); err != nil {
+		t.Fatal(err)
+	}
+	if len(sent.Tasks) != 2 || sent.Tasks[0]["mentioned"] != nil || sent.Tasks[1]["mentioned"] != true {
+		t.Errorf("tasks sent = %v, want the second marked", sent.Tasks)
+	}
+	if !strings.Contains(fake.requests[0].System, "marked mentioned") {
+		t.Error("the model is not told what the mark means")
+	}
+}
+
+// A call to a clinic is only proposed while the clinic is open, and the model is
+// told when that is.
+func TestAProposalKeepsToATasksOpenHours(t *testing.T) {
+	st, device := testStoreAndDevice(t)
+	planning := planningContext()
+	planning.ZoneID = "UTC"
+	open := planning.Availability[0].StartAt.UTC().Add(2 * time.Hour).Truncate(time.Hour)
+	planning.Tasks = planning.Tasks[:1]
+	planning.Tasks[0].DurationMinutes, planning.Tasks[0].LatestFinishAt, planning.Tasks[0].EarliestStartAt = 20, nil, nil
+	planning.Tasks[0].OpenHours = &domain.OpenHours{ZoneID: "UTC", Days: []domain.OpenDay{{
+		Day: open.Weekday(), StartLocal: open.Format("15:04"), EndLocal: open.Add(time.Hour).Format("15:04"),
+	}}}
+	planning.FixedEvents = nil
+	fake := &fakeProvider{responses: []provider.Response{{Text: `{"schema_version":"v1","recommended_action":"propose_place_task","target":{"task_id":"` + planning.Tasks[0].TaskID + `"},"answer":"I found a time while they are open."}`}}}
+	service := New(fake, st)
+	service.now = fixedNow
+	resp, err := service.HandleMessage(context.Background(), device, MessageRequest{SchemaVersion: SchemaVersion, Message: "Find a time for my call", Context: planning})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Proposals) != 1 {
+		t.Fatalf("answered %q with no proposal", resp.Answer)
+	}
+	var payload storedProposalPayload
+	if err := json.Unmarshal(resp.Proposals[0].Payload, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if start := payload.ScheduleProposals.Proposals[0].StartAt; !start.Equal(open) {
+		t.Errorf("proposed %s, want when they open at %s", start, open)
+	}
+	if want := fmt.Sprintf(`"only_during":"%.3s %s-%s (UTC)"`, open.Weekday(), open.Format("15:04"), open.Add(time.Hour).Format("15:04")); !strings.Contains(string(fake.requests[0].Context), want) {
+		t.Errorf("the model was not told %s in %s", want, fake.requests[0].Context)
+	}
+}
+
 // The same screening must not fire on ordinary scheduling language.
 func TestAssistantAllowsOrdinarySchedulingAnswer(t *testing.T) {
 	st, device := testStoreAndDevice(t)
@@ -710,7 +798,7 @@ func TestAProviderThatCannotAnswerSaysWhy(t *testing.T) {
 			t.Fatal(err)
 		}
 		if resp.Reason != reason || resp.Result != ResultAnswerOnly || len(resp.Proposals) != 0 ||
-			!strings.Contains(strings.ToLower(resp.Answer), "no proposal was created") {
+			strings.Contains(resp.Answer, "found a time") || !strings.HasSuffix(resp.Answer, ".") {
 			t.Errorf("%s answered %+v", reason, resp)
 		}
 		if len(fake.requests) != 1 {

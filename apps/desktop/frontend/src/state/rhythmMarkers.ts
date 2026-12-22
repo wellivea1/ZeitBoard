@@ -62,7 +62,9 @@ export function useRhythmMarkers(): RhythmMarkersState {
       (reason) => {
         // A first read that fails is shown as unavailable, with its reason.
         setData((current) => current ?? unavailableRhythmMarkers);
-        setError(reason instanceof Error ? reason.message : "Rhythm markers could not be loaded.");
+        setError(
+          reason instanceof Error ? reason.message : "Your disruptions could not be loaded.",
+        );
       },
     );
     refreshRef.current = refresh;
@@ -89,11 +91,11 @@ export function useRhythmMarkers(): RhythmMarkersState {
     try {
       const result = await addRhythmMarker(input);
       setData(result);
-      setAnnouncement("Context marker appended.");
+      setAnnouncement("Added.");
       refreshRef.current?.supersede();
       publishChange();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Context marker could not be saved.");
+      setError(reason instanceof Error ? reason.message : "That could not be saved. Try again.");
       throw reason;
     } finally {
       setBusy(false);
@@ -107,11 +109,11 @@ export function useRhythmMarkers(): RhythmMarkersState {
     try {
       const result = await deleteRhythmMarker(markerId, confirmation);
       setData(result);
-      setAnnouncement("Context marker deleted.");
+      setAnnouncement("Deleted.");
       publishChange();
       refreshRef.current?.supersede();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Context marker could not be deleted.");
+      setError(reason instanceof Error ? reason.message : "That could not be deleted. Try again.");
       throw reason;
     } finally {
       setBusy(false);
@@ -127,13 +129,13 @@ export function useRhythmMarkers(): RhythmMarkersState {
         setExporting(false);
         const downloaded = downloadRhythmMarkerExport(result);
         setAnnouncement(
-          `${result.markerCount} context ${result.markerCount === 1 ? "marker" : "markers"} exported${downloaded ? ` to ${result.fileName}` : "."}`,
+          downloaded ? `Saved to ${result.fileName}.` : "Your disruptions were exported.",
         );
       },
       (reason: unknown) => {
         setExporting(false);
         setError(
-          reason instanceof Error ? reason.message : "Context markers could not be exported.",
+          reason instanceof Error ? reason.message : "Your disruptions could not be exported.",
         );
       },
     );

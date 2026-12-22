@@ -8,31 +8,34 @@ interface LocalAgentSettingsProps {
 
 function capabilityStatus(status: LocalAgentStatus | null, available: boolean) {
   if (!status) return "Checking";
-  return available ? "Available" : "Unavailable";
+  return available ? "Yes" : "Not just now";
 }
 
 function endpointStatus(status: LocalAgentStatus | null) {
   if (!status) return "Checking";
-  return status.running ? "Ready" : "Stopped";
+  return status.running ? "Ready" : "Not running";
 }
 
 export function LocalAgentSettings({ status, error }: LocalAgentSettingsProps) {
   return (
     <section className="settings-section local-agent-panel">
       <div className="data-control-intro">
-        <h2>Local assistant connection</h2>
+        <h2>Other assistants</h2>
         <p className="settings-copy">
-          ZeitBoard serves an authenticated MCP endpoint on this computer. Local reads and
-          reversible appearance changes work with backend sync off. Voice and speech recognition
-          come from the MCP client; ZeitBoard does not record microphone audio.
+          Claude, or another assistant that uses MCP, can connect to ZeitBoard while it runs on this
+          computer. No server is needed. If you speak to one, it does the listening: ZeitBoard never
+          uses your microphone.
         </p>
       </div>
 
       <div className="data-control-grid">
         <section className="data-control-card" aria-labelledby="local-agent-status-title">
           <div>
-            <h3 id="local-agent-status-title">Endpoint status</h3>
-            <p>The endpoint listens only on loopback and uses a per-launch bearer credential.</p>
+            <h3 id="local-agent-status-title">The connection</h3>
+            <p>
+              Only programs on this computer can use it, and each needs a key that changes every
+              time ZeitBoard starts.
+            </p>
           </div>
           <dl className="sync-status-list">
             <div>
@@ -41,30 +44,30 @@ export function LocalAgentSettings({ status, error }: LocalAgentSettingsProps) {
             </div>
             <div>
               <dt>Address</dt>
-              <dd>{!status ? "Checking" : status.endpoint || "Not available"}</dd>
+              <dd>{!status ? "Checking" : status.endpoint || "None just now"}</dd>
             </div>
             <div>
-              <dt>Local store</dt>
+              <dt>Can read your day</dt>
               <dd>{capabilityStatus(status, status?.localStoreAvailable ?? false)}</dd>
             </div>
             <div>
-              <dt>Appearance</dt>
+              <dt>Can change how ZeitBoard looks</dt>
               <dd>
                 {!status
                   ? "Checking"
                   : status.appearanceStatus === "error"
-                    ? "Needs repair"
-                    : "Ready"}
+                    ? "Not just now"
+                    : "Yes"}
               </dd>
             </div>
             <div>
-              <dt>Proposals</dt>
+              <dt>Can suggest times for tasks</dt>
               <dd>
                 {!status
                   ? "Checking"
                   : status.backendProposalsAvailable
-                    ? "Backend connected; approval still required"
-                    : "Unavailable while backend sync is off"}
+                    ? "Yes, and you decide on each"
+                    : "Only with your own server connected"}
               </dd>
             </div>
           </dl>
@@ -77,26 +80,25 @@ export function LocalAgentSettings({ status, error }: LocalAgentSettingsProps) {
 
         <section className="data-control-card" aria-labelledby="local-agent-boundaries-title">
           <div>
-            <h3 id="local-agent-boundaries-title">Data and action boundaries</h3>
+            <h3 id="local-agent-boundaries-title">What they are never given</h3>
             <p>
-              A connected MCP client receives only reviewed projections. A cloud-backed voice client
-              may process those projections off this computer under that client&apos;s privacy
-              terms.
+              An assistant that runs in the cloud, as Claude does, handles what it reads there,
+              under its own privacy terms.
             </p>
           </div>
           <ul className="settings-boundary-list">
-            <li>Raw sleep records and observed actogram rows are excluded.</li>
-            <li>Task titles and notes are excluded.</li>
+            <li>Your sleep records, night by night.</li>
+            <li>What your tasks are called, and your notes on them.</li>
             <li>
-              Medication labels, notes, strength, clinician text, event rows, and exact logged
-              timestamps are excluded.
+              The names and strengths of your medications, your notes, your clinician's
+              instructions, and exactly when you took each dose.
             </li>
-            <li>Marker notes and exact record timestamps are excluded.</li>
-            <li>Medical decisions are refused; medication and marker output is factual only.</li>
-            <li>
-              Schedule tools create pending proposals only. They cannot approve or apply a change.
-            </li>
+            <li>Your notes on disruptions, and exactly when you made them.</li>
           </ul>
+          <p>
+            They can only suggest: nothing changes until you accept it. ZeitBoard refuses medical
+            questions from them, as it does from you.
+          </p>
         </section>
 
         <ClaudePackagesCard />

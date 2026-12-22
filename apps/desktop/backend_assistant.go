@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"non24.app/core/agentpolicy"
+	"non24.app/core/domain"
 	storage "non24.app/core/storage/sqlite"
 )
 
@@ -98,6 +99,10 @@ type assistantTaskContext struct {
 	PreferredAfterWakeMinutes *int       `json:"preferred_after_wake_minutes,omitempty"`
 	MinimumConfidence         string     `json:"minimum_confidence,omitempty"`
 	NeedsReview               bool       `json:"needs_review,omitempty"`
+	// Mentioned is whether the owner's message shares words with the title.
+	Mentioned bool `json:"mentioned,omitempty"`
+	// OpenHours are the only hours it can be done in.
+	OpenHours *domain.OpenHours `json:"open_hours,omitempty"`
 }
 
 type assistantAvailabilityEntry struct {
@@ -160,7 +165,7 @@ type assistantProposalSummary struct {
 	Payload       json.RawMessage `json:"payload"`
 }
 
-const assistantOffMessage = "The assistant runs on your self-hosted backend. Connect it under Settings › Sync to start chatting."
+const assistantOffMessage = "The assistant runs on your own server. Connect it under Settings › Sync to start."
 
 // GetAssistantStatus reports whether the assistant surface is usable and which
 // provider the backend discloses. It makes no network call when sync is off.
@@ -170,12 +175,12 @@ func (a *App) GetAssistantStatus() (AssistantStatusDTO, error) {
 		if !cfg.Enabled {
 			return AssistantStatusDTO{Enabled: false, Message: assistantOffMessage}, nil
 		}
-		return AssistantStatusDTO{Enabled: false, Message: sanitizeBackendError(err)}, nil
+		return AssistantStatusDTO{Enabled: false, Message: serverErrorWords(err)}, nil
 	}
 	client := a.newPassiveBackendClient(cfg, token)
 	var response assistantStatusResponse
 	if err := client.getJSON(a.applicationContext(), "/v1/status", &response); err != nil {
-		return AssistantStatusDTO{Enabled: false, Message: sanitizeBackendError(err)}, nil
+		return AssistantStatusDTO{Enabled: false, Message: serverErrorWords(err)}, nil
 	}
 	return AssistantStatusDTO{
 		Enabled:    true,
@@ -192,17 +197,17 @@ func (a *App) GetAssistantStatus() (AssistantStatusDTO, error) {
 func (a *App) SendAssistantMessage(input AssistantMessageInput) (AssistantReplyDTO, error) {
 	message := strings.TrimSpace(input.Message)
 	if message == "" {
-		return AssistantReplyDTO{}, errors.New("message is required")
+		return AssistantReplyDTO{}, errors.New("Write a message first.")
 	}
 	if utf8.RuneCountInString(message) > 2000 {
-		return AssistantReplyDTO{}, errors.New("message is too long (2000 characters max)")
+		return AssistantReplyDTO{}, errors.New("Keep the message to 2,000 characters.")
 	}
 	cfg, token, err := a.requireBackendSync()
 	if err != nil {
 		if !cfg.Enabled {
 			return AssistantReplyDTO{Available: false, Result: "unavailable", Answer: assistantOffMessage, Proposals: []BackendProposalDTO{}}, nil
 		}
-		return AssistantReplyDTO{Available: false, Result: "unavailable", Answer: sanitizeBackendError(err), Proposals: []BackendProposalDTO{}}, nil
+		return AssistantReplyDTO{Available: false, Result: "unavailable", Answer: serverErrorWords(err), Proposals: []BackendProposalDTO{}}, nil
 	}
 
 	ctx := a.applicationContext()
@@ -217,15 +222,16 @@ func (a *App) SendAssistantMessage(input AssistantMessageInput) (AssistantReplyD
 	if err != nil {
 		return AssistantReplyDTO{}, err
 	}
+	titles, _ := a.localTaskTitles(ctx)
+	markMentionedTasks(message, titles, planning.Tasks)
 	client := a.newDesktopBackendClient(cfg, token).patient(assistantMessageTimeout)
 	var response assistantMessageResponse
 	request := assistantMessageRequest{SchemaVersion: "v1", Message: message, Context: planning}
 	if err := client.postJSON(ctx, "/v1/assistant/message", request, &response); err != nil {
 		a.recordBackendSyncError(cfg, err)
-		return AssistantReplyDTO{Available: false, Result: "unavailable", Answer: sanitizeBackendError(err), Proposals: []BackendProposalDTO{}}, nil
+		return AssistantReplyDTO{Available: false, Result: "unavailable", Answer: serverErrorWords(err), Proposals: []BackendProposalDTO{}}, nil
 	}
 
-	titles, _ := a.localTaskTitles(ctx)
 	reply := AssistantReplyDTO{
 		Available:  true,
 		Result:     response.Result,
@@ -246,7 +252,8 @@ func (a *App) SendAssistantMessage(input AssistantMessageInput) (AssistantReplyD
 // assistantPlanningContext builds the redacted context: zone, now, estimate
 // id, availability windows, task ids with bounds, and the assistant
 // snapshot's planning view — what Home says about now, the night ahead, the
-// next three days and what awaits the owner. Titles never leave the device;
+// next three days and what awaits the owner. Titles never leave the device; the
+// message's own words are matched with them here (assistant_mentions.go), and
 // the rail re-attaches them locally for display. Medication and marker facts
 // are added only when the message is about them.
 func (a *App) assistantPlanningContext(ctx context.Context, scope assistantFactScope) (assistantContextPayload, error) {
@@ -363,6 +370,7 @@ func assistantTasks(ctx context.Context, store *storage.Store) ([]assistantTaskC
 			PreferredAfterWakeMinutes: record.PreferredAfterWakeMinutes,
 			MinimumConfidence:         record.MinimumConfidence,
 			NeedsReview:               conflicts[record.TaskID],
+			OpenHours:                 record.OpenHours,
 		})
 	}
 	return tasks, nil

@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"non24.app/core/agentactions"
+	"non24.app/core/domain"
+	"non24.app/core/medication"
 )
 
 var (
@@ -44,6 +46,8 @@ type redactedTask struct {
 	MinimumConfidence         string `json:"minimum_confidence,omitempty"`
 	PreferredAfterWakeMinutes *int   `json:"preferred_after_wake_minutes,omitempty"`
 	NeedsReview               bool   `json:"needs_review,omitempty"`
+	Mentioned                 bool   `json:"mentioned,omitempty"`
+	OnlyDuring                string `json:"only_during,omitempty"`
 }
 
 type redactedAvailability struct {
@@ -94,9 +98,9 @@ func buildRedactedContext(input PlanningContext, compact bool) (json.RawMessage,
 		Policy: []string{
 			"Return strict JSON only.",
 			"Create proposals only; never apply schedule changes.",
-			"Use civil-time ranges and confidence.",
+			"Give times as ranges, on the owner's own clock.",
 			"No diagnosis, dosing, treatment timing, or exact phase claims.",
-			"If the snapshot's freshness is not current, say why by its freshness_reason (no_evidence: no sleep is recorded yet; evidence_aging or evidence_stale: the records are getting old; expected_sleep_unrecorded: sleep was expected and none is recorded; no_sources_reporting: no source is reporting) and state no current state; if it is withheld, state no time ahead either.",
+			"If the snapshot's freshness is not current, say why by its freshness_reason (no_evidence: no sleep is recorded yet; evidence_aging or evidence_stale: the records are getting old; sleep_record_due: a sleep was expected to be over by now and its record has not arrived yet; expected_sleep_unrecorded: a sleep was expected to be over some hours ago and none is recorded; no_sources_reporting: no source is reporting) and state no current state; if it is withheld, state no time ahead either.",
 		},
 		Snapshot: sanitizeSnapshot(input.Snapshot, input.Now, zoneID, compact),
 	}
@@ -143,6 +147,8 @@ func sanitizeTaskContext(input TaskContext, zoneID string) (redactedTask, bool) 
 		MinimumConfidence:         allowedValue(input.MinimumConfidence, "", "low", "medium", "high"),
 		PreferredAfterWakeMinutes: input.PreferredAfterWakeMinutes,
 		NeedsReview:               input.NeedsReview,
+		Mentioned:                 input.Mentioned,
+		OnlyDuring:                openHoursWords(input.OpenHours),
 	}
 	if input.EarliestStartAt != nil {
 		item.Earliest = civil(*input.EarliestStartAt, zoneID)
@@ -222,10 +228,20 @@ func validTaskContext(input TaskContext) bool {
 	if input.EarliestStartAt != nil && input.LatestFinishAt != nil && !input.EarliestStartAt.Before(*input.LatestFinishAt) {
 		return false
 	}
-	if (input.BusinessStartLocal != "" && !contextCivilTimePattern.MatchString(input.BusinessStartLocal)) || (input.BusinessEndLocal != "" && !contextCivilTimePattern.MatchString(input.BusinessEndLocal)) {
-		return false
+	return input.OpenHours == nil || input.OpenHours.Validate() == nil
+}
+
+// openHoursWords are a task's open hours for the model: "Tue 09:00-12:30, Thu
+// 13:00-17:00 (America/New_York)". Whose they are stays on the owner's computer.
+func openHoursWords(hours *domain.OpenHours) string {
+	if hours == nil {
+		return ""
 	}
-	return true
+	days := make([]string, 0, len(hours.Days))
+	for _, day := range hours.Days {
+		days = append(days, fmt.Sprintf("%.3s %s-%s", day.Day, day.StartLocal, day.EndLocal))
+	}
+	return strings.Join(days, ", ") + " (" + hours.ZoneID + ")"
 }
 
 func validAvailabilityContext(input AvailabilityContext, fallbackZone string) bool {
@@ -375,26 +391,15 @@ func boundedFactCount(value int) int {
 }
 
 func sanitizedWakeRelation(value string) string {
-	switch value {
-	case "", "No prior recorded wake", "Inside a recorded sleep interval":
-		return value
-	}
-	const suffix = " after recorded wake"
-	if strings.HasSuffix(value, suffix) && contextDurationPattern.MatchString(strings.TrimSuffix(value, suffix)) {
+	if medication.ValidWakeRelation(value, contextDurationPattern.MatchString) {
 		return value
 	}
 	return ""
 }
 
 func sanitizedSleepRelation(value string) string {
-	switch value {
-	case "", "No comparable sleep window", "Inside a recorded sleep interval", "Inside a predicted sleep window":
+	if medication.ValidSleepRelation(value, contextDurationPattern.MatchString) {
 		return value
-	}
-	for _, suffix := range []string{" before next recorded sleep", " before predicted sleep"} {
-		if strings.HasSuffix(value, suffix) && contextDurationPattern.MatchString(strings.TrimSuffix(value, suffix)) {
-			return value
-		}
 	}
 	return ""
 }
@@ -406,7 +411,8 @@ func assistantSystemPrompt() string {
 		"The context's snapshot is the owner's day as their Home screen states it: whether they are likely awake now, when sleep is likely to begin and waking to follow, reachable hours (each for a person named by their place in the owner's list, so contact_01 is the first), commitments and whether they fall in predicted sleep, suggested times awaiting their decision, and tasks that could not be placed.",
 		"The server resolves proposals; you never apply changes.",
 		"Give a target only with a proposal, naming a task from the context; leave it out of answer_only.",
-		"Use plain civil-time language with uncertainty.",
+		"Tasks come without their titles. A task marked mentioned shares words with the owner's message and is the one they mean; when several are, ask which, by their lengths. When none is and the owner names a task, say you cannot tell which it is.",
+		"Write short, plain sentences, as to a friend: say forecast, sleep, likely awake and likely asleep, and never projection, estimate, window, civil time, evidence, snapshot or proposal. Call what you suggest a suggestion. Give times as ranges.",
 		"Do not provide diagnosis, dosing, treatment timing, or exact phase claims.",
 	}, " ")
 }

@@ -64,7 +64,7 @@ func TestSuggestionsReviewedTogetherAreAcceptedTogether(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(decided.Decisions) != 3 || decided.Message != "3 proposals approved and written to ZeitBoard placements together." {
+	if len(decided.Decisions) != 3 || decided.Message != "3 suggestions accepted, and added to your plan." {
 		t.Fatalf("decided = %+v", decided)
 	}
 	store, _ := app.requireStore()
@@ -120,7 +120,7 @@ func TestAChangedPlanDecidesNothingInTheBatch(t *testing.T) {
 func TestABatchCanDeclineAndIsBounded(t *testing.T) {
 	app, _, ids := threeSuggestions(t)
 	decided, err := app.DecideLocalProposals(LocalProposalsDecisionInput{ProposalIDs: ids[:2], Decision: storage.ProposalRejected})
-	if err != nil || len(decided.Decisions) != 2 || decided.Message != "2 proposals rejected together." {
+	if err != nil || len(decided.Decisions) != 2 || decided.Message != "2 suggestions declined." {
 		t.Fatalf("declined = %+v, %v", decided, err)
 	}
 	store, _ := app.requireStore()

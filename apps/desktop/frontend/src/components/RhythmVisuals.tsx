@@ -31,7 +31,7 @@ function bandStyle(startHour: number, durationHours: number) {
 
 // The start already carries its date, so the day is not said again before it.
 function bandAriaLabel(band: RhythmSleepBand) {
-  const prefix = band.kind === "forecast" ? "Predicted sleep window" : "Sleep interval";
+  const prefix = band.kind === "forecast" ? "Likely sleep" : "Sleep";
   return `${prefix}: ${band.startLabel} to ${band.wakeLabel}, ${band.durationLabel}, ${band.source}`;
 }
 
@@ -53,7 +53,7 @@ function ActogramBand({ placed }: { placed: PlacedBand }) {
 
 function ActogramMarker({ placed }: { placed: PlacedMarker }) {
   const { marker, hour, primary } = placed;
-  const label = `${marker.kindLabel}, self-reported context: ${marker.rangeLabel}${marker.note ? `. Note: ${marker.note}` : ""}`;
+  const label = `${marker.kindLabel}: ${marker.rangeLabel}${marker.note ? `. Note: ${marker.note}` : ""}`;
   return (
     <span
       className={`actogram-marker${primary ? "" : " is-duplicate"}`}
@@ -130,6 +130,9 @@ export function ActogramPanel({
   markers?: RhythmMarker[];
 }) {
   const [showForecast, setShowForecast] = useState(false);
+  const hasForecast = actogram.forecastRows.length > 0;
+  const hasNaps = actogram.observedRows.some((band) => band.kind === "nap");
+  const hasInferred = actogram.observedRows.some((band) => band.kind === "inferred");
   const layout = actogramLayout(actogram, markers, showForecast);
   const hiddenMarkerCount = markers.length - layout.markers.length;
   const presentMarkerKinds = (
@@ -150,32 +153,28 @@ export function ActogramPanel({
     <section className="rhythm-visual-surface actogram-panel" aria-labelledby="actogram-title">
       <div className="panel-heading actogram-heading">
         <div>
-          <p className="section-kicker">Recent cycles</p>
-          <h2 id="actogram-title">Double-plot actogram</h2>
+          <p className="section-kicker">Actogram</p>
+          <h2 id="actogram-title">Your sleep, night by night</h2>
         </div>
-        <div className="actogram-controls">
-          <label>
-            <input
-              type="checkbox"
-              checked={showForecast}
-              onChange={(event) => setShowForecast(event.target.checked)}
-            />{" "}
-            Show forecast
-          </label>
-        </div>
+        {hasForecast && (
+          <div className="actogram-controls">
+            <label>
+              <input
+                type="checkbox"
+                checked={showForecast}
+                onChange={(event) => setShowForecast(event.target.checked)}
+              />{" "}
+              Show forecast
+            </label>
+          </div>
+        )}
       </div>
 
       <div className="actogram-chart" role="group" aria-label={actogram.summary}>
         <div className="actogram-visual-axis" aria-hidden="true">
-          <span>0</span>
-          <span>6</span>
-          <span>12</span>
-          <span>18</span>
-          <span>0 (24)</span>
-          <span>6</span>
-          <span>12</span>
-          <span>18</span>
-          <span>0 (48)</span>
+          {Array.from({ length: 9 }, (_, index) => (
+            <span key={index}>{formatClockHour(index * 6)}</span>
+          ))}
         </div>
         <div className="actogram-visual-grid">
           {layout.rows.map((row, index) => (
@@ -193,19 +192,28 @@ export function ActogramPanel({
 
       <div className="actogram-footer">
         <span>
-          <i className="legend-observed" /> Observed
+          <i className="legend-observed" /> Recorded sleep
         </span>
-        <span>
-          <i className="legend-inferred" /> Inferred
-        </span>
-        <span>
-          <i className="legend-forecast" /> Predicted
-        </span>
+        {hasNaps && (
+          <span>
+            <i className="legend-nap" /> Nap
+          </span>
+        )}
+        {hasInferred && (
+          <span>
+            <i className="legend-inferred" /> From device activity
+          </span>
+        )}
+        {hasForecast && (
+          <span>
+            <i className="legend-forecast" /> Forecast
+          </span>
+        )}
         <span>
           <i className="legend-now" /> Now
         </span>
         {presentMarkerKinds.length > 0 && (
-          <span className="actogram-marker-legend" aria-label="Context marker legend">
+          <span className="actogram-marker-legend" aria-label="Disruptions">
             {presentMarkerKinds.map((markerKind) => (
               <span key={markerKind}>
                 <RhythmMarkerGlyph kind={markerKind} decorative />
@@ -214,25 +222,25 @@ export function ActogramPanel({
             ))}
           </span>
         )}
-        <p>Approximate. Forecast widens with time and is shown as ranges, not hard lines.</p>
+        {hasForecast && <p>Each forecast sleep is a range, and the range grows with distance.</p>}
         {hiddenMarkerCount > 0 && (
           <p className="actogram-marker-note">
-            {hiddenMarkerCount} context {hiddenMarkerCount === 1 ? "marker falls" : "markers fall"}{" "}
-            outside the civil dates and time zones currently plotted.
+            {hiddenMarkerCount} {hiddenMarkerCount === 1 ? "disruption is" : "disruptions are"}{" "}
+            outside the days shown here.
           </p>
         )}
       </div>
 
       <table className="sr-table">
-        <caption>Actogram sleep and forecast table</caption>
+        <caption>Your sleep and the forecast, as a table</caption>
         <thead>
           <tr>
             <th>Day</th>
-            <th>Sleep start</th>
-            <th>Wake</th>
-            <th>Duration</th>
+            <th>Fell asleep</th>
+            <th>Woke up</th>
+            <th>How long</th>
             <th>Source</th>
-            <th>Context markers</th>
+            <th>Disruptions</th>
           </tr>
         </thead>
         <tbody>
@@ -365,12 +373,11 @@ export function DriftPanel({ drift }: { drift: RhythmDrift }) {
     <section className="rhythm-visual-surface drift-panel" aria-labelledby="drift-title">
       <div className="panel-heading">
         <div>
-          <p className="section-kicker">Phase / drift</p>
+          <p className="section-kicker">Drift</p>
           <h2 id="drift-title">{drift.title}</h2>
         </div>
         <div className="drift-summary">
           <strong>{drift.slopeLabel}</strong>
-          <span>{drift.confidence} confidence</span>
         </div>
       </div>
 
@@ -455,25 +462,25 @@ export function DriftPanel({ drift }: { drift: RhythmDrift }) {
 
       <div className="actogram-footer">
         <span>
-          <i className="legend-point" /> Observed onset
+          <i className="legend-point" /> When sleep began
         </span>
         <span>
-          <i className="legend-fit" /> Trend (Theil–Sen)
+          <i className="legend-fit" /> Trend
         </span>
         <span>
           <i className="legend-band" /> Uncertainty
         </span>
-        <p>Y-axis is unwrapped so the free-running trend stays readable across midnight.</p>
+        <p>The hours run on past midnight, so the trend stays one line.</p>
       </div>
 
       <table className="sr-table">
-        <caption>Drift trend table</caption>
+        <caption>When sleep began, day by day</caption>
         <thead>
           <tr>
             <th>Day</th>
-            <th>Sleep onset</th>
+            <th>Sleep began</th>
             <th>Source</th>
-            <th>Fitted onset</th>
+            <th>On the trend</th>
           </tr>
         </thead>
         <tbody>

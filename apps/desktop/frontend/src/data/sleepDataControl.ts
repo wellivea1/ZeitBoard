@@ -1,5 +1,5 @@
 import { exportSleepData, type SleepDataExport } from "./sleepEntries";
-import { findWailsMethod, type WailsRoot } from "./wailsBridge";
+import { findWailsMethod, unreadableAnswer, type WailsRoot } from "./wailsBridge";
 
 export { deleteWord as deleteConfirmationToken } from "./deletion";
 
@@ -79,7 +79,7 @@ export async function saveSleepDataExport(
   const nativeSave = findWailsMethod(root, ["SaveSleepDataExport"]);
   if (nativeSave) {
     const summary = normalizeSleepDataExportSummary(await nativeSave());
-    if (!summary) throw new Error("Sleep data export service returned an invalid summary.");
+    if (!summary) throw new Error(unreadableAnswer);
     return summary;
   }
 

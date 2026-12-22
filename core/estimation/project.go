@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"sort"
 	"time"
 
 	"non24.app/core/civilfmt"
@@ -85,39 +86,15 @@ type RhythmNow struct {
 // is insufficient or out of range, so the UI can show an honest refusal rather
 // than an invented chart.
 func (e RobustEstimator) Project(ctx context.Context, sessions []domain.SleepSession, asOf time.Time) (RhythmProjection, error) {
-	estimate, err := e.Estimate(ctx, sessions, asOf)
+	recorded, estimate, model, err := e.estimateWithFit(ctx, sessions, asOf)
 	if err != nil {
 		return RhythmProjection{}, err
 	}
-
-	config := e.Config
-	if config.MinimumEpisodes == 0 {
-		config = DefaultConfig()
-	}
-	// Estimate already succeeded with these inputs, so the fit recomputation
-	// below cannot fail; it reuses the exact helpers Estimate uses.
-	episodes, _ := selectEpisodes(sessions, config.MaximumEpisodes)
-	indices, _ := cycleIndices(episodes)
-
-	base := episodes[0].Intervals[0].Interval.Start.UTC
-	x := make([]float64, len(episodes))
-	y := make([]float64, len(episodes))
-	for i, episode := range episodes {
-		x[i] = float64(indices[i])
-		y[i] = episode.Intervals[0].Interval.Start.UTC.Sub(base).Hours()
-	}
-	slope := theilSenSlope(x, y)
-	intercepts := make([]float64, len(x))
-	for i := range x {
-		intercepts[i] = y[i] - slope*x[i]
-	}
-	intercept := median(intercepts)
-	residuals := make([]float64, len(x))
-	for i := range x {
-		residuals[i] = math.Abs(y[i] - (intercept + slope*x[i]))
-	}
+	// The drift line is the estimate's own fit, over the nights it rests on.
+	// Those can be fewer than were recorded: the actogram below shows them all.
+	episodes, fit := model.episodes, model.onset
 	// Robust 1-sigma band (1.4826 * MAD), floored so it stays visible.
-	bandHours := math.Max(0.5, 1.4826*median(residuals))
+	bandHours := math.Max(0.5, 1.4826*fit.residualMAD)
 
 	// Unwrap the fit's clock-hour series by continuity, then place each onset
 	// nearest its fit, so the drift line reads across midnight.
@@ -129,7 +106,7 @@ func (e RobustEstimator) Project(ctx context.Context, sessions []domain.SleepSes
 	for i, episode := range episodes {
 		onset := episode.Intervals[0].Interval.Start
 		pointZoneID := onset.ZoneID
-		fitInstant, ferr := domain.NewZonedInstant(base.Add(hoursDuration(intercept+slope*x[i])), pointZoneID)
+		fitInstant, ferr := domain.NewZonedInstant(model.fittedOnset(i), pointZoneID)
 		if ferr != nil {
 			return RhythmProjection{}, ferr
 		}
@@ -161,11 +138,7 @@ func (e RobustEstimator) Project(ctx context.Context, sessions []domain.SleepSes
 		}
 	}
 
-	// Actogram observed rows, newest first (matches the design's top-down read).
-	observed := make([]RhythmBand, 0, len(episodes))
-	for i := len(episodes) - 1; i >= 0; i-- {
-		observed = append(observed, observedBand(episodes[i], e.Clock))
-	}
+	observed := recordedRows(sessions, sleepStart(recorded[0]), e.Clock)
 
 	// Forecast rows from the engine's widening predicted sleep windows.
 	forecast := make([]RhythmBand, 0, len(estimate.PredictedSleepWindows))
@@ -180,22 +153,21 @@ func (e RobustEstimator) Project(ctx context.Context, sessions []domain.SleepSes
 			StartHour:     round2(clockHour(start)),
 			DurationHours: round2(window.Interval.Duration().Hours()),
 			Kind:          "forecast",
-			StartLabel:    e.Clock.Format(start, "Jan 2, 3:04 PM") + " earliest",
-			WakeLabel:     e.Clock.Format(end, "Jan 2, 3:04 PM") + " latest",
-			DurationLabel: durationLabel(window.Interval.Duration()) + " window",
-			Source:        fmt.Sprintf("Forecast cycle %d", i+1),
+			StartLabel:    e.Clock.Format(start, "Jan 2, 3:04 PM") + " at the earliest",
+			WakeLabel:     e.Clock.Format(end, "Jan 2, 3:04 PM") + " at the latest",
+			DurationLabel: durationLabel(window.Interval.Duration()) + " range",
+			Source:        forecastSource(i),
 			Confidence:    confidenceLabel(window.Confidence.Level),
 		})
 	}
 
 	nowLocal := mustLocal(estimate.AsOf)
-	driftMinutes := int(math.Round(estimate.ObservedDriftPerCycle.Minutes()))
 	confLabel := confidenceLabel(estimate.Confidence.Level)
 
 	return RhythmProjection{
 		FixtureMode:     false,
 		Status:          "estimated",
-		ActogramSummary: "Double-plotted actogram of observed sleep with widening predicted sleep windows, all derived from the local estimate.",
+		ActogramSummary: "Your recorded sleep, one row to a day and each row two days wide, then the forecast. Its bands widen as it gets less sure.",
 		ObservedRows:    observed,
 		ForecastRows:    forecast,
 		Now: RhythmNow{
@@ -205,23 +177,71 @@ func (e RobustEstimator) Project(ctx context.Context, sessions []domain.SleepSes
 			ZoneID:    estimate.AsOf.ZoneID,
 			Hour:      round2(clockHour(nowLocal)),
 		},
-		DriftTitle:      "Sleep-onset drift",
-		SlopeLabel:      fmt.Sprintf("%+d min per cycle", driftMinutes),
+		DriftTitle:      "How your sleep moves",
+		SlopeLabel:      DriftWords(estimate.ObservedDriftPerCycle),
 		DriftConfidence: confLabel,
-		DriftSummary:    driftSummary(driftMinutes, confLabel),
+		DriftSummary:    "Your sleep starts " + DriftWords(estimate.ObservedDriftPerCycle) + ".",
 		YMinHour:        round2(yMin - 0.5),
 		YMaxHour:        round2(yMax + 0.5),
 		DriftPoints:     driftPoints,
 	}, nil
 }
 
-func observedBand(episode domain.SleepSession, clock civilfmt.Clock) RhythmBand {
-	interval := episode.Intervals[0].Interval
+// RecordedRows are the sleeps an actogram draws when there is no estimate to
+// draw with them: the recorded nights are the person's own, and a forecast that
+// cannot be made is no reason to hide them. They reach as far back as an
+// estimate would have read.
+func (e RobustEstimator) RecordedRows(sessions []domain.SleepSession) []RhythmBand {
+	starts := make([]time.Time, 0, len(sessions))
+	for _, session := range sessions {
+		if session.IsPrincipalSleep() && len(session.Intervals) > 0 {
+			starts = append(starts, sleepStart(session))
+		}
+	}
+	sort.Slice(starts, func(i, j int) bool { return starts[i].After(starts[j]) })
+	var since time.Time
+	if maximum := configWithDefaults(e.Config).MaximumEpisodes; maximum > 0 && len(starts) > maximum {
+		since = starts[maximum-1]
+	}
+	return recordedRows(sessions, since, e.Clock)
+}
+
+// recordedRows are the main sleeps and naps that began at since or later,
+// newest first. Each piece of a broken night is drawn where it was slept, and a
+// sleep the fit left out is drawn like any other.
+func recordedRows(sessions []domain.SleepSession, since time.Time, clock civilfmt.Clock) []RhythmBand {
+	recorded := make([]domain.SleepSession, 0, len(sessions))
+	for _, session := range sessions {
+		if session.Suppressed || len(session.Intervals) == 0 || sleepStart(session).Before(since) {
+			continue
+		}
+		recorded = append(recorded, session)
+	}
+	sort.SliceStable(recorded, func(i, j int) bool { return sleepStart(recorded[i]).After(sleepStart(recorded[j])) })
+	rows := make([]RhythmBand, 0, len(recorded))
+	for _, session := range recorded {
+		for piece := range session.Intervals {
+			if session.Intervals[piece].Interval.Validate() == nil {
+				rows = append(rows, observedBand(session, piece, clock))
+			}
+		}
+	}
+	return rows
+}
+
+// observedBand is one recorded piece of a sleep; a night slept in one piece has
+// only the first.
+func observedBand(episode domain.SleepSession, piece int, clock civilfmt.Clock) RhythmBand {
+	interval := episode.Intervals[piece].Interval
+	id := "sleep-" + string(episode.ID)
+	if piece > 0 {
+		id = fmt.Sprintf("%s-%d", id, piece+1)
+	}
 	start := mustLocal(interval.Start)
 	end := mustLocal(interval.End)
 	kind, conf := episodeKind(episode)
 	return RhythmBand{
-		ID:            "sleep-" + string(episode.ID),
+		ID:            id,
 		Day:           start.Format("Jan 2"),
 		CivilDate:     start.Format("2006-01-02"),
 		ZoneID:        interval.Start.ZoneID,
@@ -264,11 +284,11 @@ func sourceLabel(episode domain.SleepSession) string {
 	}
 	switch episode.Intervals[0].StartEvidence.Acquisition {
 	case domain.AcquisitionImported:
-		return "Imported sleep"
+		return "Imported"
 	case domain.AcquisitionCollected:
 		return "Device activity"
 	default:
-		return "Manual sleep log"
+		return "Logged by you"
 	}
 }
 
@@ -283,27 +303,21 @@ func confidenceLabel(level domain.ConfidenceLevel) string {
 	}
 }
 
-func driftSummary(minutes int, confidence string) string {
+// DriftWords is how a rhythm moves, as people with Non-24 say it: by how much
+// sleep starts later, or earlier, from one day to the next.
+func DriftWords(perCycle time.Duration) string {
+	minutes := int(math.Round(perCycle.Minutes()))
 	direction := "later"
-	magnitude := minutes
 	if minutes < 0 {
-		direction = "earlier"
-		magnitude = -minutes
+		minutes, direction = -minutes, "earlier"
 	}
-	return fmt.Sprintf(
-		"Sleep onset drifts %s by about %d minutes per observed sleep cycle with %s confidence.",
-		direction, magnitude, lower(confidence),
-	)
-}
-
-func lower(s string) string {
-	switch s {
-	case "High":
-		return "high"
-	case "Medium":
-		return "medium"
+	switch minutes {
+	case 0:
+		return "about the same time each day"
+	case 1:
+		return "about 1 minute " + direction + " each day"
 	default:
-		return "low"
+		return fmt.Sprintf("about %d minutes %s each day", minutes, direction)
 	}
 }
 
@@ -345,4 +359,12 @@ func durationLabel(d time.Duration) string {
 		return fmt.Sprintf("%d min", minutes)
 	}
 	return fmt.Sprintf("%d hr %d min", hours, minutes)
+}
+
+// forecastSource says how far ahead a forecast sleep is, counted in sleeps.
+func forecastSource(index int) string {
+	if index == 0 {
+		return "Forecast, your next sleep"
+	}
+	return fmt.Sprintf("Forecast, %d sleeps ahead", index+1)
 }

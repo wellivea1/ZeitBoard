@@ -721,7 +721,7 @@ Each screen: **Purpose · Hierarchy · Key data · Actions · States · Errors.*
  SUGGESTED
   ✓ Email Dr. Okafor · Tue ~3:10–3:40 PM · confidence ▮▮▯
       Lands in a likely-awake window · avoids your 2 PM appt · inside deadline
-      [ Accept ]   [ Reject ]   [ Place myself ]
+      [ Accept ]   [ Decline ]   [ Place myself ]
  UNPLACED
   ⊘ Tax documents (90m)
       We don't have a confident estimate that far out yet. We'll place it as
@@ -1185,37 +1185,41 @@ live; the trusted-web error page is contentless and safe.
 
 ## 21. Microcopy examples
 
+The words screens use, and the ones they never do, are in
+[ADR-0081](decisions/0081-screens-speak-to-the-person-reading.md), which a test enforces. The
+examples below follow it; other sections of this document use the project's own words.
+
+
 **Status**
-- ✅ "Likely awake — confirmed · 4 h 12 m since you woke"
-- ✅ "Uncertain — likely in transition" / "Still learning your rhythm"
+- ✅ "You have been awake for about 4 hours."
+- ✅ "Could go either way" / "ZeitBoard needs 7 nights of main sleep to look ahead, and has 2 so far."
 - ❌ "You are awake." (overclaims) · ❌ "Sleep debt: 3.2 h" (invented + judgmental)
 
 **Forecast**
-- ✅ "Next sleep likely ~9:40–10:40 PM (approximate)."
+- ✅ "Sleep is likely to begin between 9:45 and 10:45 PM tonight."
 - ❌ "You will sleep at 9:53 PM."
 
 **Tasks**
-- ✅ "Suggested Tue ~3:10 PM — lands in a likely-awake window, avoids your 2 PM appointment."
-- ✅ "We're not guessing this far out yet. We'll place it as the deadline nears."
+- ✅ "Tomorrow 3:15 – 4:00 PM, about 5 hours after you are likely to wake. Clear of your calendar."
+- ✅ "No free stretch long enough in the next three days."
 - ❌ "Optimal productivity slot detected!" · ❌ "You missed your task window."
 
 **Medication**
-- ✅ "Logged 3:48 PM · 4 h after wake · ~6 h before predicted sleep."
-- ✅ "We couldn't tie this dose to a wake or sleep window." (when confidence unknown)
+- ✅ "3:48 PM · 4 h after waking · 6 h before likely sleep."
+- ✅ "No sleep to compare with."
 - ❌ Anything implying a dose was right/wrong/late in a medical sense; ❌ red styling on timing.
 
 **Sharing**
-- ✅ "David will see only this. Nothing else leaves your device."
-- ✅ "This link has expired. Contact Maya directly." (same for revoked)
+- ✅ "A link shows only what you tick when you make it."
+- ✅ "This link is no longer available." (same for expired and revoked)
 - ❌ "Share your sleep data!" (it isn't sleep data; it's coarse availability)
 
 **Disruption / compassion**
-- ✅ "This appointment overlaps your predicted sleep. That's information, not a failure —
-  want a gentle reminder?"
+- ✅ "Partly while you are likely to be asleep."
 - ❌ "Warning: schedule conflict!" with red.
 
 **Empty/insufficient**
-- ✅ "Nothing to show yet. Confirm last night's wake to get started."
+- ✅ "No sleep recorded yet. Use the buttons above when you go to sleep and wake up."
 - ❌ "No data." (dead end)
 
 Use the contract's fixed notice verbatim wherever a medical disclaimer is needed:

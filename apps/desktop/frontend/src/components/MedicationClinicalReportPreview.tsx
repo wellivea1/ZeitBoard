@@ -31,20 +31,24 @@ function annotationSymbol(kind: MedicationClinicalAnnotationKind): string {
     case "medication_start":
       return "M";
     default:
-      return "C";
+      return "D";
   }
+}
+
+function isSleepKind(kind: string): kind is MedicationClinicalSleepKind {
+  return kind === "forecast" || kind.startsWith("sleep_");
 }
 
 function sleepKindLabel(kind: MedicationClinicalSleepKind): string {
   switch (kind) {
     case "sleep_observed":
-      return "Observed sleep";
+      return "Recorded sleep";
     case "sleep_inferred":
-      return "Inferred sleep";
+      return "Sleep from device activity";
     case "sleep_nap":
       return "Nap";
     case "forecast":
-      return "Forecast sleep";
+      return "Likely sleep";
   }
 }
 
@@ -67,12 +71,12 @@ export function MedicationReportActogram({ report }: { report: MedicationClinica
     <section className="medication-report-figure" aria-labelledby="clinical-actogram-title">
       <header className="medication-report-subheading">
         <div>
-          <p className="section-kicker">Clinical-day view</p>
-          <h3 id="clinical-actogram-title">Sleep and recorded timing</h3>
+          <p className="section-kicker">Actogram</p>
+          <h3 id="clinical-actogram-title">Sleep, doses and disruptions</h3>
         </div>
         <span>
-          {report.range.dayStartLabel} anchor
-          {report.actogram.orientation === "48h" && ", double plot"}
+          Each row runs {report.range.dayStartLabel}
+          {report.actogram.orientation === "48h" && ", and shows two days"}
         </span>
       </header>
 
@@ -109,17 +113,24 @@ export function MedicationReportActogram({ report }: { report: MedicationClinica
         ))}
       </div>
 
-      <div className="medication-report-legend" aria-label="Items present in this chart">
+      <div className="medication-report-legend" aria-label="What the marks mean">
         {report.actogram.legend.map((item) => (
           <span key={item.kind}>
-            <i data-kind={item.kind} aria-hidden="true" />
+            {/* Each mark as the chart draws it. */}
+            {isSleepKind(item.kind) ? (
+              <i className="clinical-sleep-segment" data-kind={item.kind} aria-hidden="true" />
+            ) : (
+              <i className="clinical-annotation" data-kind={item.kind} aria-hidden="true">
+                {annotationSymbol(item.kind)}
+              </i>
+            )}
             {item.label}
           </span>
         ))}
       </div>
 
       {pageCount > 1 && (
-        <nav className="medication-report-pagination" aria-label="Clinical chart pages">
+        <nav className="medication-report-pagination" aria-label="Pages of the chart">
           <button
             className="button ghost compact"
             type="button"
@@ -129,7 +140,7 @@ export function MedicationReportActogram({ report }: { report: MedicationClinica
             Previous 31 days
           </button>
           <span>
-            Rows {start + 1}-{start + rows.length} of {report.actogram.rows.length}
+            Days {start + 1}-{start + rows.length} of {report.actogram.rows.length}
           </span>
           <button
             className="button ghost compact"
@@ -144,13 +155,13 @@ export function MedicationReportActogram({ report }: { report: MedicationClinica
 
       <table className="sr-table">
         <caption>
-          Sleep and timing details for rows {start + 1} through {start + rows.length}
+          The chart as text, days {start + 1} to {start + rows.length}
         </caption>
         <thead>
           <tr>
             <th>Date</th>
             <th>Sleep</th>
-            <th>Recorded timing</th>
+            <th>Doses and disruptions</th>
           </tr>
         </thead>
         <tbody>
@@ -160,13 +171,15 @@ export function MedicationReportActogram({ report }: { report: MedicationClinica
               <td>
                 {row.noData
                   ? "No recorded sleep"
-                  : row.sleep
-                      .filter((segment) => !segment.repeat)
-                      .map(
-                        (segment) =>
-                          `${sleepKindLabel(segment.kind)}, ${segment.startLabel} to ${segment.wakeLabel}, ${segment.durationLabel}, ${segment.confidence} confidence`,
-                      )
-                      .join("; ")}
+                  : row.sleep.length === 0
+                    ? "Not yet"
+                    : row.sleep
+                        .filter((segment) => !segment.repeat)
+                        .map(
+                          (segment) =>
+                            `${sleepKindLabel(segment.kind)}, ${segment.startLabel} to ${segment.wakeLabel}, ${segment.durationLabel}`,
+                        )
+                        .join("; ")}
               </td>
               <td>
                 {row.annotations.every((annotation) => annotation.repeat)
@@ -197,7 +210,7 @@ function ClinicalActogramRow({ row }: { row: MedicationClinicalActogramRow }) {
     >
       <span className="clinical-actogram-date">{row.dayLabel}</span>
       <div className="clinical-actogram-track">
-        {row.noData && <span className="clinical-actogram-gap">No data</span>}
+        {row.noData && <span className="clinical-actogram-gap">None recorded</span>}
         {row.sleep.map((segment, index) => (
           <span
             className="clinical-sleep-segment"
@@ -265,7 +278,7 @@ export function MedicationReportDrift({ report }: { report: MedicationClinicalRe
     <section className="medication-report-figure" aria-labelledby="clinical-drift-title">
       <header className="medication-report-subheading">
         <div>
-          <p className="section-kicker">Observed phase</p>
+          <p className="section-kicker">Drift</p>
           <h3 id="clinical-drift-title">Sleep-onset drift</h3>
         </div>
         <span>{report.drift.slopeLabel}</span>
@@ -282,10 +295,13 @@ export function MedicationReportDrift({ report }: { report: MedicationClinicalRe
               vectorEffect="non-scaling-stroke"
             />
             {visualPoints.map(({ item: point, index }) => (
-              <circle
-                cx={driftX(index, points.length)}
-                cy={driftY(point.onsetHour, report.drift.yMinHour, report.drift.yMaxHour)}
-                r="1.5"
+              // A line of no length with a round cap stays a circle where the
+              // chart is stretched to its width, as on the Rhythm screen.
+              <line
+                x1={driftX(index, points.length)}
+                x2={driftX(index, points.length)}
+                y1={driftY(point.onsetHour, report.drift.yMinHour, report.drift.yMaxHour)}
+                y2={driftY(point.onsetHour, report.drift.yMinHour, report.drift.yMaxHour)}
                 className="clinical-drift-point"
                 vectorEffect="non-scaling-stroke"
                 key={point.id}
@@ -298,20 +314,22 @@ export function MedicationReportDrift({ report }: { report: MedicationClinicalRe
           </div>
         </div>
       ) : (
-        <p className="medication-report-empty">No usable drift points in this range.</p>
+        <p className="medication-report-empty">
+          There are too few nights in these days to draw a trend.
+        </p>
       )}
       {pointPageCount > 1 && (
-        <nav className="medication-report-pagination" aria-label="Drift evidence pages">
+        <nav className="medication-report-pagination" aria-label="Pages of nights">
           <button
             className="button ghost compact"
             type="button"
             disabled={safePointPage === 0}
             onClick={() => setPointPage((page) => Math.max(0, page - 1))}
           >
-            Previous drift points
+            Earlier nights
           </button>
           <span>
-            Points {firstPoint + 1}-{Math.min(firstPoint + evidenceRowsPerPage, points.length)} of{" "}
+            Nights {firstPoint + 1}-{Math.min(firstPoint + evidenceRowsPerPage, points.length)} of{" "}
             {points.length}
           </span>
           <button
@@ -320,33 +338,29 @@ export function MedicationReportDrift({ report }: { report: MedicationClinicalRe
             disabled={safePointPage === pointPageCount - 1}
             onClick={() => setPointPage((page) => Math.min(pointPageCount - 1, page + 1))}
           >
-            Next drift points
+            Later nights
           </button>
         </nav>
       )}
       <table className="sr-table">
         <caption>
           {visiblePoints.length === 0
-            ? "Observed sleep-onset drift points"
-            : `Observed sleep-onset drift points ${firstPoint + 1} through ${
-                firstPoint + visiblePoints.length
-              }`}
+            ? "When sleep began"
+            : `When sleep began, nights ${firstPoint + 1} to ${firstPoint + visiblePoints.length}`}
         </caption>
         <thead>
           <tr>
             <th>Date</th>
-            <th>Onset</th>
+            <th>Sleep began</th>
             <th>Source</th>
-            <th>Confidence</th>
           </tr>
         </thead>
         <tbody>
           {visiblePoints.map((point: MedicationClinicalDriftPoint) => (
             <tr key={point.id}>
-              <td>{point.civilDate}</td>
+              <td>{point.day}</td>
               <td>{point.onsetLabel}</td>
               <td>{point.source}</td>
-              <td>{point.confidence}</td>
             </tr>
           ))}
         </tbody>
@@ -367,13 +381,13 @@ export function MedicationReportTables({ report }: { report: MedicationClinicalR
       <section aria-labelledby="adherence-summary-title">
         <header className="medication-report-subheading">
           <div>
-            <p className="section-kicker">Recorded evidence only</p>
-            <h3 id="adherence-summary-title">Adherence summary</h3>
+            <p className="section-kicker">As recorded</p>
+            <h3 id="adherence-summary-title">Doses taken and skipped</h3>
           </div>
-          <span>{report.summary.recordedScheduled} scheduled records</span>
+          <span>{report.summary.recordedScheduled} scheduled doses recorded</span>
         </header>
         <p className="medication-report-figure-summary">
-          Missing logs are not interpreted as missed doses. Excluded events are omitted.
+          A dose nobody recorded is not counted as missed. Doses left out are not counted.
         </p>
         {report.adherence.length > 0 ? (
           <div className="medication-report-table-wrap">
@@ -381,7 +395,7 @@ export function MedicationReportTables({ report }: { report: MedicationClinicalR
               <thead>
                 <tr>
                   <th>Medication</th>
-                  <th>Recorded scheduled</th>
+                  <th>Scheduled doses recorded</th>
                   <th>Taken</th>
                   <th>Skipped</th>
                   <th>As needed</th>
@@ -401,32 +415,32 @@ export function MedicationReportTables({ report }: { report: MedicationClinicalR
             </table>
           </div>
         ) : (
-          <p className="medication-report-empty">No included medication events.</p>
+          <p className="medication-report-empty">No doses in this report.</p>
         )}
       </section>
 
       <section aria-labelledby="medication-event-table-title">
         <header className="medication-report-subheading">
           <div>
-            <p className="section-kicker">Included records</p>
-            <h3 id="medication-event-table-title">Medication timing</h3>
+            <p className="section-kicker">As recorded</p>
+            <h3 id="medication-event-table-title">Each dose</h3>
           </div>
-          <span>{report.events.length} events</span>
+          <span>{report.events.length} doses</span>
         </header>
         {report.events.length > 0 ? (
           <>
             {eventPageCount > 1 && (
-              <nav className="medication-report-pagination" aria-label="Medication evidence pages">
+              <nav className="medication-report-pagination" aria-label="Pages of doses">
                 <button
                   className="button ghost compact"
                   type="button"
                   disabled={safeEventPage === 0}
                   onClick={() => setEventPage((page) => Math.max(0, page - 1))}
                 >
-                  Previous medication events
+                  Earlier doses
                 </button>
                 <span>
-                  Events {firstEvent + 1}-
+                  Doses {firstEvent + 1}-
                   {Math.min(firstEvent + evidenceRowsPerPage, report.events.length)} of{" "}
                   {report.events.length}
                 </span>
@@ -436,7 +450,7 @@ export function MedicationReportTables({ report }: { report: MedicationClinicalR
                   disabled={safeEventPage === eventPageCount - 1}
                   onClick={() => setEventPage((page) => Math.min(eventPageCount - 1, page + 1))}
                 >
-                  Next medication events
+                  Later doses
                 </button>
               </nav>
             )}
@@ -448,7 +462,7 @@ export function MedicationReportTables({ report }: { report: MedicationClinicalR
                     <th>Medication</th>
                     <th>Status</th>
                     <th>Schedule</th>
-                    <th>Rhythm context</th>
+                    <th>Beside sleep</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -459,7 +473,7 @@ export function MedicationReportTables({ report }: { report: MedicationClinicalR
                       <td>{event.status}</td>
                       <td>{event.scheduleContext}</td>
                       <td>
-                        {event.wakeContext}; {event.sleepContext} ({event.confidence})
+                        {event.wakeContext}; {event.sleepContext}
                         {event.note && <small>{event.note}</small>}
                       </td>
                     </tr>
@@ -469,7 +483,7 @@ export function MedicationReportTables({ report }: { report: MedicationClinicalR
             </div>
           </>
         ) : (
-          <p className="medication-report-empty">No included medication events.</p>
+          <p className="medication-report-empty">No doses in this report.</p>
         )}
       </section>
     </div>
@@ -482,36 +496,34 @@ export function MedicationReportAssociations({ report }: { report: MedicationCli
     <section className="medication-report-associations" aria-labelledby="association-title">
       <header className="medication-report-subheading">
         <div>
-          <p className="section-kicker">Descriptive comparison</p>
-          <h3 id="association-title">Timing around recorded starts</h3>
+          <p className="section-kicker">Before and after</p>
+          <h3 id="association-title">Sleep around the start of a medication</h3>
         </div>
-        <span>No causal inference</span>
+        <span>Does not show a cause</span>
       </header>
       {report.associations.map((association, index) => (
         <article key={`${association.medicationLabel}-${association.startedLabel}-${index}`}>
           <h4>{association.medicationLabel}</h4>
           <p>
-            Recorded start: {association.startedLabel}. {association.message}
+            Started {association.startedLabel}. {association.message}
           </p>
           <dl>
             <div>
               <dt>Before</dt>
               <dd>
-                {association.before.slopeLabel}; {association.before.episodeCount} episodes;{" "}
-                {association.before.confidence}
+                {association.before.slopeLabel}, over {association.before.episodeCount} nights
               </dd>
             </div>
             <div>
               <dt>After</dt>
               <dd>
-                {association.after.slopeLabel}; {association.after.episodeCount} episodes;{" "}
-                {association.after.confidence}
+                {association.after.slopeLabel}, over {association.after.episodeCount} nights
               </dd>
             </div>
           </dl>
           {association.context.length > 0 && (
             <div className="medication-report-context">
-              <strong>Other recorded context in the comparison window</strong>
+              <strong>Disruptions in the same weeks</strong>
               <ul>
                 {association.context.map((context, index) => (
                   <li key={`${context.kindLabel}-${context.rangeLabel}-${index}`}>
@@ -539,43 +551,42 @@ export function MedicationReportSummary({
     <>
       <div className="medication-report-status" data-status={report.status}>
         <div>
-          <strong>{stale ? "Preview controls changed" : report.message}</strong>
+          <strong>{stale ? "You changed what the report shows" : report.message}</strong>
           <span>
             {stale
-              ? "Generate the preview again before exporting."
-              : `${report.range.label}; generated ${report.generatedLabel}`}
+              ? "Update the preview before you print or save it."
+              : `${report.range.label}, made on ${report.generatedLabel}`}
           </span>
         </div>
-        <span>{report.status}</span>
       </div>
       <dl className="medication-report-metrics">
         <div>
-          <dt>Calendar rows</dt>
+          <dt>Days</dt>
           <dd>{report.summary.calendarRows}</dd>
         </div>
         <div>
-          <dt>Sleep segments</dt>
+          <dt>Recorded sleeps</dt>
           <dd>{report.summary.observedSleepSegments}</dd>
         </div>
         <div>
-          <dt>No-data rows</dt>
+          <dt>Days with none</dt>
           <dd>{report.summary.noDataRows}</dd>
         </div>
         <div>
-          <dt>Medication events</dt>
+          <dt>Doses</dt>
           <dd>{report.summary.medicationEvents}</dd>
         </div>
         <div>
-          <dt>Excluded events</dt>
+          <dt>Doses left out</dt>
           <dd>{report.summary.excludedEvents}</dd>
         </div>
         <div>
-          <dt>Context markers</dt>
+          <dt>Disruptions</dt>
           <dd>{report.summary.rhythmContextMarkers}</dd>
         </div>
       </dl>
       <div className="medication-report-redactions">
-        <strong>Applied before preview and export</strong>
+        <strong>Left out of this report</strong>
         <ul>
           {report.redactions.map((redaction) => (
             <li key={redaction}>{redaction}</li>

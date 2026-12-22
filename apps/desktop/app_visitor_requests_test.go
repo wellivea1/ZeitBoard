@@ -90,18 +90,6 @@ func TestVisitorRequestDTONamesAnUnlabelledLink(t *testing.T) {
 	}
 }
 
-func TestVisitorRequestDTOWarnsBeyondTheHorizon(t *testing.T) {
-	dto := backendVisitorRequestDTO(backendVisitorRequestRecord{
-		ProposalID:    "visitor-3",
-		WindowStartAt: time.Now().UTC().Add(90 * 24 * time.Hour),
-		WindowEndAt:   time.Now().UTC().Add(90*24*time.Hour + 2*time.Hour),
-		BeyondHorizon: true,
-	})
-	if dto.BeyondHorizonNote == "" {
-		t.Error("a request past the horizon carried no infeasibility note")
-	}
-}
-
 func TestParseVisitorSlotRules(t *testing.T) {
 	valid := "2026-08-04T09:00:00-04:00"
 	validEnd := "2026-08-04T10:00:00-04:00"
@@ -185,7 +173,7 @@ func TestVisitorQueueCurrentWireContractAndConfirmedDecision(t *testing.T) {
 		t.Fatal("terminal pagination or history status omitted")
 	}
 	result, err := app.DecideBackendVisitorRequest(DecideBackendVisitorRequestInput{ProposalID: "visitor-1", Decision: "approved", Token: "synthetic-decision-token", StartAt: "2026-11-01T01:30:00-04:00", EndAt: "2026-11-01T01:30:00-05:00"})
-	if err != nil || !result.DecisionRecorded || result.Status != "error" || !strings.Contains(result.Message, "Decision recorded") {
+	if err != nil || !result.DecisionRecorded || result.Status != "error" || !strings.Contains(result.Message, "Your answer is recorded") {
 		t.Fatalf("confirmed decision lost to failed refresh: %v", err)
 	}
 }

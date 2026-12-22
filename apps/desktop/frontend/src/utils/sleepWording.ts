@@ -35,7 +35,7 @@ const sourceWords: readonly [prefix: string, words: string][] = [
   ["file import", "Imported"],
   ["health connect", "Health Connect"],
   ["os activity", "Device activity"],
-  ["synthetic", "Synthetic"],
+  ["synthetic", "Sample"],
 ];
 
 /** Where a night came from, from the desktop's "method / evidence" label. */

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { CreatedShareLink, CreateShareLinkInput, ShareLinksData } from "../data/sharing";
+import { statusLevels, type ShareStatusLevel } from "../data/sharing";
 
 // The disclosure is shown *above* the button, not after the link exists: an
 // owner must not be able to create one without having seen what it reveals and
@@ -15,6 +16,7 @@ const emptyForm = {
   allowRequests: false,
   allowMessages: false,
   skippedDoses: false,
+  reportedStatus: "" as ShareStatusLevel,
 };
 
 export function ShareLinkForm({
@@ -37,11 +39,10 @@ export function ShareLinkForm({
     return (
       <section className="sharing-created" aria-labelledby="sharing-created-title">
         <p className="section-kicker">Copy it now</p>
-        <h3 id="sharing-created-title">Your link exists once</h3>
+        <h3 id="sharing-created-title">This address is shown once</h3>
         <p>
-          Your server keeps only a scrambled copy of this address, so nothing — not this app, not
-          the server — can show it again. Copy it now and send it with the passcode by a different
-          route.
+          Your server keeps only a scrambled copy, so it cannot be shown again. Copy it now, and
+          send the passcode separately.
         </p>
         <output className="sharing-created-url">{created.linkUrl}</output>
         {created.expiresLabel && <p className="sharing-created-expiry">{created.expiresLabel}</p>}
@@ -87,6 +88,7 @@ export function ShareLinkForm({
         allowRequests: form.allowRequests,
         allowMessages: form.allowMessages,
         skippedDoses: form.skippedDoses,
+        reportedStatus: form.reportedStatus,
       },
     });
   };
@@ -112,7 +114,7 @@ export function ShareLinkForm({
       )}
 
       <label>
-        <span>Name (stays on this device)</span>
+        <span>Name (kept on your own server; the link never shows it)</span>
         <input
           value={form.label}
           onChange={(event) => setForm({ ...form, label: event.target.value })}
@@ -146,7 +148,7 @@ export function ShareLinkForm({
       </label>
 
       <fieldset className="sharing-grants">
-        <legend>What this link may do</legend>
+        <legend>What people with this link can do</legend>
         <label>
           <input
             type="checkbox"
@@ -191,6 +193,27 @@ export function ShareLinkForm({
               They learn that you take a medication on a schedule, and when you logged a dose as
               skipped in the last three days: the times only, never which medication. A dose you did
               not log is not shown.
+            </small>
+          </span>
+        </label>
+        <label className="sharing-grant-described sharing-grant-level">
+          <span>
+            A status you report
+            <select
+              value={form.reportedStatus}
+              onChange={(event) =>
+                setForm({ ...form, reportedStatus: event.target.value as ShareStatusLevel })
+              }
+            >
+              {statusLevels.map((level) => (
+                <option key={level.level} value={level.level}>
+                  {level.label}
+                </option>
+              ))}
+            </select>
+            <small>
+              {statusLevels.find((level) => level.level === form.reportedStatus)?.detail} You can
+              change this later, and each report can still be kept to yourself.
             </small>
           </span>
         </label>

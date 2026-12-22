@@ -63,10 +63,11 @@ type BacktestRefusal struct {
 func (e RobustEstimator) Backtest(ctx context.Context, sessions []domain.SleepSession) (BacktestReport, error) {
 	config := configWithDefaults(e.Config)
 	// Use the full principal-episode history (no recency cap) as the timeline.
-	full, err := selectEpisodes(sessions, 0)
+	every, err := mainSleeps(sessions)
 	if err != nil {
 		return BacktestReport{}, err
 	}
+	full := oneOnsetPerCycle(every)
 	if len(full) <= config.MinimumEpisodes {
 		return BacktestReport{}, &EstimationRefusal{
 			Code:    RefusalInsufficientData,
@@ -93,7 +94,8 @@ func (e RobustEstimator) Backtest(ctx context.Context, sessions []domain.SleepSe
 			return BacktestReport{}, configErr
 		}
 		modelEpisodes := boundedEpisodeWindow(full[:k], normalized.MaximumEpisodes)
-		model, perr := fitOrderedEpisodes(modelEpisodes, normalized)
+		known := every[:sort.Search(len(every), func(i int) bool { return !sleepStart(every[i]).Before(actual) })]
+		model, perr := fitOrderedEpisodes(modelEpisodes, known, normalized)
 		if perr != nil {
 			if appendBacktestRefusal(&report, k, actual, perr) {
 				continue
@@ -102,7 +104,8 @@ func (e RobustEstimator) Backtest(ctx context.Context, sessions []domain.SleepSe
 		}
 
 		lastModelOnset := modelEpisodes[len(modelEpisodes)-1].Intervals[0].Interval.Start.UTC
-		horizon, herr := cycleStep(actual.Sub(lastModelOnset))
+		lastModelZone := modelEpisodes[len(modelEpisodes)-1].Intervals[0].Interval.Start.ZoneID
+		horizon, herr := model.cyclesAhead(lastModelOnset, actual)
 		if herr != nil {
 			if appendBacktestRefusal(&report, k, actual, herr) {
 				continue
@@ -115,7 +118,7 @@ func (e RobustEstimator) Backtest(ctx context.Context, sessions []domain.SleepSe
 		var windowStart, windowEnd time.Time
 		var windowWidth float64
 		if horizon >= 1 && horizon <= normalized.ForecastCycles {
-			window, _ := forecastIntervals(model, normalized, horizon, modelEpisodes[len(modelEpisodes)-1].Intervals[0].Interval.Start.ZoneID)
+			window, _ := forecastIntervals(model, normalized, horizon, lastModelZone)
 			within = window.Contains(actual)
 			windowStart = window.Start.UTC
 			windowEnd = window.End.UTC

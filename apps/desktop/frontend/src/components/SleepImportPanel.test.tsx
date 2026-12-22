@@ -57,7 +57,7 @@ describe("SleepImportPanel", () => {
     expect(importButton).toBeDisabled();
     const file = new File(["{}"], "owner-history.json", { type: "application/json" });
     Object.defineProperty(file, "text", { value: async () => "{}" });
-    fireEvent.change(screen.getByLabelText("Sleep records file"), { target: { files: [file] } });
+    fireEvent.change(screen.getByLabelText("A file of sleep"), { target: { files: [file] } });
 
     expect(await screen.findByText(readyReport.message)).toBeVisible();
     const enabledButton = screen.getByRole("button", { name: "Import 1 record" });
@@ -83,7 +83,7 @@ describe("SleepImportPanel", () => {
 
     const file = new File(["{}"], "owner-history.json", { type: "application/json" });
     Object.defineProperty(file, "text", { value: async () => "{}" });
-    fireEvent.change(screen.getByLabelText("Sleep records file"), { target: { files: [file] } });
+    fireEvent.change(screen.getByLabelText("A file of sleep"), { target: { files: [file] } });
 
     const importButton = await screen.findByRole("button", { name: "Import 1 record" });
     fireEvent.click(importButton);
@@ -113,9 +113,9 @@ describe("SleepImportPanel", () => {
 
     const file = new File(["{}"], "owner-history.json", { type: "application/json" });
     Object.defineProperty(file, "text", { value: async () => "{}" });
-    fireEvent.change(screen.getByLabelText("Sleep records file"), { target: { files: [file] } });
+    fireEvent.change(screen.getByLabelText("A file of sleep"), { target: { files: [file] } });
 
-    fireEvent.click(await screen.findByText("Review all 101 row results"));
+    fireEvent.click(await screen.findByText("See each of the 101 rows"));
     expect(screen.getByText("Rows 1-100 of 101")).toBeVisible();
     expect(screen.queryByText("fitbit-owner-101")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Next rows" }));
@@ -150,7 +150,7 @@ describe("SleepImportPanel", () => {
     const onImported = vi.fn(async () => undefined);
     render(<SleepImportPanel onImported={onImported} />);
 
-    expect(screen.queryByLabelText("Sleep records file")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("A file of sleep")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Choose a file" }));
     expect(await screen.findByText(readyReport.message)).toBeVisible();
     expect(nativePreview).toHaveBeenCalledWith();

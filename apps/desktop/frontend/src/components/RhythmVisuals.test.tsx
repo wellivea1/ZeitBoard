@@ -84,7 +84,7 @@ describe("chronological time probes", () => {
           {
             markerId: "marker_travel_01",
             kind: "travel",
-            kindLabel: "Travel / time-zone context",
+            kindLabel: "Travel or a new time zone",
             startAt: "2026-06-15T23:00:00Z",
             zoneId: "America/New_York",
             civilDate: "2026-06-15",
@@ -97,7 +97,7 @@ describe("chronological time probes", () => {
           {
             markerId: "marker_outside_01",
             kind: "illness",
-            kindLabel: "Illness / health disruption",
+            kindLabel: "Illness",
             startAt: "2026-05-01T12:00:00Z",
             zoneId: "America/New_York",
             civilDate: "2026-05-01",
@@ -109,7 +109,7 @@ describe("chronological time probes", () => {
           {
             markerId: "marker_wrong_zone_01",
             kind: "illness",
-            kindLabel: "Illness / health disruption",
+            kindLabel: "Illness",
             startAt: "2026-06-14T13:00:00Z",
             zoneId: "America/Chicago",
             civilDate: "2026-06-14",
@@ -125,13 +125,13 @@ describe("chronological time probes", () => {
 
     expect(
       screen.getByRole("img", {
-        name: /Travel \/ time-zone context, self-reported context:.*Flight arrival/,
+        name: /Travel or a new time zone:.*Flight arrival/,
       }),
     ).toBeVisible();
-    const legend = screen.getByLabelText("Context marker legend");
-    expect(legend).toHaveTextContent("Travel / time-zone context");
-    expect(legend).not.toHaveTextContent("Illness / health disruption");
-    expect(screen.getByText(/2 context markers fall outside/)).toBeVisible();
+    const legend = screen.getByLabelText("Disruptions");
+    expect(legend).toHaveTextContent("Travel or a new time zone");
+    expect(legend).not.toHaveTextContent("Illness");
+    expect(screen.getByText(/2 disruptions are outside the days shown here/)).toBeVisible();
     expect(container.querySelectorAll(".actogram-marker")).toHaveLength(2);
     const table = container.querySelector(".sr-table");
     expect(table).toHaveTextContent("Flight arrival");

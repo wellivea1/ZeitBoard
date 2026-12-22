@@ -1,5 +1,5 @@
 import { localZone } from "../utils/civilTime";
-import { findWailsMethod, type WailsRoot } from "./wailsBridge";
+import { findWailsMethod, needsApp, type WailsRoot } from "./wailsBridge";
 
 // Reaching hours are when the people this person needs to reach are available —
 // the clinic, the pharmacy, the family abroad — not the person's own schedule.
@@ -13,6 +13,12 @@ export interface ReachingDayHours {
   day: number;
   startLocal: string;
   endLocal: string;
+}
+
+/** When a place is open, on its own clock. */
+export interface OpenHours {
+  zoneId: string;
+  hours: ReachingDayHours[];
 }
 
 export interface ReachingContact {
@@ -34,6 +40,8 @@ export interface ReachingHoursEnvelope {
 
   /** True when a stale edit lost to what was already stored. */
   conflict: boolean;
+  /** Each person's hours in words, by id. */
+  phrases: Record<string, string>;
   message?: string;
 }
 
@@ -64,7 +72,8 @@ export const reachingHoursUnavailable: ReachingHoursEnvelope = {
   state: { contacts: [] },
   revision: 0,
   conflict: false,
-  message: "Open the ZeitBoard desktop app to set when people are reachable.",
+  phrases: {},
+  message: "Open the ZeitBoard app to set when people are reachable.",
 };
 
 const reachingHoursUnreadable: ReachingHoursEnvelope = {
@@ -127,8 +136,34 @@ export function normalizeReachingHours(value: unknown): ReachingHoursEnvelope | 
     state: { contacts },
     revision: typeof value.revision === "number" ? value.revision : 0,
     conflict: value.conflict === true,
+    phrases: isRecord(value.phrases)
+      ? Object.fromEntries(
+          Object.entries(value.phrases).filter(
+            (entry): entry is [string, string] => typeof entry[1] === "string",
+          ),
+        )
+      : {},
     ...(message ? { message } : {}),
   };
+}
+
+/** Whether two sets of hours are the same: one zone, and each day alike. */
+export function sameHours(a: OpenHours, b: OpenHours): boolean {
+  const words = (hours: OpenHours) =>
+    [...hours.hours]
+      .sort((x, y) => x.day - y.day)
+      .map((day) => `${day.day} ${day.startLocal} ${day.endLocal}`)
+      .join("|");
+  return a.zoneId === b.zoneId && words(a) === words(b);
+}
+
+/** Hours with whose clock they are on, as a task keeps them. */
+export function normalizeOpenHours(value: unknown): OpenHours | undefined {
+  if (!isRecord(value) || !Array.isArray(value.hours)) return undefined;
+  const zoneId = str(value.zoneId);
+  const hours = value.hours.map(normalizeDay);
+  if (!zoneId || hours.length === 0 || hours.some((day) => !day)) return undefined;
+  return { zoneId, hours: hours as ReachingDayHours[] };
 }
 
 export async function loadReachingHours(
@@ -153,7 +188,7 @@ export async function saveReachingHours(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<ReachingHoursEnvelope> {
   const method = findWailsMethod(root, ["SaveReachingHours"]);
-  if (!method) throw new Error("Reaching hours need the ZeitBoard desktop app.");
+  if (!method) throw new Error(needsApp);
   const normalized = normalizeReachingHours(await method({ state, baseRevision }));
   if (!normalized) throw new Error("The list could not be saved.");
   return normalized;

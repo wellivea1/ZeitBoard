@@ -106,7 +106,7 @@ describe("actogramLayout", () => {
     const marker = (markerId: string, civilDate: string, zoneId: string): RhythmMarker => ({
       markerId,
       kind: "travel",
-      kindLabel: "Travel / time-zone context",
+      kindLabel: "Travel or a new time zone",
       startAt: `${civilDate}T23:00:00Z`,
       zoneId,
       civilDate,

@@ -388,7 +388,7 @@ func TestFailuresReadAsSentences(t *testing.T) {
 	app := newTestApp(t)
 	app.storeErr = errors.New("the local store could not be opened")
 	if connection, err := app.GetAssistantConnection(); err != nil || connection.Reachable ||
-		connection.Message != "The local store could not be opened." {
+		connection.Message != "ZeitBoard could not open its records. Restart it to try again." {
 		t.Errorf("a store that cannot be read read as %+v, %v", connection, err)
 	}
 }

@@ -161,7 +161,7 @@ if (!home.includes("<QuickLogBar")) {
   fail(homePath, "Home must offer the one-tap sleep actions.");
 }
 
-// A prefill drawn from the estimator has to say so on the field. Losing this
+// A prefill drawn from the forecast has to say so on the field. Losing this
 // label is how a forecast becomes something the reader believes was recorded.
 const quickLogPath = join(frontend, "components", "QuickLogBar.tsx");
 // Class names and comments are not what the reader sees, so they do not count
@@ -170,8 +170,8 @@ const quickLogMarkup = readFileSync(quickLogPath, "utf8")
   .replace(/className="[^"]*"/g, "")
   .replace(/\/\*[\s\S]*?\*\//g, "")
   .replace(/\/\/[^\n]*/g, "");
-if (!/isPrediction\s*&&/.test(quickLogMarkup) || !/predicted/i.test(quickLogMarkup)) {
-  fail(quickLogPath, "A predicted prefill must be labelled as a prediction.");
+if (!/isPrediction\s*&&/.test(quickLogMarkup) || !/from the forecast/i.test(quickLogMarkup)) {
+  fail(quickLogPath, "A time filled in from the forecast must say that it is.");
 }
 
 // Reaching hours describe whoever the person needs to contact, and the outlook
@@ -265,8 +265,9 @@ const androidAppPath = join(
 );
 const androidApp = readFileSync(androidAppPath, "utf8");
 if (
-  /private fun Panel\s*\(/.test(androidApp) ||
-  !androidApp.includes("private fun RuledSection(")
+  /fun Panel\s*\(/.test(androidApp) ||
+  // Shared with the screens in files of their own, so it need not be private.
+  !androidApp.includes("fun RuledSection(")
 ) {
   fail(
     androidAppPath,

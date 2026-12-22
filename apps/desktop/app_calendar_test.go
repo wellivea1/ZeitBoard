@@ -178,7 +178,7 @@ func TestCalDAVRejectsCredentialURLsAndUnboundedResponses(t *testing.T) {
 	if _, err := app.PreviewCalDAVCalendar(CalDAVInput{
 		Endpoint: server.URL + "/calendar/",
 		ZoneID:   defaultZoneID,
-	}); err == nil || !strings.Contains(err.Error(), "exceeds") {
+	}); err == nil || !strings.Contains(err.Error(), "more than ZeitBoard reads at once") {
 		t.Fatalf("oversized response error = %v", err)
 	}
 }
@@ -215,7 +215,7 @@ func requestContext(t *testing.T) context.Context {
 	return context.Background()
 }
 
-// Found by using the app: the ZeitBoard placements source read "Dec 31, 1969
+// Found by using the app: the calendar of accepted times read "Dec 31, 1969
 // to Dec 31, 9999", which is how storage spells "no limit".
 func TestTheAcceptedTimesCalendarHasNoDateRange(t *testing.T) {
 	app := newTestApp(t)
@@ -248,7 +248,7 @@ func TestTheAcceptedTimesCalendarHasNoDateRange(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatal("accepting a time did not create the ZeitBoard placements source")
+		t.Fatal("accepting a time did not create the calendar of accepted times")
 	}
 }
 

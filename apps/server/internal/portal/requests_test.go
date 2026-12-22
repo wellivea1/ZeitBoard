@@ -112,29 +112,107 @@ func TestRequestCreationShowsRecoveryCodeOnce(t *testing.T) {
 	}
 }
 
-// TestRequestSecretIsNotInTheURLPath keeps the requester secret out of every
-// place a server or proxy would log it.
-func TestRequestSecretIsNotInTheURLPath(t *testing.T) {
+// recoveryCode is the one-time code a request's confirmation page shows, and
+// path the address of the request's own page.
+func requestConfirmation(t *testing.T, body string) (recoveryCode, path string) {
+	t.Helper()
+	between := func(before, after string) string {
+		_, rest, found := strings.Cut(body, before)
+		value, _, closed := strings.Cut(rest, after)
+		if !found || !closed {
+			t.Fatalf("nothing between %q and %q in %s", before, after, body)
+		}
+		return value
+	}
+	return between(`<p class="code">`, "</p>"), between(`<a class="button" href="`, `"`)
+}
+
+// The browser that sent a request opens its answer without the code: the page
+// used to put the code in the link's fragment for a script that was never
+// written, so the one button on the page led to a form asking for a code the
+// visitor had just left behind.
+func TestTheBrowserThatAskedOpensItsAnswerWithoutTheCode(t *testing.T) {
 	h := newHarness(t)
 	token, _, cookie := h.requestHarness(t)
 	recorder := h.submitRequest(t, token, cookie, validRequestForm(h.clock.Now()))
-	body := recorder.Body.String()
+	code, path := requestConfirmation(t, recorder.Body.String())
 
-	// The continue link must carry the secret only after a '#'.
-	index := strings.Index(body, "/requests/")
-	if index < 0 {
-		t.Fatal("no request link was rendered")
+	// The secret is on the page once, and in no address at all.
+	if strings.Contains(path, code) || strings.Contains(path, "#") {
+		t.Errorf("the request's address %q carries its secret", path)
 	}
-	link := body[index:]
-	if end := strings.IndexAny(link, `"`); end >= 0 {
-		link = link[:end]
+	var own *http.Cookie
+	for _, set := range recorder.Result().Cookies() {
+		if set.Name == requestCookieName {
+			own = set
+		}
 	}
-	fragment := strings.Index(link, "#")
-	if fragment < 0 {
-		t.Fatalf("continue link has no fragment: %q", link)
+	if own == nil || !own.HttpOnly || !own.Secure || own.SameSite != http.SameSiteStrictMode || own.Value == code {
+		t.Fatalf("request cookie = %+v, want one only this server reads that is not the secret", own)
 	}
-	if strings.Contains(link[:fragment], "s=") || strings.Contains(link[:fragment], "secret") {
-		t.Errorf("the requester secret appears before the fragment: %q", link)
+
+	open := func(address string, cookies ...*http.Cookie) string {
+		request := httptest.NewRequest(http.MethodGet, address, nil)
+		request.RemoteAddr = "203.0.113.10:5555"
+		request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: cookie})
+		for _, extra := range cookies {
+			request.AddCookie(extra)
+		}
+		page := httptest.NewRecorder()
+		h.handler.ServeHTTP(page, request)
+		if page.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d", address, page.Code)
+		}
+		return page.Body.String()
+	}
+	if page := open(path, own); !strings.Contains(page, "Waiting to be delivered") || strings.Contains(page, "Request code") {
+		t.Errorf("the browser that asked was not shown its request: %s", page)
+	}
+	// The link's own page says how the request stands, so a visitor who only
+	// kept the link finds the answer.
+	if page := open("/p/"+token, own); !strings.Contains(page, "Your request") || !strings.Contains(page, `href="`+path+`"`) {
+		t.Errorf("the availability page does not mention the visitor's own request")
+	}
+	// Anyone else with the link and passcode learns nothing of it.
+	if page := open("/p/" + token); strings.Contains(page, "Your request") {
+		t.Error("another visitor was shown a request that is not theirs")
+	}
+	if page := open(path); !strings.Contains(page, "Request code") || strings.Contains(page, "Waiting") {
+		t.Error("another browser was shown the request without its code")
+	}
+}
+
+// A form's times are read in the zone it names. With no waking times to take
+// one from it said nothing and read them as UTC.
+func TestARequestFormSaysWhoseClockItReads(t *testing.T) {
+	h := newHarness(t)
+	const input = "2006-01-02T15:04"
+	home, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	token, _ := h.createProfile(Grants{AllowRequests: true})
+	cookie := h.sessionCookie(h.loginWithHeaders(token, testPasscode, map[string]string{"Sec-Fetch-Site": "same-origin"}))
+	unshared := h.get("/p/"+token+"/requests", cookie).Body.String()
+	for _, want := range []string{`name="zone_id" value="UTC" data-own-zone`, "Times are in UTC.", `src="/p/assets/request-form.js"`, `min="` + h.clock.Now().UTC().Format(input) + `"`} {
+		if !strings.Contains(unshared, want) {
+			t.Errorf("a form with no waking times lacks %q", want)
+		}
+	}
+	if script := h.get("/p/assets/request-form.js", ""); script.Code != http.StatusOK || !strings.Contains(script.Header().Get("Content-Type"), "javascript") {
+		t.Errorf("the form's script answered %d %q", script.Code, script.Header().Get("Content-Type"))
+	}
+
+	token, _, cookie = h.requestHarness(t)
+	shared := h.get("/p/"+token+"/requests", cookie).Body.String()
+	for _, want := range []string{`name="zone_id" value="America/New_York">`, "When they are likely awake", `min="` + h.clock.Now().In(home).Format(input) + `"`} {
+		if !strings.Contains(shared, want) {
+			t.Errorf("a form beside waking times lacks %q", want)
+		}
+	}
+	if strings.Contains(shared, "request-form.js") {
+		t.Error("a form beside waking times would be read in another zone than theirs")
 	}
 }
 
@@ -208,7 +286,7 @@ func TestBeyondHorizonIsAcceptedWithAWarning(t *testing.T) {
 	form.Set("window_end", start.Add(3*time.Hour).Format("2006-01-02T15:04"))
 
 	body := h.submitRequest(t, token, cookie, form).Body.String()
-	if !strings.Contains(body, "further ahead than this estimate can reach") {
+	if !strings.Contains(body, "further ahead than the forecast reaches") {
 		t.Errorf("no infeasibility warning was shown: %s", body)
 	}
 }

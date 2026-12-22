@@ -25,10 +25,10 @@ const (
 )
 
 var (
-	ErrMedicationNotFound           = errors.New("medication does not exist")
-	ErrMedicationRevisionConflict   = errors.New("medication revision conflict")
-	ErrMedicationEventNotFound      = errors.New("medication event does not exist")
-	ErrMedicationCorrectionConflict = errors.New("medication correction chain changed")
+	ErrMedicationNotFound           = errors.New("That medication is no longer here.")
+	ErrMedicationRevisionConflict   = errors.New("That medication changed meanwhile. Open it again before you save.")
+	ErrMedicationEventNotFound      = errors.New("That dose is no longer here.")
+	ErrMedicationCorrectionConflict = errors.New("That dose changed meanwhile. Open it again before you save.")
 )
 
 type MedicationSchedule = medicationcore.Schedule

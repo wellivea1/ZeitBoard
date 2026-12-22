@@ -147,11 +147,11 @@ export function clinicalChartLayout(
 
   // What it is, and for when.
   y += 12;
-  text("CLINICAL-DAY VIEW", margin, y, font(11, 700), muted);
+  text("ACTOGRAM", margin, y, font(11, 700), muted);
   y += 30;
-  text("Sleep and recorded timing", margin, y, font(22, 700));
+  text("Sleep, doses and disruptions", margin, y, font(22, 700));
   paragraph(
-    `${report.range.label} · ${report.range.dayStartLabel} anchor${double ? ", double plot" : ""}`,
+    `${report.range.label} · each row runs ${report.range.dayStartLabel}${double ? ", and shows two days" : ""}`,
     font(13),
     13,
     muted,
@@ -240,7 +240,7 @@ export function clinicalChartLayout(
       stroke: track,
       width: 1,
     });
-    if (row.noData) text("no data", trackX + 6, top + 13, font(10), muted);
+    if (row.noData) text("none recorded", trackX + 6, top + 13, font(10), muted);
     for (const segment of row.sleep) {
       const style = sleepStyles[segment.kind] ?? { fill: muted };
       shapes.push({
@@ -323,7 +323,7 @@ export function clinicalChartLayout(
     report.actogram.rows.length > rows.length
       ? ` The newest ${rows.length} of ${report.actogram.rows.length} days are drawn.`
       : "";
-  paragraph(`Generated ${report.generatedLabel} by ZeitBoard.${truncated}`, font(12), 12, muted);
+  paragraph(`Made on ${report.generatedLabel} with ZeitBoard.${truncated}`, font(12), 12, muted);
 
   return {
     width,

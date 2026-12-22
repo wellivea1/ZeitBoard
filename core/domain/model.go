@@ -132,6 +132,23 @@ type SleepSession struct {
 	Suppressed  bool      `json:"suppressed,omitempty"`
 	SourceLabel string    `json:"sourceLabel,omitempty"`
 	CreatedAt   time.Time `json:"createdAt"`
+
+	// RemovedAtSource says the provider that reported this sleep has since
+	// deleted it (ADR-0072). The record is kept. It is left out, as
+	// Suppressed, unless the owner's own correction stands on it.
+	RemovedAtSource bool `json:"removedAtSource,omitempty"`
+
+	// SourceClock is the clock the sleep was recorded on, when that was not
+	// its zone's: a night away from home (ADR-0073). The instants are what
+	// every reader uses; this says only where the clock stood.
+	SourceClock *SourceClock `json:"sourceClock,omitempty"`
+}
+
+// SourceClock is the UTC offset a source recorded each end of a sleep on, in
+// seconds east of UTC.
+type SourceClock struct {
+	StartOffsetSeconds int `json:"startOffsetSeconds"`
+	EndOffsetSeconds   int `json:"endOffsetSeconds"`
 }
 
 // EffectiveClassification preserves compatibility with legacy sessions that
@@ -234,9 +251,22 @@ type PhaseEstimate struct {
 	PredictedSleepWindows    []AvailabilityWindow `json:"predictedSleepWindows"`
 	PredictedWakingWindows   []AvailabilityWindow `json:"predictedWakingWindows"`
 	Confidence               InferenceConfidence  `json:"confidence"`
-	InputSessionIDs          []SleepSessionID     `json:"inputSessionIds"`
-	AlgorithmVersion         string               `json:"algorithmVersion"`
-	CreatedAt                time.Time            `json:"createdAt"`
+	// Shift is set when the newest sleeps sit too far from the rhythm before
+	// them for one count to span both.
+	Shift            *RhythmShift     `json:"shift,omitempty"`
+	InputSessionIDs  []SleepSessionID `json:"inputSessionIds"`
+	AlgorithmVersion string           `json:"algorithmVersion"`
+	CreatedAt        time.Time        `json:"createdAt"`
+}
+
+// RhythmShift is how far the newest sleeps began from the rhythm before them.
+// Whether the rhythm moved with them is not known at once, so the forecast
+// allows for both until more nights settle it.
+type RhythmShift struct {
+	// Offset is positive when they began later than the rhythm.
+	Offset time.Duration `json:"offset"`
+	// Nights is how many of the newest sleeps keep the new times.
+	Nights int `json:"nights"`
 }
 
 type CalendarEvent struct {
@@ -249,13 +279,12 @@ type CalendarEvent struct {
 }
 
 type TaskConstraint struct {
-	Deadline               *ZonedInstant   `json:"deadline,omitempty"`
-	EarliestStart          *ZonedInstant   `json:"earliestStart,omitempty"`
-	LatestFinish           *ZonedInstant   `json:"latestFinish,omitempty"`
-	PreferredAfterWake     *time.Duration  `json:"preferredAfterWake,omitempty"`
-	BusinessHours          bool            `json:"businessHours"`
-	BusinessStartLocal     string          `json:"businessStartLocal,omitempty"`
-	BusinessEndLocal       string          `json:"businessEndLocal,omitempty"`
+	Deadline           *ZonedInstant  `json:"deadline,omitempty"`
+	EarliestStart      *ZonedInstant  `json:"earliestStart,omitempty"`
+	LatestFinish       *ZonedInstant  `json:"latestFinish,omitempty"`
+	PreferredAfterWake *time.Duration `json:"preferredAfterWake,omitempty"`
+	// OpenHours, when set, are the only hours the task can be done in.
+	OpenHours              *OpenHours      `json:"openHours,omitempty"`
 	MinimumConfidence      ConfidenceLevel `json:"minimumConfidence"`
 	CognitiveDemand        string          `json:"cognitiveDemand,omitempty"`
 	PhysicalDemand         string          `json:"physicalDemand,omitempty"`

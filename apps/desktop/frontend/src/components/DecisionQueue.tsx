@@ -1,7 +1,8 @@
-import { decisionButton, decisionDone, decisionLabel } from "../data/decisionWords";
+import { decisionButton, decisionDone, decisionLabel, decisionState } from "../data/decisionWords";
 import { useState } from "react";
 import { AgentProposalCard, AgentProposalHistoryRow } from "./AgentProposalCard";
 import { BatchReview } from "./BatchReview";
+import { PlanningPaceControl } from "./PlanningPaceControl";
 import { ProposalCard } from "./ProposalCard";
 import { TaskConflictCard, TaskConflictHistoryCard } from "./TaskConflictCard";
 import { VisitorRequestCard } from "./VisitorRequestCard";
@@ -37,7 +38,7 @@ function SyncedProposalCard({
   return (
     <article className="proposal-card" data-origin="assistant">
       <div className="proposal-heading">
-        <p>Assistant proposal</p>
+        <p>Suggested by your assistant</p>
         <h3>{proposal.title}</h3>
       </div>
       <p className="proposal-change">
@@ -139,8 +140,8 @@ function QueuePagination() {
           onClick={() => void backend.loadOlder()}
         >
           {backend.loadingOlder
-            ? "Loading older proposals…"
-            : `Load older assistant proposals (${backend.data.pendingCount} pending in total)`}
+            ? "Loading more…"
+            : `Show more of the assistant's suggestions (${backend.data.pendingCount} waiting)`}
         </button>
       )}
       {visitor.loadOlderError && <p role="alert">{visitor.loadOlderError}</p>}
@@ -156,7 +157,7 @@ function QueuePagination() {
           }
           onClick={() => void visitor.loadOlder()}
         >
-          {`Load more time requests (${visitor.data.pendingCount} pending in total)`}
+          {`Show more time requests (${visitor.data.pendingCount} waiting)`}
         </button>
       )}
     </div>
@@ -204,6 +205,7 @@ export function DecisionQueue() {
         )}
       </div>
       <QueueErrors />
+      {(local.pending.length > 0 || local.unplaced.length > 0) && <PlanningPaceControl />}
       {!summary.ready && <p role="status">Loading…</p>}
       {summary.ready && loaded === 0 && !summary.incomplete && (
         <p className="plan-empty">
@@ -214,6 +216,11 @@ export function DecisionQueue() {
         <div className="proposal-stack">
           {local.taskConflicts.map((conflict) => (
             <TaskConflictCard conflict={conflict} key={conflict.reviewToken} />
+          ))}
+          {/* Someone is waiting on these, so they come before anything the planner
+              only suggests. */}
+          {requests.map((request) => (
+            <VisitorRequestCard request={request} key={`visitor-${request.proposalId}`} />
           ))}
           {waitingHere.map((proposal) => (
             <AgentProposalCard proposal={proposal} now={now} key={`agent-${proposal.proposalId}`} />
@@ -236,14 +243,11 @@ export function DecisionQueue() {
                       result.status === "ok"
                         ? decisionDone(decision, item.title)
                         : (result.message ??
-                            "The decision could not be confirmed yet; it is checked again shortly."),
+                            "ZeitBoard could not tell whether your answer was recorded. It checks again shortly."),
                     ),
                   );
               }}
             />
-          ))}
-          {requests.map((request) => (
-            <VisitorRequestCard request={request} key={`visitor-${request.proposalId}`} />
           ))}
         </div>
       )}
@@ -297,15 +301,13 @@ export function DecisionHistory() {
 
   return (
     <details className="decision-history">
-      <summary>Decision history {summary.ready && <span className="count">{total}</span>}</summary>
-      <p className="plan-empty">
-        Only the planner's decisions and times accepted here can be undone.
-      </p>
+      <summary>Past decisions {summary.ready && <span className="count">{total}</span>}</summary>
+      <p className="plan-empty">You can undo what you decided on this computer.</p>
       <div className="approval-decision-list">
         {local.decided.map((proposal) => (
           <div key={`local-${proposal.id}`}>
             <span className="decision-state" data-decision={proposal.status}>
-              {proposal.status}
+              {decisionState(proposal.status)}{" "}
             </span>
             <div>
               <strong>{proposal.title}</strong>
@@ -321,7 +323,7 @@ export function DecisionHistory() {
               className="button secondary compact"
               type="button"
               disabled={!local.ready || local.busyProposalId !== null || !proposal.canUndo}
-              aria-label={`Undo decision on ${proposal.title}`}
+              aria-label={`Undo your answer on ${proposal.title}`}
               onClick={() => void local.undo(proposal.id)}
             >
               {local.busyProposalId === proposal.id ? "Undoing…" : "Undo"}
@@ -334,7 +336,7 @@ export function DecisionHistory() {
               className="decision-state"
               data-decision={proposal.undoneHere ? "undone" : proposal.status}
             >
-              {proposal.undoneHere ? "undone" : reviewStatus(proposal, summary.now)}
+              {decisionState(proposal.undoneHere ? "undone" : reviewStatus(proposal, summary.now))}
             </span>
             <div>
               <strong>{proposal.title}</strong>
@@ -355,13 +357,17 @@ export function DecisionHistory() {
         {visitorHistory.map((request) => (
           <div key={`visitor-${request.proposalId}`}>
             <span className="decision-state" data-decision={request.status}>
-              {reviewStatus(request, summary.now)}
+              {decisionState(reviewStatus(request, summary.now))}
             </span>
             <div>
               <strong>
                 {request.handle || "Visitor"} · {request.linkLabel}
               </strong>
-              <span>Requested: {request.windowLabel}</span>
+              <span>
+                {request.decidedLabel
+                  ? `Agreed: ${request.decidedLabel}`
+                  : `Asked for: ${request.windowLabel}`}
+              </span>
               <small>
                 {request.createdLabel} · {request.expiresLabel}
               </small>

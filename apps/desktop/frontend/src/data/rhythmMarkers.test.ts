@@ -13,7 +13,7 @@ import {
 const marker = {
   markerId: "marker_test_01",
   kind: "travel",
-  kindLabel: "Travel / time-zone context",
+  kindLabel: "Travel or a new time zone",
   startAt: "2026-07-22T13:00:00Z",
   endAt: "2026-07-22T15:00:00Z",
   zoneId: "America/New_York",
@@ -132,7 +132,7 @@ describe("rhythm marker data boundary", () => {
       exportRhythmMarkers(
         rootWith({ ExportRhythmMarkers: async () => ({ ...value, markerCount: 2 }) }),
       ),
-    ).rejects.toThrow("declared count");
+    ).rejects.toThrow(/Something went wrong inside ZeitBoard/);
     const overShared = structuredClone(payload);
     Object.assign(overShared.markers[0]?.provenance ?? {}, { source_record_id: "remote" });
     await expect(
@@ -141,6 +141,6 @@ describe("rhythm marker data boundary", () => {
           ExportRhythmMarkers: async () => ({ ...value, json: JSON.stringify(overShared) }),
         }),
       ),
-    ).rejects.toThrow("v1 contract");
+    ).rejects.toThrow(/Something went wrong inside ZeitBoard/);
   });
 });

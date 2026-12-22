@@ -10,6 +10,7 @@ import (
 	"non24.app/core/domain"
 	"non24.app/core/estimation"
 	"non24.app/core/freshness"
+	"non24.app/core/outlook"
 )
 
 // CompanionResponse is a private, authenticated device contract. It is never
@@ -27,7 +28,16 @@ type CompanionResponse struct {
 	Freshness             CompanionFreshness   `json:"freshness"`
 	Confidence            *CompanionConfidence `json:"confidence,omitempty"`
 	Forecasts             []CompanionForecast  `json:"forecasts"`
-	Sleep                 []CompanionSleep     `json:"sleep"`
+	// WakingUntil is where the waking stretch under way stops being the
+	// likely state. The first forecast's waking window is the one after
+	// the next sleep, so without this the companion has no window for the
+	// hours it is in, and draws the next sleep beginning sharply at its
+	// earliest plausible onset. Absent when sleep may already have begun.
+	WakingUntil *time.Time `json:"waking_until,omitempty"`
+	// Note is what the owner should know about this forecast, as every
+	// surface says it: that their last sleeps began far from the rhythm.
+	Note  string           `json:"note,omitempty"`
+	Sleep []CompanionSleep `json:"sleep"`
 }
 
 type CompanionFreshness struct {
@@ -73,7 +83,7 @@ func RefusedCompanion(cursor int64, now time.Time, code, message string) Compani
 
 func (s Service) Companion(ctx context.Context, sessions []domain.SleepSession, cursor int64) (CompanionResponse, error) {
 	now := s.now()
-	result := RefusedCompanion(cursor, now, "insufficient_data", "More usable sleep history is needed.")
+	result := RefusedCompanion(cursor, now, "insufficient_data", "There are not enough nights for a forecast yet.")
 	ordered := make([]domain.SleepSession, 0, len(sessions))
 	for _, session := range sessions {
 		if len(session.Intervals) > 0 {
@@ -116,6 +126,11 @@ func (s Service) Companion(ctx context.Context, sessions []domain.SleepSession, 
 	if expiry := freshness.Default().NextChange(inputs); !expiry.IsZero() && expiry.Before(result.ValidUntil) {
 		result.ValidUntil = expiry
 	}
+	if until, ok := outlook.CurrentWakingEnd(estimate, now); ok {
+		until = until.UTC()
+		result.WakingUntil = &until
+	}
+	result.Note = estimation.ForecastNote(estimate)
 	for i, sleep := range estimate.PredictedSleepWindows {
 		if i >= len(estimate.PredictedWakingWindows) {
 			break

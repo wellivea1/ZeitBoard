@@ -20,7 +20,7 @@ export interface SetupStepWords {
 export const setupStepWords: Record<SetupStepId, SetupStepWords> = {
   phone: {
     title: "Nights from your phone",
-    body: "On Android, the companion reads Health Connect and sends each night through your own ZeitBoard server, so nights arrive without typing them.",
+    body: "The Android app has the same two sleep buttons, and can read nights from your watch. They reach this computer through your own server.",
     link: { href: "#/settings/sync", label: "Set up sync" },
   },
   reaching: {
@@ -35,7 +35,7 @@ export const setupStepWords: Record<SetupStepId, SetupStepWords> = {
   },
   startup: {
     title: "Start with Windows",
-    body: "ZeitBoard waits in the tray from sign-in, so reminders and sync carry on without the window open.",
+    body: "ZeitBoard starts when you sign in and stays beside the clock, so reminders and sync carry on with its window closed.",
     link: { href: "#/settings/computer", label: "Start at sign-in" },
   },
 };

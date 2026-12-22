@@ -1,5 +1,5 @@
 import { localeClock, type Clock } from "../utils/windowClock";
-import { findWailsMethod, type WailsRoot } from "./wailsBridge";
+import { findWailsMethod, needsApp, type WailsRoot } from "./wailsBridge";
 
 // The clock setting (ADR-0057): which clock times are written on, and why.
 // The desktop resolves "system" against Windows' regional format, so every
@@ -7,6 +7,12 @@ import { findWailsMethod, type WailsRoot } from "./wailsBridge";
 // no format it reads, and "system" is the twelve-hour clock.
 
 export type ClockPreference = "system" | Clock;
+
+/**
+ * Said when the clock changed without the window choosing it: one chosen on
+ * the owner's phone, followed here (ADR-0074).
+ */
+export const clockChangedEvent = "zeitboard:clock-changed";
 
 export interface ClockSetting {
   preference: ClockPreference;
@@ -79,7 +85,7 @@ export async function saveClockSetting(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<ClockSetting> {
   const method = findWailsMethod(root, ["SaveClockSetting"]);
-  if (!method) throw new Error("The clock is set in the ZeitBoard desktop app.");
+  if (!method) throw new Error(needsApp);
   const saved = normalizeClockSetting(await method({ preference, baseRevision }));
   if (!saved) throw new Error("The clock could not be saved.");
   return saved;

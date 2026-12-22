@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"non24.app/core/domain"
 	storage "non24.app/core/storage/sqlite"
 )
 
@@ -85,14 +86,15 @@ type agentTasksDTO struct {
 }
 
 type agentTaskDTO struct {
-	TaskID                    string `json:"task_id"`
-	DurationMinutes           int    `json:"duration_minutes"`
-	Status                    string `json:"status"`
-	NeedsReview               bool   `json:"needs_review"`
-	EarliestStartAt           string `json:"earliest_start_at,omitempty"`
-	LatestFinishAt            string `json:"latest_finish_at,omitempty"`
-	PreferredAfterWakeMinutes *int   `json:"preferred_after_wake_minutes,omitempty"`
-	MinimumConfidence         string `json:"minimum_confidence,omitempty"`
+	TaskID                    string            `json:"task_id"`
+	DurationMinutes           int               `json:"duration_minutes"`
+	Status                    string            `json:"status"`
+	NeedsReview               bool              `json:"needs_review"`
+	EarliestStartAt           string            `json:"earliest_start_at,omitempty"`
+	LatestFinishAt            string            `json:"latest_finish_at,omitempty"`
+	PreferredAfterWakeMinutes *int              `json:"preferred_after_wake_minutes,omitempty"`
+	MinimumConfidence         string            `json:"minimum_confidence,omitempty"`
+	OpenHours                 *domain.OpenHours `json:"open_hours,omitempty"`
 }
 
 type agentMedicationTimingDTO struct {
@@ -310,6 +312,7 @@ func (a *App) agentTaskProjection(ctx context.Context) (agentTasksDTO, error) {
 			LatestFinishAt:            formatOptionalAgentTime(record.LatestFinishAt),
 			PreferredAfterWakeMinutes: record.PreferredAfterWakeMinutes,
 			MinimumConfidence:         record.MinimumConfidence,
+			OpenHours:                 record.OpenHours,
 		})
 	}
 	return projection, nil

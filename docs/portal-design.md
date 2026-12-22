@@ -275,6 +275,11 @@ handle             optional private visitor text; at most 40 characters
 message            optional private visitor text; at most 500 characters
 ```
 
+The form reads times in the zone the page lists waking times in, and shows
+those times again beside the pickers. On a page that lists none it says it
+reads UTC, and its script (`request-form.js`) reads the visitor's own zone
+instead and says so.
+
 The server normalizes instants, rejects overflow and ambiguous malformed local
 input, requires `window_start >= now`, and limits the requested window to eight
 hours. There is no product-level upper date horizon, per the owner's decision;
@@ -291,8 +296,9 @@ authority as every other proposal. Pending requests appear as a neutral band
 covering the requested window. Approval requires the owner to choose an exact
 calendar block within that window. A supplied duration must be preserved; when
 no duration was supplied the owner chooses one in the dialog. The private
-transaction atomically consumes the decision token and creates the
-ZeitBoard-owned block.
+transaction atomically consumes the decision token and keeps the agreed block,
+encrypted, with the request; the owner's computer then adds it to their own
+events ([ADR-0076](decisions/0076-an-accepted-time-request-is-kept.md)).
 
 An approved visitor learns the exact block the owner explicitly selected. This
 is necessary coordination information and must be called out in the approval
@@ -303,11 +309,16 @@ a time outside the requested window requires a new request flow.
 ## 7. Requester authentication and messaging
 
 Request creation returns a public request ID plus a second 256-bit requester
-secret. The secret is placed in a URL fragment, never a path or query. First-
-party JavaScript exchanges it once by POST for a request-scoped HttpOnly cookie,
-then calls `history.replaceState` to remove the fragment. A no-script fallback
-displays a one-time recovery code that the visitor can enter on the status page.
-Neither form is written to server or proxy logs.
+secret. The secret is shown once, as a recovery code the visitor can enter on
+the status page from another browser, and is never part of any address. The
+browser that sent the request needs no code: the same response sets its
+request-scoped HttpOnly cookie, so it opens the status page at once, and the
+availability page behind the link says how its request stands. Neither the
+secret nor the cookie is written to server or proxy logs.
+
+(Changed 2026-12-22. The secret used to travel in the link's fragment for a
+script to exchange. The script was never written, so the button led to a form
+asking for a code the visitor had just left behind.)
 
 The request cookie is scoped to one link and one request. Knowing the shared
 link and passcode is not enough to enumerate another visitor's status or thread.

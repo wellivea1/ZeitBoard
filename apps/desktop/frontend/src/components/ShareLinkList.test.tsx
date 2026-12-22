@@ -14,7 +14,10 @@ describe("ShareLinkList", () => {
   it("says why the links are not shown, for each reason", () => {
     const cases: [ShareLinksStatus, string][] = [
       ["off", "Links you make appear here once sync is set up."],
-      ["unavailable", "Links you make appear here once your server's portal is on."],
+      [
+        "unavailable",
+        "Links you make appear here once shared pages are turned on, on your server.",
+      ],
       ["error", "Links you have made appear here when ZeitBoard's server answers."],
     ];
     for (const [status, sentence] of cases) {

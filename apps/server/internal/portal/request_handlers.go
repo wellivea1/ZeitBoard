@@ -28,13 +28,15 @@ type RequestView struct {
 	BeyondHorizon bool
 	Warning       string
 	Open          bool
+	// Path opens the request's own page, where a page only mentions it.
+	Path string
 }
 
 // BeyondHorizonWarning is required on any request reaching past the forecast.
 // The owner chose to allow those requests rather than cap them, so the honest
 // alternative to refusing is saying plainly that the estimate does not run
 // that far.
-const BeyondHorizonWarning = "That date is further ahead than this estimate can reach, so there is no availability to check it against. You can still ask, and they can still answer."
+const BeyondHorizonWarning = "That date is further ahead than the forecast reaches, so it cannot be checked against when they are likely to be awake. You can still ask, and they can still answer."
 
 func (h *Handler) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -93,15 +95,19 @@ func (h *Handler) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 		stored = refreshed
 	}
 
-	// The requester secret travels in the fragment, which browsers never send
-	// to a server and proxies never log. The no-script path below also shows
-	// it once as a recovery code.
-	target := requestPath(r.PathValue("linkToken"), created.Request.ID) + "#s=" + url.QueryEscape(created.Secret)
+	// This browser wrote the request, so it is given the request's cookie at
+	// once and can open the answer without being asked for the code. The secret
+	// is never put in an address: it is shown once, for another browser.
+	if token, authErr := h.store.AuthorizeRequestSecret(ctx, profile.ID, created.Request.ID, created.Secret, h.now()); authErr != nil {
+		log.Printf("portal: request session not created for profile %s: %v", profile.ID, authErr)
+	} else {
+		h.setRequestCookie(w, token)
+	}
 	h.renderPage(w, r, http.StatusOK, "request-created", pageData{
 		Title:         "Request sent",
 		Request:       h.requestView(stored),
 		RecoveryCode:  created.Secret,
-		ContinueURL:   target,
+		ContinueURL:   requestPath(r.PathValue("linkToken"), created.Request.ID),
 		View:          AvailabilityView{Notice: NoticeNotMedical},
 		LinkTokenPath: requestPath(r.PathValue("linkToken"), created.Request.ID),
 	})
@@ -126,6 +132,12 @@ func (h *Handler) handleRequestSession(w http.ResponseWriter, r *http.Request) {
 		h.writeGeneric(w, r, http.StatusGone)
 		return
 	}
+	h.setRequestCookie(w, token)
+	http.Redirect(w, r, requestPath(r.PathValue("linkToken"), requestID), http.StatusSeeOther)
+}
+
+// setRequestCookie lets this browser open one request: its own.
+func (h *Handler) setRequestCookie(w http.ResponseWriter, token SessionToken) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     requestCookieName,
 		Value:    token.Session,
@@ -136,7 +148,6 @@ func (h *Handler) handleRequestSession(w http.ResponseWriter, r *http.Request) {
 		HttpOnly: true,
 		SameSite: http.SameSiteStrictMode,
 	})
-	http.Redirect(w, r, requestPath(r.PathValue("linkToken"), requestID), http.StatusSeeOther)
 }
 
 func (h *Handler) handleRequestStatus(w http.ResponseWriter, r *http.Request) {
@@ -291,7 +302,7 @@ func (h *Handler) requestView(request Request) RequestView {
 		view.StatusDetail = "They have your request. You will see the answer here."
 	case RequestApproved:
 		view.StatusLabel = "Accepted"
-		view.StatusDetail = "They picked a time inside the window you asked for."
+		view.StatusDetail = "They picked a time between the two you gave."
 		view.DecidedLabel = describeDay(request.DecidedStart, h.now(), location) + ", " +
 			describeRange(request.DecidedStart, request.DecidedEnd, location)
 	case RequestDeclined:
@@ -399,13 +410,18 @@ func (h *Handler) renderRequestForm(w http.ResponseWriter, r *http.Request, mess
 	if message != "" {
 		status = http.StatusBadRequest
 	}
+	view := BuildView(snapshot, h.now())
 	h.renderPage(w, r, status, "request-form", pageData{
 		Title:      "Ask for a time",
 		Error:      message,
 		FormAction: requestsPath(r.PathValue("linkToken")),
 		CSRFToken:  h.store.CSRFToken(sessionValueFrom(r)),
-		View:       BuildView(snapshot, h.now()),
-		MinLocal:   h.now().Format("2006-01-02T15:04"),
+		View:       view,
+		// The form's times are read in the page's zone, so its earliest one is
+		// too. Written on the server's own clock, a server in UTC refused a
+		// visitor in New York the next five hours.
+		MinLocal: h.now().In(windowLocation(view.ZoneIDInput)).Format("2006-01-02T15:04"),
+		OwnZone:  len(view.Windows) == 0,
 	})
 }
 

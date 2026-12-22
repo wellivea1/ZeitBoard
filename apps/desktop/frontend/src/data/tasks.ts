@@ -1,5 +1,6 @@
+import { normalizeOpenHours, type OpenHours } from "./reachingHours";
 import { notifySleepDataChanged } from "./sleepDataEvents";
-import { findWailsMethod, hasDesktopBridge, type WailsRoot } from "./wailsBridge";
+import { findWailsMethod, hasDesktopBridge, needsApp, type WailsRoot } from "./wailsBridge";
 
 // User-owned flexible tasks (ADR-0018): real planning items the scheduler
 // proposes windows for. Titles are private user text and stay local.
@@ -20,6 +21,9 @@ export interface Task {
   latestFinishAt?: string;
   preferredAfterWakeMinutes?: number;
   minimumConfidence?: string;
+  /** The only hours it can be done in, and the same in words. */
+  openHours?: OpenHours;
+  openHoursLabel?: string;
   editable: boolean;
   /** The block accepted for this version of the task, when there is one. */
   scheduled?: { startAt: string; endAt: string; label: string };
@@ -43,13 +47,14 @@ export interface TaskInput {
   zoneId?: string;
   preferredAfterWakeMinutes?: number;
   minimumConfidence?: string;
+  openHours?: OpenHours;
 }
 
 type UnknownRecord = Record<string, unknown>;
 
 const unavailable: TasksData = {
   status: "unavailable",
-  message: "This browser preview is read-only. Open the ZeitBoard desktop app to manage tasks.",
+  message: "This is a preview. Your tasks are kept in the ZeitBoard app.",
   tasks: [],
 };
 
@@ -115,6 +120,10 @@ export function normalizeTask(value: unknown): Task | undefined {
   const minimumConfidence =
     typeof value.minimumConfidence === "string" ? value.minimumConfidence : undefined;
   if (minimumConfidence === undefined) return undefined;
+  // Hours that cannot be read are not left out: saving the task would drop them.
+  const openHours = value.openHours == null ? undefined : normalizeOpenHours(value.openHours);
+  const openHoursLabel = str(value.openHoursLabel);
+  if (value.openHours != null && (!openHours || !openHoursLabel)) return undefined;
   // All or nothing: half a block cannot be worded.
   const scheduledStartAt = str(value.scheduledStartAt);
   const scheduledEndAt = str(value.scheduledEndAt);
@@ -143,6 +152,7 @@ export function normalizeTask(value: unknown): Task | undefined {
     ...(latestFinishAt ? { latestFinishAt } : {}),
     preferredAfterWakeMinutes,
     minimumConfidence,
+    ...(openHours ? { openHours, openHoursLabel } : {}),
     // Conflicted task constraints are frozen until the owner reviews both versions.
     editable: !value.needsReview,
     ...(scheduled ? { scheduled } : {}),
@@ -188,7 +198,7 @@ async function mutateTasks(
   failure: string,
 ): Promise<TasksData> {
   const method = findWailsMethod(root, names);
-  if (!method) throw new Error("Task planning needs the ZeitBoard desktop app.");
+  if (!method) throw new Error(needsApp);
   const result = await method(input);
   const normalized = normalizeTasks(result);
   if (!normalized || normalized.status !== "ok") throw new Error(failure);
@@ -220,7 +230,7 @@ export function setTaskDone(
     root,
     ["SetTaskDone"],
     { taskId, revision, done },
-    "The task status could not change.",
+    "The task could not be changed.",
   );
 }
 

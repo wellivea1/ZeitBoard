@@ -31,6 +31,10 @@ type TaskRecord struct {
 	LatestFinishAt            *time.Time `json:"latest_finish_at,omitempty"`
 	PreferredAfterWakeMinutes *int       `json:"preferred_after_wake_minutes,omitempty"`
 	MinimumConfidence         string     `json:"minimum_confidence,omitempty"`
+	// OpenHours are the only hours it can be done in, because someone else has
+	// to be there: a shop, a clinic. They are the hours themselves and not the
+	// name of whoever keeps them, which stays on the owner's computer.
+	OpenHours *domain.OpenHours `json:"open_hours,omitempty"`
 	// Revision makes mutable tasks syncable over the append-only log: each
 	// edit bumps it, and the revision syncs as an immutable record with id
 	// "<task_id>_r<revision>"; consumers keep the highest revision (ADR-0020).
@@ -39,8 +43,8 @@ type TaskRecord struct {
 }
 
 var (
-	ErrTaskNotFound         = errors.New("task does not exist")
-	ErrTaskRevisionConflict = errors.New("task revision conflict")
+	ErrTaskNotFound         = errors.New("That task is no longer here.")
+	ErrTaskRevisionConflict = errors.New("That task changed meanwhile. Open it again before you save.")
 )
 
 type taskRowQueryer interface {
@@ -219,7 +223,7 @@ func (s *Store) DeleteTask(ctx context.Context, taskID string, expectedRevision 
 	var currentRevision int
 	err = tx.QueryRowContext(ctx, `SELECT revision FROM local_tasks WHERE task_id = ?`, taskID).Scan(&currentRevision)
 	if errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf("%w: %s", ErrTaskNotFound, taskID)
+		return ErrTaskNotFound
 	}
 	if err != nil {
 		return err
@@ -267,7 +271,7 @@ func taskByIDFrom(ctx context.Context, queryer taskRowQueryer, taskID string) (T
 	var payload []byte
 	err := queryer.QueryRowContext(ctx, `SELECT revision, payload_json FROM local_tasks WHERE task_id = ?`, taskID).Scan(&revision, &payload)
 	if errors.Is(err, sql.ErrNoRows) {
-		return TaskRecord{}, fmt.Errorf("%w: %s", ErrTaskNotFound, taskID)
+		return TaskRecord{}, ErrTaskNotFound
 	}
 	if err != nil {
 		return TaskRecord{}, err
@@ -333,6 +337,7 @@ func domainTaskFromRecord(record TaskRecord, zoneID string) (domain.FlexibleTask
 		duration := time.Duration(*record.PreferredAfterWakeMinutes) * time.Minute
 		constraint.PreferredAfterWake = &duration
 	}
+	constraint.OpenHours = record.OpenHours
 	return domain.FlexibleTask{
 		ID:                domain.FlexibleTaskID(record.TaskID),
 		Title:             record.Title,
@@ -357,10 +362,10 @@ func validateTask(record TaskRecord) error {
 		return errors.New("task_id must match the v1 identifier format")
 	}
 	if record.Title == "" || len(record.Title) > 120 {
-		return errors.New("title must be 1-120 characters")
+		return errors.New("Give the task a title of 1 to 120 characters.")
 	}
 	if record.DurationMinutes < 5 || record.DurationMinutes > 720 {
-		return errors.New("duration_minutes must be between 5 and 720")
+		return errors.New("A task lasts between 5 minutes and 12 hours.")
 	}
 	if record.Status != TaskStatusOpen && record.Status != TaskStatusDone {
 		return errors.New("status must be open or done")
@@ -376,7 +381,7 @@ func validateTask(record TaskRecord) error {
 	}
 	if record.PreferredAfterWakeMinutes != nil &&
 		(*record.PreferredAfterWakeMinutes < 0 || *record.PreferredAfterWakeMinutes > 1440) {
-		return errors.New("preferred_after_wake_minutes must be between 0 and 1440")
+		return errors.New("The time after waking has to be within a day.")
 	}
 	if record.MinimumConfidence != "" &&
 		record.MinimumConfidence != "low" && record.MinimumConfidence != "medium" && record.MinimumConfidence != "high" {
@@ -384,7 +389,10 @@ func validateTask(record TaskRecord) error {
 	}
 	if record.EarliestStartAt != nil && record.LatestFinishAt != nil &&
 		!record.LatestFinishAt.After(*record.EarliestStartAt) {
-		return errors.New("latest_finish_at must be after earliest_start_at")
+		return errors.New("The latest finish has to come after the earliest start.")
+	}
+	if record.OpenHours != nil {
+		return record.OpenHours.Validate()
 	}
 	return nil
 }

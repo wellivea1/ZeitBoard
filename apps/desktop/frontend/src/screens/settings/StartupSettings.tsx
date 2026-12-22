@@ -9,9 +9,9 @@ import {
 import { createCoalescedRefresh, type CoalescedRefresh } from "../../utils/coalescedRefresh";
 
 function registrationLabel(status: StartupStatus | null) {
-  if (!status?.available) return "Unavailable";
+  if (!status?.available) return "Not offered here";
   if (!status.registered) return "Off";
-  return status.matchesCurrent ? "Registered with Windows" : "Needs updating";
+  return status.matchesCurrent ? "On" : "Starts another copy of ZeitBoard";
 }
 
 export function StartupSettings() {
@@ -42,7 +42,11 @@ export function StartupSettings() {
       },
       (reason) => {
         setStatus(null);
-        setError(reason instanceof Error ? reason.message : "Startup settings could not be read.");
+        setError(
+          reason instanceof Error
+            ? reason.message
+            : "This could not be read just now. It is tried again by itself.",
+        );
       },
     );
     refreshRef.current = refresh;
@@ -71,9 +75,7 @@ export function StartupSettings() {
     try {
       await action();
     } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : "The desktop action could not be completed.",
-      );
+      setError(reason instanceof Error ? reason.message : "That did not work. Try again.");
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -86,22 +88,22 @@ export function StartupSettings() {
     accept(value);
     setMessage(
       value.registered
-        ? "Login startup registered. Your activity and sync consent settings are unchanged."
-        : "Login startup removed. This session keeps running until you quit.",
+        ? "Saved. ZeitBoard starts when you sign in."
+        : "Saved. ZeitBoard no longer starts by itself, and keeps running until you quit.",
     );
   };
 
   return (
     <section className="settings-section" aria-labelledby="startup-title">
       <div className="data-control-intro">
-        <h2 id="startup-title">Startup and background work</h2>
+        <h2 id="startup-title">Starting and running</h2>
         <p className="settings-copy">
-          Starting at sign-in turns nothing else on: activity, sync and reminders keep their own
-          settings.
+          Starting when you sign in turns nothing else on: recording activity, syncing and reminders
+          keep their own settings.
         </p>
       </div>
       <div className="data-control-grid">
-        <section className="data-control-card" aria-label="Login startup">
+        <section className="data-control-card" aria-label="When you sign in">
           <h3>When you sign in</h3>
           <p>{registrationLabel(status)}</p>
           {status && !status.available ? (
@@ -132,11 +134,11 @@ export function StartupSettings() {
                     setHidden(event.target.checked);
                   }}
                 />
-                <span>Start in the tray</span>
+                <span>Start with the window hidden</span>
               </label>
               <p>
-                If ZeitBoard does not open, check Windows Settings → Apps → Startup. After moving
-                the app, save this again.
+                If it does not start, look under Windows Settings › Apps › Startup. If you move
+                ZeitBoard, save this again.
               </p>
               <button
                 type="button"
@@ -144,23 +146,23 @@ export function StartupSettings() {
                 disabled={busy || !status?.available}
                 onClick={() => void run(save)}
               >
-                Save startup settings
+                Save
               </button>
             </>
           )}
         </section>
-        <section className="data-control-card" aria-label="Current session">
+        <section className="data-control-card" aria-label="While ZeitBoard is running">
           <h3>While ZeitBoard is running</h3>
           {/* Nothing is said of the tray until it is known whether there is one. */}
           {status?.trayAvailable ? (
             <p>
-              Closing the window hides it in the tray and anything you turned on keeps running. Quit
-              stops it until the next launch.
+              Closing the window leaves ZeitBoard running beside the clock, with everything you
+              turned on. Quitting stops it until you open it again.
             </p>
           ) : status ? (
             <p>
-              The tray is unavailable, so hiding is disabled. Closing the window quits ZeitBoard,
-              which stops anything you turned on until the next launch.
+              ZeitBoard could not put its icon beside the clock, so closing the window quits it.
+              Everything you turned on stops until you open it again.
             </p>
           ) : null}
           <button
@@ -169,7 +171,7 @@ export function StartupSettings() {
             disabled={busy || !status?.trayAvailable}
             onClick={() => void run(hideDesktopWindow)}
           >
-            Hide to tray
+            Hide the window
           </button>
           <button
             type="button"
@@ -194,7 +196,7 @@ export function StartupSettings() {
         disabled={busy}
         onClick={() => refreshRef.current?.request()}
       >
-        Refresh startup status
+        Check again
       </button>
     </section>
   );

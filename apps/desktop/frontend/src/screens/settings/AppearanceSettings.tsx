@@ -25,15 +25,15 @@ export function AppearanceSettings() {
     ? ""
     : nightActive
       ? nightSource === "forecast"
-        ? "On now — engaged by your predicted sleep window."
-        : "On now — using your fixed evening times (no current estimate)."
+        ? "On now, because you are likely to sleep soon or be asleep."
+        : "On now, by the times below. There is no forecast just now."
       : nightSource === "forecast"
-        ? "Waiting for the lead window before your predicted sleep."
+        ? "Off until you are likely to sleep soon."
         : nightSource === "civil"
-          ? "Waiting for your fixed evening time (no current estimate)."
+          ? "Off until the time below. There is no forecast just now."
           : clockStatus === "estimated"
             ? "Waiting for the next forecast."
-            : "No estimate and no fixed times set — the rule is inactive until one exists.";
+            : "Off, because there is no forecast and no times are set below.";
 
   return (
     <section className="settings-section">
@@ -41,7 +41,7 @@ export function AppearanceSettings() {
         <h2>Appearance</h2>
       </div>
       <fieldset className="appearance-picker">
-        <legend>Appearance preset</legend>
+        <legend>Look</legend>
         <div className="appearance-options">
           {themePresets.map((preset) => (
             <label
@@ -76,7 +76,7 @@ export function AppearanceSettings() {
       <label className="toggle-row settings-row">
         <span>
           <strong>Reduced stimulation</strong>
-          <small>Soften motion, saturation, and contrast. Works in every appearance preset.</small>
+          <small>Less movement, softer colours and less contrast. Works with every look.</small>
         </span>
         <input
           type="checkbox"
@@ -87,10 +87,10 @@ export function AppearanceSettings() {
 
       <label className="toggle-row settings-row">
         <span>
-          <strong>Night appearance follows your rhythm</strong>
+          <strong>A night look that follows your rhythm</strong>
           <small>
-            A night preset before your predicted sleep and back after waking, drifting with the
-            forecast; fixed times when there is none. A display preference, not light therapy.
+            Switches before you are likely to sleep and back after you wake, moving with the
+            forecast. It is a display setting, not light therapy.
           </small>
         </span>
         <input
@@ -102,7 +102,7 @@ export function AppearanceSettings() {
       {nightRule.enabled && (
         <div className="night-rule-fields">
           <label>
-            Night preset
+            Night look
             <select
               value={nightRule.preset}
               onChange={(event) =>
@@ -117,7 +117,7 @@ export function AppearanceSettings() {
             </select>
           </label>
           <label>
-            Hours before predicted sleep
+            Hours before likely sleep
             <input
               type="number"
               min={0}
@@ -129,7 +129,7 @@ export function AppearanceSettings() {
             />
           </label>
           <label>
-            Fallback start (no estimate)
+            Starts at, when there is no forecast
             <input
               type="time"
               value={nightRule.fallbackStartLocal}
@@ -139,7 +139,7 @@ export function AppearanceSettings() {
             />
           </label>
           <label>
-            Fallback end
+            Ends at, when there is no forecast
             <input
               type="time"
               value={nightRule.fallbackEndLocal}

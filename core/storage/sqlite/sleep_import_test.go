@@ -216,7 +216,7 @@ func TestSleepImportCSVDoesNotSilentlyTrimTheSourceIdentifier(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if report.InvalidRows != 1 || !strings.Contains(strings.Join(report.Rows[0].Errors, " "), "surrounding whitespace") {
+	if report.InvalidRows != 1 || !strings.Contains(strings.Join(report.Rows[0].Errors, " "), "has spaces around it") {
 		t.Fatalf("CSV source identifier was silently normalized: %#v", report)
 	}
 }

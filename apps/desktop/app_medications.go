@@ -296,10 +296,10 @@ func medicationScheduleValues(input MedicationScheduleInput) (*storage.Medicatio
 	}
 	if kind == "none" {
 		if strings.TrimSpace(input.ZoneID) != "" || len(civilTimes) != 0 || input.DaysOn != 0 || input.DaysOff != 0 || strings.TrimSpace(input.CycleStartedOn) != "" || input.ReminderEnabled {
-			return nil, "", errors.New("a removed schedule cannot retain clock, cycle, or reminder fields")
+			return nil, "", errors.New("remove the times, cycle and reminder with the schedule")
 		}
 		if len(clinicianRule) > 500 {
-			return nil, "", errors.New("clinician rule must be 500 characters or fewer")
+			return nil, "", errors.New("Keep the clinician's instructions to 500 characters.")
 		}
 		return nil, clinicianRule, nil
 	}
@@ -316,7 +316,7 @@ func medicationScheduleValues(input MedicationScheduleInput) (*storage.Medicatio
 		return nil, "", err
 	}
 	if len(clinicianRule) > 500 {
-		return nil, "", errors.New("clinician rule must be 500 characters or fewer")
+		return nil, "", errors.New("Keep the clinician's instructions to 500 characters.")
 	}
 	return schedule, clinicianRule, nil
 }
@@ -396,7 +396,7 @@ func (a *App) CorrectMedicationEvent(input MedicationEventCorrectionInput) (Medi
 		changes.Excluded = &input.Excluded
 	}
 	if changes == (storage.MedicationEventCorrectionChanges{}) {
-		return MedicationsDTO{}, errors.New("medication event correction did not change any fields")
+		return MedicationsDTO{}, errors.New("Nothing was changed.")
 	}
 	if !now.After(target.Event.Provenance.RecordedAt) {
 		now = target.Event.Provenance.RecordedAt.Add(time.Nanosecond)
@@ -530,9 +530,9 @@ func (a *App) medicationsAtContext(ctx context.Context, now time.Time) (Medicati
 	})
 	estimateMessage := state.Message
 	if state.Status == "estimated" {
-		estimateMessage = "Current rhythm estimate available for recent-event context."
+		estimateMessage = "Doses are shown beside your sleep and the forecast."
 	} else if estimateMessage == "" {
-		estimateMessage = "Rhythm context is unavailable; raw medication records remain usable."
+		estimateMessage = "There is no forecast just now. Your doses are all here."
 	}
 	status := "ready"
 	message := fmt.Sprintf("%d %s and %d recorded %s.",
@@ -541,7 +541,7 @@ func (a *App) medicationsAtContext(ctx context.Context, now time.Time) (Medicati
 	)
 	if len(medications) == 0 {
 		status = "empty"
-		message = "No medications yet. Add a private label before logging a taken or skipped event."
+		message = "No medications yet. Add one to record doses of it."
 	}
 	reminderStatus, reminderMessage := a.medicationReminderStatus(medications)
 	return MedicationsDTO{
@@ -552,7 +552,7 @@ func (a *App) medicationsAtContext(ctx context.Context, now time.Time) (Medicati
 		EstimateMessage:       estimateMessage,
 		Medications:           medicationDTOs,
 		FixtureMode:           false,
-		Disclaimer:            "Medication timing shown here is user-entered or derived context, not medical advice.",
+		Disclaimer:            "These are the times you entered and recorded. They are not medical advice.",
 		InteractionDisclaimer: medicationInteractionDisclaimer,
 		ReminderStatus:        reminderStatus,
 		ReminderMessage:       reminderMessage,
@@ -570,7 +570,7 @@ func medicationDTO(record storage.MedicationRecord, eventCount int, state localE
 	}
 	detail := strings.Join(detailParts, " · ")
 	if detail == "" {
-		detail = "No form or strength label"
+		detail = "No form or strength noted"
 	}
 	scheduleKind := "none"
 	var scheduleDTO *MedicationScheduleDTO
@@ -584,7 +584,7 @@ func medicationDTO(record storage.MedicationRecord, eventCount int, state localE
 	}
 	attribution := ""
 	if record.ClinicianRule != "" {
-		attribution = "Clinician guidance entered verbatim by you"
+		attribution = "Your clinician's instructions, as you entered them"
 	}
 	startedAt := ""
 	startedLocal := ""
@@ -627,7 +627,7 @@ func medicationStartedValues(rawLocal, rawZoneID string, now time.Time) (*time.T
 		return nil, "", nil
 	}
 	if startedLocal == "" || zoneID == "" {
-		return nil, "", errors.New("medication start requires both a local date-time and an explicit IANA time zone")
+		return nil, "", errors.New("Choose a date, a time and a time zone for the start.")
 	}
 	location, err := time.LoadLocation(zoneID)
 	if err != nil {
@@ -638,7 +638,7 @@ func medicationStartedValues(rawLocal, rawZoneID string, now time.Time) (*time.T
 		return nil, "", fmt.Errorf("medication start: %w", err)
 	}
 	if startedAt.UTC().After(now.UTC().Add(5 * time.Minute)) {
-		return nil, "", errors.New("medication start cannot be in the future")
+		return nil, "", errors.New("The start cannot be in the future.")
 	}
 	startedUTC := startedAt.UTC()
 	return &startedUTC, zoneID, nil
@@ -668,16 +668,16 @@ func medicationScheduleDTO(schedule storage.MedicationSchedule, state localEstim
 	}
 	occurrences := make([]MedicationScheduleOccurrenceDTO, 0, len(forecast.Assessments))
 	for _, assessment := range forecast.Assessments {
-		contextLabel := "Outside the current forecast horizon"
+		contextLabel := "After the forecast ends"
 		switch assessment.Status {
 		case medicationcore.OccurrenceInsidePredictedSleep:
-			contextLabel = "Inside a current predicted sleep window"
+			contextLabel = "You are likely to be asleep"
 		case medicationcore.OccurrenceOutsidePredictedSleep:
-			contextLabel = "Not inside a current predicted sleep window"
+			contextLabel = "Outside your likely sleep"
 		}
 		dstNote := ""
 		if assessment.Occurrence.Ambiguous {
-			dstNote = "Repeated civil time; the first occurrence is used."
+			dstNote = "The clocks go back and this time comes twice. The first one is used."
 		}
 		occurrences = append(occurrences, MedicationScheduleOccurrenceDTO{
 			At:         assessment.Occurrence.At.UTC.Format(time.RFC3339),
@@ -697,7 +697,7 @@ func medicationScheduleDTO(schedule storage.MedicationSchedule, state localEstim
 			CivilDate:  gap.CivilDate,
 			CivilTime:  gap.CivilTime,
 			CivilLabel: medicationGapCivilLabel(gap, schedule.ZoneID),
-			Message:    "This civil time does not exist on this DST transition; no schedule occurrence is generated.",
+			Message:    "The clocks go forward and skip this time, so there is no dose at it that day.",
 		})
 	}
 	projectedForecast := MedicationScheduleForecastDTO{
@@ -729,38 +729,47 @@ func medicationScheduleDTO(schedule storage.MedicationSchedule, state localEstim
 func medicationScheduleSummary(schedule storage.MedicationSchedule) string {
 	switch schedule.Kind {
 	case storage.MedicationScheduleAsNeeded:
-		return "As needed; no clock times"
+		return "As needed"
 	case storage.MedicationScheduleFixedClock:
-		return strings.Join(schedule.CivilTimes, ", ") + " in " + schedule.ZoneID
+		return setTimes(schedule.CivilTimes) + ", " + zoneWords(schedule.ZoneID)
 	case storage.MedicationScheduleCycling:
-		return fmt.Sprintf("%d days on, %d days off; %s in %s", schedule.DaysOn, schedule.DaysOff, strings.Join(schedule.CivilTimes, ", "), schedule.ZoneID)
+		return fmt.Sprintf("%d days on, %d days off, at %s, %s", schedule.DaysOn, schedule.DaysOff, setTimes(schedule.CivilTimes), zoneWords(schedule.ZoneID))
 	default:
-		return "Schedule unavailable"
+		return "No times set"
 	}
+}
+
+// setTimes writes the times of a schedule on the clock the owner chose.
+func setTimes(civilTimes []string) string {
+	written := make([]string, 0, len(civilTimes))
+	for _, civil := range civilTimes {
+		written = append(written, displayClock().Civil(civil))
+	}
+	return strings.Join(written, ", ")
 }
 
 func medicationForecastMessage(forecast medicationcore.CollisionForecast, occurrenceCount, gapCount int) string {
 	var message string
 	switch forecast.Status {
 	case medicationcore.ForecastNotApplicable:
-		message = "As-needed schedules do not create timed occurrences."
+		message = "Taken as needed, so there are no set times to compare."
 	case medicationcore.ForecastCollision:
-		message = fmt.Sprintf("%d of %d covered scheduled occurrences fall inside current predicted sleep windows.", forecast.CollisionCount, forecast.CoveredCount)
+		message = fmt.Sprintf("%d of the next %d doses %s when you are likely to be asleep.", forecast.CollisionCount, forecast.CoveredCount, plural(forecast.CollisionCount, "falls", "fall"))
 	case medicationcore.ForecastNoOverlap:
-		message = fmt.Sprintf("None of %d covered scheduled occurrences fall inside current predicted sleep windows.", forecast.CoveredCount)
+		message = fmt.Sprintf("None of the next %d %s when you are likely to be asleep.", forecast.CoveredCount, plural(forecast.CoveredCount, "dose falls", "doses falls"))
 	default:
 		if occurrenceCount == 0 && gapCount == 0 {
-			message = "No scheduled occurrences fall in the next 14 civil days."
+			message = "No doses are set for the next 14 days."
 		} else if occurrenceCount == 0 {
-			message = "No occurrence is generated for the reported nonexistent civil time; scheduled times remain unchanged."
+			message = "The clocks go forward and skip the only time set. Your set times are unchanged."
 		} else if forecast.OutsideHorizonCount > 0 {
-			message = "Current rhythm coverage does not extend to these scheduled occurrences; their times remain unchanged."
+			message = "The forecast does not reach these doses yet."
 		} else {
-			message = "Current rhythm forecast is unavailable; scheduled times remain unchanged."
+			message = "There is no forecast to compare these times with just now."
 		}
 	}
 	if forecast.OutsideHorizonCount > 0 && forecast.CoveredCount > 0 {
-		message += fmt.Sprintf(" %d later %s outside the current forecast horizon.", forecast.OutsideHorizonCount, plural(forecast.OutsideHorizonCount, "occurrence is", "occurrences are"))
+		message += fmt.Sprintf(" %d later %s after the forecast ends.", forecast.OutsideHorizonCount, plural(forecast.OutsideHorizonCount, "dose comes", "doses come"))
 	}
 	return message
 }
@@ -795,33 +804,33 @@ func medicationEventDTO(
 		estimate = &state.Estimate
 	}
 	relative := medicationcore.ResolveRelativeTiming(instant, anchors, estimate)
-	wakeRelation := "No prior recorded wake"
-	sleepRelation := "No comparable sleep window"
+	wakeRelation := medicationcore.NoWakingBefore
+	sleepRelation := medicationcore.NoSleepToCompare
 	sleepRelationKind := "unavailable"
 	confidence := confidenceTitle(relative.Confidence.Level)
 	if confidence == "Low" && relative.Confidence.Level == domain.ConfidenceUnknown {
 		confidence = "Unknown"
 	}
 	if interval, found := sleepIndex.containing(event.DoseAt); found {
-		wakeRelation = "Inside a recorded sleep interval"
-		sleepRelation = "Inside a recorded sleep interval"
+		wakeRelation = medicationcore.DuringRecordedSleep
+		sleepRelation = medicationcore.DuringRecordedSleep
 		sleepRelationKind = "observed"
 		confidence = confidenceTitle(medicationEvidenceConfidence(interval.StartEvidence).Level)
 	} else {
 		if relative.TimeSinceWake != nil {
-			wakeRelation = compactMedicationDuration(*relative.TimeSinceWake) + " after recorded wake"
+			wakeRelation = medicationcore.AfterWaking(*relative.TimeSinceWake, compactMedicationDuration)
 		}
 		if nextSleep, found := sleepIndex.next(event.DoseAt); found {
-			sleepRelation = compactMedicationDuration(nextSleep.Interval.Start.UTC.Sub(event.DoseAt)) + " before next recorded sleep"
+			sleepRelation = medicationcore.BeforeNextSleep(nextSleep.Interval.Start.UTC.Sub(event.DoseAt), compactMedicationDuration)
 			sleepRelationKind = "observed"
 			confidence = confidenceTitle(medicationEvidenceConfidence(nextSleep.StartEvidence).Level)
 		} else if estimate != nil {
 			if predictedSleepContains(*estimate, event.DoseAt) {
-				sleepRelation = "Inside a predicted sleep window"
+				sleepRelation = medicationcore.DuringLikelySleep
 				sleepRelationKind = "predicted"
 				confidence = confidenceTitle(estimate.Confidence.Level)
 			} else if relative.TimeBeforePredictedSleep != nil {
-				sleepRelation = compactMedicationDuration(*relative.TimeBeforePredictedSleep) + " before predicted sleep"
+				sleepRelation = medicationcore.BeforeLikelySleep(*relative.TimeBeforePredictedSleep, compactMedicationDuration)
 				sleepRelationKind = "predicted"
 				confidence = confidenceTitle(estimate.Confidence.Level)
 			}
@@ -866,7 +875,7 @@ func medicationEventValues(doseLocal, rawZoneID, rawStatus, rawNote string, now 
 		return time.Time{}, "", "", "", fmt.Errorf("dose time: %w", err)
 	}
 	if doseAt.UTC().After(now.UTC().Add(5 * time.Minute)) {
-		return time.Time{}, "", "", "", errors.New("medication events cannot be logged in the future")
+		return time.Time{}, "", "", "", errors.New("A dose cannot be in the future.")
 	}
 	status := strings.TrimSpace(rawStatus)
 	if status != storage.MedicationEventTaken && status != storage.MedicationEventSkipped {
@@ -874,7 +883,7 @@ func medicationEventValues(doseLocal, rawZoneID, rawStatus, rawNote string, now 
 	}
 	note := strings.TrimSpace(rawNote)
 	if len(note) > 500 {
-		return time.Time{}, "", "", "", errors.New("medication event note must be 500 characters or fewer")
+		return time.Time{}, "", "", "", errors.New("Keep the note to 500 characters.")
 	}
 	return doseAt.UTC(), zoneID, status, note, nil
 }

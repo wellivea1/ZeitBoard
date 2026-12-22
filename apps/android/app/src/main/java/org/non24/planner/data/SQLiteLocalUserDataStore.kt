@@ -179,9 +179,9 @@ internal class SQLiteLocalUserDataStore(
                     require(validSyncId(correction.id) && correction.supersedesCorrectionIds.all(::validSyncId))
                 }
                 val current = db.rawQuery("SELECT id FROM sleep_corrections WHERE target_episode_id = ? ORDER BY sequence DESC LIMIT 1", arrayOf(correction.targetEpisodeId)).use { if (it.moveToFirst()) it.getString(0) else null }
-                require(correction.supersedesCorrectionIds == listOfNotNull(current)) { "Review the latest local correction before saving." }
+                require(correction.supersedesCorrectionIds == listOfNotNull(current)) { "This night changed meanwhile. Reload it before you save." }
                 val erased = db.rawQuery("SELECT 1 FROM erased_health_sources WHERE observation_id = ?", arrayOf(SyncContract.observationId(correction.targetLogicalSourceId))).use { it.moveToFirst() }
-                check(!erased) { "The source was erased." }
+                check(!erased) { "That night has been deleted." }
                 db.insertOrThrow(CORRECTIONS_TABLE, null, correction.toContentValues())
                 db.setTransactionSuccessful()
             } finally { db.endTransaction() }

@@ -13,7 +13,7 @@ import org.non24.planner.domain.TimeWindow
 // What the Now dial draws, worked out apart from the drawing so it can be
 // tested: the next 24 hours as three states, the recorded nights inside them,
 // and the words around the dial. The states are the ones the desktop draws —
-// likely asleep, likely awake, and uncertain where the model cannot say which
+// likely asleep, likely awake, and uncertain where the forecast cannot say which
 // side of a boundary an instant is on.
 
 internal enum class DialState { ASLEEP, UNCERTAIN, AWAKE }
@@ -39,10 +39,15 @@ internal data class ForecastPair(val sleep: TimeWindow, val waking: TimeWindow)
  * windows overlap on purpose: an instant inside both is one the model cannot
  * place, so it is uncertain rather than whichever window was drawn last.
  * Instants in neither are left out.
+ *
+ * [wakingUntil] is where the server says the waking stretch under way stops
+ * being likely. A forecast's waking window is the one after its sleep, so the
+ * hours before the first sleep have none of their own; this gives them one,
+ * and with it the first sleep begins in a range, as every later one does.
  */
-internal fun dialSegments(forecasts: List<ForecastPair>, from: Instant, to: Instant): List<DialSegment> {
+internal fun dialSegments(forecasts: List<ForecastPair>, from: Instant, to: Instant, wakingUntil: Instant? = null): List<DialSegment> {
     val sleeps = forecasts.map { it.sleep }
-    val wakes = forecasts.map { it.waking }
+    val wakes = forecasts.map { it.waking } + listOfNotNull(wakingUntil?.takeIf { it.isAfter(from) }?.let { TimeWindow(from, it) })
     val bounds = (sleeps + wakes)
         .flatMap { listOf(it.start, it.end) }
         .plus(listOf(from, to))
@@ -86,7 +91,13 @@ internal fun snapshotPairs(onset: TimeWindow, wake: TimeWindow): List<ForecastPa
     return listOf(ForecastPair(sleep, before), ForecastPair(sleep, after))
 }
 
-internal data class SleepAhead(val onset: DialSegment?, val wake: DialSegment?)
+/**
+ * [begins] is the earliest the sleep may begin. It matters when there is no
+ * onset band: a sleep that has not begun and has no band before it is one the
+ * forecast gives only an earliest time for, and calling it "this sleep" would
+ * say the person is asleep when they are not.
+ */
+internal data class SleepAhead(val onset: DialSegment?, val wake: DialSegment?, val begins: Instant? = null)
 
 /**
  * The uncertain band in which the next sleep is likely to begin, and the one
@@ -101,7 +112,7 @@ internal fun sleepAhead(segments: List<DialSegment>): SleepAhead {
         ?.takeIf { it.state == DialState.UNCERTAIN && it.end == night.start }
     val wake = segments.getOrNull(asleep + 1)
         ?.takeIf { it.state == DialState.UNCERTAIN && it.start == night.end }
-    return SleepAhead(onset, wake)
+    return SleepAhead(onset, wake, night.start)
 }
 
 internal data class LeadPart(val text: String, val strong: Boolean = false)
@@ -138,12 +149,21 @@ internal fun betweenClocks(start: Instant, end: Instant, zone: ZoneId, use24Hour
     return clock(a, use24HourTime, withPeriod = !samePeriod) to clock(b, use24HourTime)
 }
 
-/** "tonight", "tomorrow", "on Saturday": the day a moment falls on, for a sentence. */
+/**
+ * "tonight", "tomorrow", "on Saturday": the day a moment falls on, for a
+ * sentence, as the computer says it (relativeTime.ts). Tonight is this evening
+ * from six and the small hours after it, though the calendar calls those
+ * tomorrow; in the small hours it is the night under way.
+ */
 internal fun dayInSentence(instant: Instant, now: Instant, zone: ZoneId): String {
     val day = instant.atZone(zone)
-    val offset = ChronoUnit.DAYS.between(now.atZone(zone).toLocalDate(), day.toLocalDate())
+    val here = now.atZone(zone)
+    val offset = ChronoUnit.DAYS.between(here.toLocalDate(), day.toLocalDate())
+    val pastMidnight = here.hour < 5
+    val tonight = if (day.hour < 5) offset == (if (pastMidnight) 0L else 1L) else offset == 0L && day.hour >= 18 && !pastMidnight
+    if (tonight) return "tonight"
     return when (offset) {
-        0L -> if (day.hour >= 17) "tonight" else "today"
+        0L -> "today"
         1L -> "tomorrow"
         -1L -> "yesterday"
         else -> "on " + DateTimeFormatter.ofPattern("EEEE", Locale.getDefault()).format(day)
@@ -167,7 +187,8 @@ internal fun leadParts(ahead: SleepAhead, now: Instant, zone: ZoneId, use24HourT
         parts += LeadPart(c, strong = true)
         parts += LeadPart(" and ")
         parts += LeadPart(d, strong = true)
-        parts += LeadPart(" ${dayInSentence(band.start, now, zone)}.")
+        // By its later end: waking between 4:00 and 8:00 AM is tomorrow's, not tonight's.
+        parts += LeadPart(" ${dayInSentence(band.end, now, zone)}.")
     }
     if (onset != null) {
         val start = roundToFive(onset.start)
@@ -183,6 +204,11 @@ internal fun leadParts(ahead: SleepAhead, now: Instant, zone: ZoneId, use24HourT
             parts += LeadPart(b, strong = true)
         }
         parts += LeadPart(" ${dayInSentence(onset.start, now, zone)}")
+        if (wake != null) wakeClause(", and you will probably wake between ") else parts += LeadPart(".")
+    } else if (ahead.begins != null && ahead.begins.isAfter(now.plusSeconds(300))) {
+        parts += LeadPart("Sleep is likely to begin after ")
+        parts += LeadPart(clock(roundToFive(ahead.begins).atZone(zone), use24HourTime), strong = true)
+        parts += LeadPart(" ${dayInSentence(ahead.begins, now, zone)}")
         if (wake != null) wakeClause(", and you will probably wake between ") else parts += LeadPart(".")
     } else if (wake != null) {
         wakeClause("This sleep is likely to end between ")

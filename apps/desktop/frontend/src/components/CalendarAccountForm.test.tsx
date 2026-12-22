@@ -83,7 +83,7 @@ describe("CalendarAccountForm", () => {
             refuse = reject;
           }),
       ),
-      CancelCalendarSignIn: vi.fn(async () => refuse("signing in was cancelled")),
+      CancelCalendarSignIn: vi.fn(async () => refuse("Signing in was cancelled.")),
     });
     openAccountTab();
 
@@ -170,7 +170,7 @@ describe("CalendarAccountForm", () => {
         }),
     );
     const cancel = vi.fn(async () => {
-      refuse("signing in was cancelled");
+      refuse("Signing in was cancelled.");
     });
     desktop({
       GetCalendarAccounts: async () => [],

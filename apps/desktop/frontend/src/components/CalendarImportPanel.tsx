@@ -83,7 +83,7 @@ function CalendarFileForm({
           onChange={onChoose}
         />
       </label>
-      {file && <small>{file.fileName} · stays on this device</small>}
+      {file && <small>{file.fileName} · stays on this computer</small>}
       <div className="calendar-import-actions">
         <button
           className="button secondary compact"
@@ -134,7 +134,7 @@ function CalDAVForm({
   return (
     <div className="calendar-import-form" role="tabpanel">
       <label>
-        <span>Collection URL</span>
+        <span>Calendar address</span>
         <input
           type="url"
           value={fields.endpoint}
@@ -353,12 +353,12 @@ export function CalendarImportPanel({
     }
     if (!selected.name.toLowerCase().endsWith(".ics")) {
       setFile(null);
-      setError("Select an .ics calendar file.");
+      setError("Choose a calendar file, ending in .ics.");
       return;
     }
     if (selected.size > maxCalendarFileBytes) {
       setFile(null);
-      setError("Calendar files must be 8 MiB or smaller.");
+      setError("That file is larger than 8 MB, more than ZeitBoard imports at once.");
       return;
     }
     void selected.text().then(
@@ -369,7 +369,7 @@ export function CalendarImportPanel({
       },
       () => {
         if (fileReadVersion.current === version) {
-          setError("The selected file could not be read.");
+          setError("That file could not be read.");
         }
       },
     );
@@ -396,7 +396,9 @@ export function CalendarImportPanel({
       },
       (reason: unknown) => {
         setBusy(false);
-        setError(reason instanceof Error ? reason.message : "Calendar file import failed.");
+        setError(
+          reason instanceof Error ? reason.message : "The calendar could not be added. Try again.",
+        );
       },
     );
   };
@@ -421,7 +423,9 @@ export function CalendarImportPanel({
       (reason: unknown) => {
         setBusy(false);
         setCalDAV((current) => ({ ...current, password: "" }));
-        setError(reason instanceof Error ? reason.message : "CalDAV import failed.");
+        setError(
+          reason instanceof Error ? reason.message : "The calendar could not be added. Try again.",
+        );
       },
     );
   };
@@ -433,7 +437,7 @@ export function CalendarImportPanel({
       ref={panelRef}
     >
       <h3 id="calendar-import-title">{refill ? `Refresh ${refill.label}` : "Add a calendar"}</h3>
-      <div className="calendar-import-tabs" role="tablist" aria-label="Calendar source type">
+      <div className="calendar-import-tabs" role="tablist" aria-label="Where the calendar is">
         <button
           type="button"
           role="tab"
@@ -469,7 +473,7 @@ export function CalendarImportPanel({
       </div>
 
       {!available && (
-        <p className="inline-notice">Adding a calendar needs the ZeitBoard desktop app.</p>
+        <p className="inline-notice">Calendars are added in the ZeitBoard app, not in a preview.</p>
       )}
 
       {mode === "file" && (

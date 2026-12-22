@@ -7,9 +7,12 @@ import (
 	"time"
 )
 
-// Freshness thresholds from docs/portal-design.md section 1. Past StaleAfter
-// the page says so; past UnavailableAfter it stops making a current-state
-// claim entirely rather than presenting an old "awake now".
+// Freshness thresholds from docs/portal-design.md section 1, for a snapshot
+// published without deadlines of its own: past StaleAfter the page says so,
+// and past UnavailableAfter it stops making a current-state claim entirely
+// rather than presenting an old "awake now". A snapshot made from the shared
+// freshness policy carries its own two instants, which follow the forecast
+// (ADR-0071), and the page keeps to those.
 const (
 	StaleAfter       = 6 * time.Hour
 	UnavailableAfter = 24 * time.Hour
@@ -21,12 +24,12 @@ const (
 const Qualifier = "This is an estimate from recent patterns. It is often off by about 2 hours, and sometimes more."
 
 // NoticeNotMedical keeps the public surface's purpose unambiguous.
-const NoticeNotMedical = "This page shows scheduling availability only. It is not medical information and does not describe any health condition."
+const NoticeNotMedical = "This page only shows when someone is likely to be available. It is not medical information, and says nothing about their health."
 
 // NoticeWithDoses replaces it on a link that also shows doses logged as
 // skipped (ADR-0058). That page cannot claim to hold no medical information,
 // so it says what else it shows, and still claims nothing about a condition.
-const NoticeWithDoses = "This page shows scheduling availability and, by its owner's choice, when they logged a dose as skipped. It is not medical advice and does not describe any health condition."
+const NoticeWithDoses = "This page shows when someone is likely to be available and, by their own choice, when they logged a dose as skipped. It is not medical advice, and does not say what the dose was or what it is for."
 
 // AvailabilityView is the rendered form of a Snapshot. Every string here is
 // derived from the allowlisted snapshot; none of it reaches back into private
@@ -56,6 +59,58 @@ type AvailabilityView struct {
 	// (ADR-0058). They do not depend on the forecast, so they are shown
 	// whatever it says.
 	Doses DosesView
+
+	// Reported is the status the owner reported, when the link may show one
+	// and one stands. It leads the page.
+	Reported *ReportedView
+}
+
+// ReportedView is a status the owner reported, in the page's words. It
+// leads the page, above the forecast, and is marked as the owner's own word.
+type ReportedView struct {
+	Headline string
+	Detail   string
+}
+
+// buildReported words the reported status that stands at now, or nothing.
+// It is read against the clock here, when the page is drawn, so a status
+// lapses on the page at the minute it was set to, with nobody refreshing
+// anything on the owner's side.
+func buildReported(snapshot Snapshot, now time.Time) *ReportedView {
+	reported := snapshot.Reported
+	if reported == nil || !reported.ExpiresAt.After(now) || reported.ReportedAt.After(now) {
+		return nil
+	}
+	said := "They said so " + describeAgo(now.Sub(reported.ReportedAt)) + "."
+	switch reported.Status {
+	case presenceTryingToSleep:
+		return &ReportedView{Headline: "Trying to sleep", Detail: said + " This is what they reported, not a forecast."}
+	case presenceAwake:
+		return &ReportedView{Headline: "Awake", Detail: said + " Being awake does not mean being free to answer."}
+	case presenceDoNotDisturb:
+		return &ReportedView{Headline: "Do not disturb", Detail: "They asked not to be disturbed " + describeAgo(now.Sub(reported.ReportedAt)) + "."}
+	case StatusUnavailable:
+		return &ReportedView{Headline: "Not a good time right now", Detail: "They have asked not to be contacted for now."}
+	default:
+		return nil
+	}
+}
+
+// describeAgo says how long ago something was said, to the minute, then the
+// hour: "just now", "12 minutes ago", "3 hours ago".
+func describeAgo(age time.Duration) string {
+	switch minutes := int(age.Minutes()); {
+	case minutes < 1:
+		return "just now"
+	case minutes == 1:
+		return "a minute ago"
+	case minutes < 60:
+		return fmt.Sprintf("%d minutes ago", minutes)
+	case minutes < 120:
+		return "an hour ago"
+	default:
+		return fmt.Sprintf("%d hours ago", minutes/60)
+	}
 }
 
 // DosesView is what a link with the skipped-doses grant shows.
@@ -129,6 +184,10 @@ func BuildView(snapshot Snapshot, now time.Time) AvailabilityView {
 	}
 	now = now.UTC()
 	view.Doses = buildDoses(snapshot, now)
+	// A reported status does not depend on the forecast, so it is set before
+	// the rules that withhold the forecast: old sleep records are no reason to
+	// hide what the owner said ten minutes ago.
+	view.Reported = buildReported(snapshot, now)
 	if view.Doses.Shared {
 		view.Notice = NoticeWithDoses
 	}
@@ -148,21 +207,24 @@ func BuildView(snapshot Snapshot, now time.Time) AvailabilityView {
 	case snapshot.Status == StatusRefused:
 		view.Unavailable = true
 		view.Headline = "Availability cannot be estimated right now"
-		view.Detail = "There is not enough recent, consistent history to estimate a waking pattern. You can still reach out and agree on a time directly."
+		view.Detail = "There is not enough to go by just now. You can still reach out and agree on a time directly."
 		return view
 	case snapshot.Status == StatusInsufficientData || len(snapshot.Windows) == 0:
 		view.Unavailable = true
-		view.Headline = "Availability is not being shared right now"
-		view.Detail = "This link does not currently show waking windows."
+		// Nothing here is the link's doing: the grant stands, and the evidence
+		// is too old or too thin to claim a current state. Saying "this link
+		// does not show" sent the owner to check permissions that were fine.
+		view.Headline = "When they are likely awake is not known right now"
+		view.Detail = "This link is working. You can still reach out and agree on a time directly."
 		return view
-	case age >= UnavailableAfter:
+	case snapshot.withheld(now):
 		view.Unavailable = true
 		view.Headline = "This availability is out of date"
-		view.Detail = "The last update is more than a day old, so it is not shown. An out-of-date estimate is worse than none."
+		view.Detail = "The last update is too old to go by, so it is not shown."
 		return view
 	}
 
-	view.Stale = age >= StaleAfter
+	view.Stale = snapshot.cautionDue(now)
 	location := windowLocation(snapshot.Windows[0].ZoneID)
 	view.ZoneLabel = zoneLabel(snapshot.Windows[0].ZoneID, now.In(location))
 
@@ -175,19 +237,19 @@ func BuildView(snapshot Snapshot, now time.Time) AvailabilityView {
 		if current {
 			view.LikelyAwake = true
 		}
-		// A window already in progress is shown from now, so the page never
-		// implies knowledge about a past the visitor cannot use. This runs at
-		// render rather than at materialization, where it was only correct for
-		// the instant the snapshot happened to be written.
-		displayStart := window.StartAt
-		if displayStart.Before(now) {
-			displayStart = now
+		start, end := writtenWindow(window)
+		shown := WindowView{DayLabel: describeDay(start, now, location), RangeLabel: describeRange(start, end, location)}
+		if current {
+			// Already under way, a window says only when it ends: its start is
+			// past, which a visitor cannot use. This runs at render rather than
+			// at materialization, where it was only correct for the instant the
+			// snapshot happened to be written.
+			if !end.After(now) {
+				end = window.EndAt
+			}
+			shown = WindowView{DayLabel: describeDay(now, now, location), RangeLabel: describeEnd(now, end, location), Current: true}
 		}
-		upcoming = append(upcoming, WindowView{
-			DayLabel:   describeDay(displayStart, now, location),
-			RangeLabel: describeRange(displayStart, window.EndAt, location),
-			Current:    current,
-		})
+		upcoming = append(upcoming, shown)
 	}
 	view.Windows = upcoming
 	view.Figure = buildFigure(snapshot.Windows, snapshot.HorizonEnd, now, location)
@@ -195,18 +257,20 @@ func BuildView(snapshot Snapshot, now time.Time) AvailabilityView {
 	switch {
 	case view.LikelyAwake:
 		view.Headline = "Likely awake right now"
-		view.Detail = "Based on recent patterns, this is probably a reachable time."
+		// Awake is all the records can say. Whether this is a good time to call
+		// is the owner's to say, and nothing here knows it.
+		view.Detail = "Based on recent sleep records. Being awake does not mean being free to answer."
 	case len(upcoming) > 0:
 		view.Headline = "Likely not awake right now"
-		view.Detail = fmt.Sprintf("The next likely waking window starts %s.", lowerFirst(upcoming[0].DayLabel)+" at "+startOnly(snapshot.Windows, now, location))
+		view.Detail = fmt.Sprintf("They are next likely to be awake %s.", lowerFirst(upcoming[0].DayLabel)+" from "+startOnly(snapshot.Windows, now, location))
 	default:
 		view.Unavailable = true
 		view.Headline = "Availability is not being shared right now"
-		view.Detail = "There are no upcoming waking windows to show."
+		view.Detail = "There is nothing to show yet."
 	}
 
 	if view.Stale {
-		view.Detail += " This estimate has not refreshed recently, so treat it with extra caution."
+		view.Detail += " This has not been updated for a while, so take it with care."
 	}
 	return view
 }
@@ -264,14 +328,16 @@ func nextChange(snapshot Snapshot, now time.Time) time.Time {
 		consider(window.StartAt)
 		consider(window.EndAt)
 	}
-	if !snapshot.GeneratedAt.IsZero() {
-		consider(snapshot.GeneratedAt.Add(StaleAfter))
-		consider(snapshot.GeneratedAt.Add(UnavailableAfter))
-	}
+	cautionAt, withheldAt := snapshot.deadlines()
+	consider(cautionAt)
+	consider(withheldAt)
 	if snapshot.DosesShared {
 		for _, dose := range snapshot.SkippedDoses {
 			consider(dose.At.Add(SkippedDoseWindow))
 		}
+	}
+	if snapshot.Reported != nil {
+		consider(snapshot.Reported.ExpiresAt)
 	}
 	return next
 }
@@ -349,7 +415,8 @@ func zoneLabel(zoneID string, local time.Time) string {
 func startOnly(windows []Window, now time.Time, location *time.Location) string {
 	for _, window := range windows {
 		if window.EndAt.After(now) && window.StartAt.After(now) {
-			return formatClock(window.StartAt.In(location))
+			start, _ := writtenWindow(window)
+			return formatClock(start.In(location))
 		}
 	}
 	return "an unknown time"
@@ -402,6 +469,32 @@ func daysBetween(from, to time.Time) int {
 	return int(toDay.Sub(fromDay).Hours() / 24)
 }
 
+// forecastStep is how finely the page writes the forecast's times. To the
+// minute, they would claim the exactness the page goes on to deny.
+const forecastStep = 15 * time.Minute
+
+// writtenWindow is when a window is written as starting and ending: at the
+// quarter hours inside it, so the page never offers waking time the forecast
+// does not. One too short to hold two of them is written as it is.
+func writtenWindow(window Window) (start, end time.Time) {
+	start = window.StartAt.Add(forecastStep - 1).Truncate(forecastStep)
+	end = window.EndAt.Truncate(forecastStep)
+	if !end.After(start) {
+		return window.StartAt, window.EndAt
+	}
+	return start, end
+}
+
+// describeEnd is the end of what is already under way: "Until 5:00 PM", or
+// "Until 1:00 AM on Thu, Dec 24".
+func describeEnd(now, end time.Time, location *time.Location) string {
+	localEnd := end.In(location)
+	if daysBetween(now.In(location), localEnd) == 0 {
+		return "Until " + formatClock(localEnd)
+	}
+	return "Until " + formatClock(localEnd) + " on " + localEnd.Format("Mon, Jan 2")
+}
+
 func describeRange(start, end time.Time, location *time.Location) string {
 	localStart := start.In(location)
 	localEnd := end.In(location)
@@ -425,10 +518,10 @@ func describeFreshness(age time.Duration) string {
 		return fmt.Sprintf("Updated %d minutes ago.", int(age.Minutes()))
 	case age < 2*time.Hour:
 		return "Updated about an hour ago."
-	case age < UnavailableAfter:
+	case age < 48*time.Hour:
 		return fmt.Sprintf("Updated about %d hours ago.", int(age.Hours()))
 	default:
-		return "Last updated more than a day ago."
+		return fmt.Sprintf("Last updated %d days ago.", int(age.Hours()/24))
 	}
 }
 

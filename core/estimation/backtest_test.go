@@ -93,7 +93,7 @@ func TestBacktestCountsAmbiguousGapsAndContinuesOnLaterCleanHistory(t *testing.T
 	if report.Evaluations+report.Refusals != len(sessions)-DefaultConfig().MinimumEpisodes {
 		t.Fatalf("backtest did not account for every holdout: evaluations=%d refusals=%d", report.Evaluations, report.Refusals)
 	}
-	if len(report.RefusalPoints) != report.Refusals || report.RefusalPoints[0].Code != RefusalAmbiguousCycleIndex {
+	if len(report.RefusalPoints) != report.Refusals || report.RefusalPoints[0].Code != RefusalUnsettledRhythm {
 		t.Fatalf("refusal details were not retained: %#v", report.RefusalPoints)
 	}
 }
@@ -194,7 +194,9 @@ func prefixReferenceBacktest(ctx context.Context, estimator RobustEstimator, ses
 			}
 			return BacktestReport{}, selectErr
 		}
-		fit, fitErr := fitOnsetTrend(modelEpisodes)
+		normalized, _ := normalizedConfig(config)
+		model, fitErr := fitOrderedEpisodes(modelEpisodes, modelEpisodes, normalized)
+		fit := model.onset
 		if fitErr != nil {
 			if appendBacktestRefusal(&report, k, full[k].Intervals[0].Interval.Start.UTC, fitErr) {
 				continue
@@ -204,7 +206,7 @@ func prefixReferenceBacktest(ctx context.Context, estimator RobustEstimator, ses
 
 		actual := full[k].Intervals[0].Interval.Start.UTC
 		lastModelOnset := modelEpisodes[len(modelEpisodes)-1].Intervals[0].Interval.Start.UTC
-		horizon, horizonErr := cycleStep(actual.Sub(lastModelOnset))
+		horizon, horizonErr := cycleStep(actual.Sub(lastModelOnset), model.period)
 		if horizonErr != nil {
 			if appendBacktestRefusal(&report, k, actual, horizonErr) {
 				continue

@@ -19,7 +19,7 @@ function fileNote(file: StorageProtectionFile) {
 function encryptionState(encryption: StorageEncryption) {
   if (encryption.pending) {
     return encryption.chosen
-      ? "Windows encrypts the files when ZeitBoard next starts. Quit it from the tray and open it again."
+      ? "Windows encrypts the files when ZeitBoard next starts. Quit it from its icon beside the clock, and open it again."
       : "Windows decrypts the files when ZeitBoard next starts.";
   }
   if (encryption.files > 0 && encryption.encryptedFiles === encryption.files) {

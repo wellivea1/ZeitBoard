@@ -31,8 +31,8 @@ function MedicationErasurePanel({
       onCancel={onCancel}
     >
       <p>
-        This deletes it, every dose recorded for it and every correction from this computer. To stop
-        using it but keep its history, archive it instead.
+        This deletes it and every dose recorded for it, on all your devices. To stop using it but
+        keep its history, archive it instead.
       </p>
     </ConfirmDelete>
   );
@@ -65,12 +65,11 @@ function MedicationEditor({
       aria-label="Edit medication"
     >
       <header>
-        <p className="section-kicker">Revision {medication.revision}</p>
-        <h2>Edit private label</h2>
+        <h2>Edit medication</h2>
       </header>
       <form className="medication-definition-form" onSubmit={onSave}>
         <label>
-          <span>Label</span>
+          <span>Name</span>
           <input
             value={medication.label}
             maxLength={120}
@@ -88,7 +87,7 @@ function MedicationEditor({
           />
         </label>
         <label>
-          <span>Strength label</span>
+          <span>Strength</span>
           <input
             value={medication.strengthLabel ?? ""}
             maxLength={80}
@@ -103,12 +102,12 @@ function MedicationEditor({
             disabled={busy}
             onChange={(event) => onChange({ ...medication, active: event.target.checked })}
           />
-          <span>Available in quick log</span>
+          <span>Offer it when I record a dose</span>
         </label>
         <fieldset className="medication-start-fields">
-          <legend>Recorded start marker (optional)</legend>
+          <legend>When you started it (optional)</legend>
           <label>
-            <span>Local date and time</span>
+            <span>Date and time</span>
             <input
               type="datetime-local"
               value={medication.startedLocal ?? ""}
@@ -117,7 +116,7 @@ function MedicationEditor({
             />
           </label>
           <label>
-            <span>IANA time zone</span>
+            <span>Time zone</span>
             <input
               value={medication.startedZoneId ?? ""}
               disabled={busy || !medication.startedLocal}
@@ -126,8 +125,8 @@ function MedicationEditor({
             />
           </label>
           <small>
-            Used for descriptive before/after rhythm context. A start marker does not establish a
-            medication effect.
+            Used in a report, to show your sleep before and after. That does not show what caused a
+            change.
           </small>
           {medication.startedLocal && (
             <button
@@ -142,7 +141,7 @@ function MedicationEditor({
                 })
               }
             >
-              Clear start marker
+              Clear the start
             </button>
           )}
         </fieldset>
@@ -155,7 +154,7 @@ function MedicationEditor({
             type="submit"
             disabled={busy || !medication.label.trim()}
           >
-            Save revision
+            Save changes
           </button>
         </div>
       </form>
@@ -184,6 +183,7 @@ export function MedicationSetupPanel({
   const [editing, setEditing] = useState<MedicationDefinition | null>(null);
   const [schedulingID, setSchedulingID] = useState("");
   const [erasing, setErasing] = useState<MedicationDefinition | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
   const scheduling =
     medications.find((medication) => medication.medicationId === schedulingID) ?? null;
 
@@ -219,7 +219,7 @@ export function MedicationSetupPanel({
   };
 
   return (
-    <section className="medication-definition-rail" aria-label="Medication definitions">
+    <section className="medication-definition-rail" aria-label="Your medications">
       <section className="medication-rail-section" aria-labelledby="medication-list-title">
         <div className="plan-section-head">
           <h2 id="medication-list-title">
@@ -227,7 +227,9 @@ export function MedicationSetupPanel({
           </h2>
         </div>
         {medications.length === 0 ? (
-          <p className="medication-rail-empty">Add a label to enable quick logging.</p>
+          <p className="medication-rail-empty">
+            None yet. Name one below. The name stays on your own devices and server.
+          </p>
         ) : (
           <div className="medication-definition-list">
             {medications.map((medication) => (
@@ -238,10 +240,10 @@ export function MedicationSetupPanel({
                 </div>
                 <p>{medication.detailLabel}</p>
                 <small>
-                  {medication.schedule?.summary ?? "No schedule"} · {medication.eventCount}{" "}
+                  {medication.schedule?.summary ?? "No set times"} · {medication.eventCount}{" "}
                   {medication.eventCount === 1 ? "dose recorded" : "doses recorded"}
                 </small>
-                {medication.startedLabel && <small>Start marker: {medication.startedLabel}</small>}
+                {medication.startedLabel && <small>Started {medication.startedLabel}</small>}
                 <div className="medication-row-actions">
                   <button
                     className="text-button"
@@ -273,7 +275,7 @@ export function MedicationSetupPanel({
                     className="text-button"
                     type="button"
                     disabled={busy}
-                    aria-label={`${medication.active ? "Archive" : "Reactivate"} ${medication.label}`}
+                    aria-label={`${medication.active ? "Archive" : "Bring back"} ${medication.label}`}
                     onClick={() =>
                       void onUpdate({
                         medicationId: medication.medicationId,
@@ -287,7 +289,7 @@ export function MedicationSetupPanel({
                       }).catch(() => undefined)
                     }
                   >
-                    {medication.active ? "Archive" : "Reactivate"}
+                    {medication.active ? "Archive" : "Bring back"}
                   </button>
                   <button
                     className="text-button danger"
@@ -337,17 +339,23 @@ export function MedicationSetupPanel({
           onCancel={() => setErasing(null)}
         />
       )}
-      <details className="medication-rail-section medication-add fold">
+      {/* With none listed, adding one is the only thing to do here, so the
+          form is already open. */}
+      <details
+        className="medication-rail-section medication-add fold"
+        open={medications.length === 0 || addOpen}
+        onToggle={(event) => setAddOpen(event.currentTarget.open)}
+      >
         <summary>Add a medication</summary>
         <form className="medication-definition-form" aria-label="Add medication" onSubmit={add}>
           <label>
-            <span>Label</span>
+            <span>Name</span>
             <input
               value={draft.label}
               maxLength={120}
               autoComplete="off"
               disabled={!available || busy}
-              placeholder="Your private label"
+              placeholder="Any name you will recognise"
               onChange={(event) =>
                 setDraft((current) => ({ ...current, label: event.target.value }))
               }
@@ -367,7 +375,7 @@ export function MedicationSetupPanel({
               />
             </label>
             <label>
-              <span>Strength label</span>
+              <span>Strength</span>
               <input
                 value={draft.strengthLabel}
                 maxLength={80}
@@ -380,8 +388,8 @@ export function MedicationSetupPanel({
             </label>
           </div>
           <small>
-            The label is kept on this computer, and synced only to your own server if you turn sync
-            on. No schedule is inferred from it.
+            The name is kept on this computer, and on your own server if you connect one. ZeitBoard
+            works nothing out from it.
           </small>
           <button
             className="button primary compact"

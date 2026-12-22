@@ -340,18 +340,45 @@ function Test-ZbCommand {
     $null -ne (Get-Command $Name -ErrorAction SilentlyContinue)
 }
 
+function Test-ZbGoVersion {
+    # Whether `go version` named Go 1.26 at the pinned patch or a later one.
+    # Security fixes come in patch releases, so an older patch is not enough.
+    param([string]$Reported, [Parameter(Mandatory)][string]$Pinned)
+    if ($Pinned -notmatch '^go1\.26\.([0-9]+)$') { throw "Unexpected Go pin: $Pinned" }
+    $patch = [int]$Matches[1]
+    return ($Reported -match '\bgo1\.26\.([0-9]+)\b') -and ([int]$Matches[1] -ge $patch)
+}
+
+function Get-ZbGoVersion {
+    # Asked from the repository, Go answers with the version it will build with:
+    # go.work names the oldest one allowed, and an older Go fetches that itself
+    # unless it is told not to. It says so on stderr, which is not a failure.
+    param([Parameter(Mandatory)][string]$RepoRoot)
+    $previousPreference = $ErrorActionPreference
+    Push-Location -LiteralPath $RepoRoot
+    try {
+        $ErrorActionPreference = 'Continue'
+        return ((& go version 2>&1) | Out-String).Trim()
+    }
+    finally {
+        $ErrorActionPreference = $previousPreference
+        Pop-Location
+    }
+}
+
 function Assert-ZbGo {
-    # .tools\go pin first, then an acceptable system Go, else download the pin.
+    # The .tools pin first, then an acceptable system Go, else download the pin.
     param([switch]$DryRun)
     $paths = Get-ZbPaths
-    $localGoBin = Join-Path $paths.Tools 'go\bin'
+    $pins = Get-ZbPins
+    $localGoBin = Join-Path $paths.Tools (Join-Path $pins.Go.DirName 'bin')
     if (Test-Path (Join-Path $localGoBin 'go.exe')) { Add-ZbToolPath $localGoBin }
     if (Test-ZbCommand 'go') {
-        $v = (& go version) 2>&1 | Out-String
-        if ($v -match 'go1\.26\.') { Write-ZbLog -Level ok -Message "Go $($Matches[0])"; return }
+        $v = Get-ZbGoVersion -RepoRoot $paths.RepoRoot
+        if (Test-ZbGoVersion -Reported $v -Pinned $pins.Go.Version) { Write-ZbLog -Level ok -Message $v; return }
+        Write-ZbLog -Level warn -Message "the Go found cannot build this version; $($pins.Go.Version) is needed"
     }
     if ($DryRun) { Write-ZbLog -Message '[dry-run] would fetch pinned Go'; return }
-    $pins = Get-ZbPins
     $dir = Install-ZbArchivePin -Pin $pins.Go
     Add-ZbToolPath (Join-Path $dir 'bin')
     if (-not (Test-ZbCommand 'go')) { throw 'Go install failed - go not on PATH after extraction.' }

@@ -47,7 +47,7 @@ func ExportOwnedICS(events []Event, generatedAt time.Time) ([]byte, error) {
 		"PRODID:" + productID,
 		"CALSCALE:GREGORIAN",
 		"METHOD:PUBLISH",
-		"X-WR-CALNAME:" + escapeText("ZeitBoard placements"),
+		"X-WR-CALNAME:" + escapeText("Times accepted in ZeitBoard"),
 	}
 	for _, event := range owned {
 		eventLines, err := ownedEventLines(event, generatedAt)

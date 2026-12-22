@@ -81,7 +81,7 @@ func proposalAsks(ctx context.Context, client desktopBackendClient, proposalID s
 	var payload backendProposalPayload
 	if !agentactions.IsScheduleProposal(read.Proposal.ActionID, agentactions.ChatAssistant|agentactions.AnyMCP) ||
 		json.Unmarshal(read.Proposal.Payload, &payload) != nil || len(payload.ScheduleProposals.Proposals) != 1 {
-		return askedTime{}, notAccepted{"That proposal names no single time."}
+		return askedTime{}, notAccepted{"That suggestion does not name one time."}
 	}
 	item := payload.ScheduleProposals.Proposals[0]
 	return askedTime{TaskID: item.TaskID, Start: item.StartAt.UTC(), End: item.EndAt.UTC(), ZoneID: item.ZoneID}, nil
@@ -101,7 +101,7 @@ func (a *App) acceptedTime(ctx context.Context, proposalID string, asked askedTi
 		return storage.ProposalDecisionItem{}, err
 	}
 	if state.Status != "estimated" {
-		return storage.ProposalDecisionItem{}, notAccepted{"There is no current estimate here to plan it against."}
+		return storage.ProposalDecisionItem{}, notAccepted{"There is no forecast just now to check it against."}
 	}
 	zoneID := state.Estimate.AsOf.ZoneID
 	tasks, records, err := store.OpenDomainTasks(ctx, zoneID)
@@ -118,7 +118,7 @@ func (a *App) acceptedTime(ctx context.Context, proposalID string, asked askedTi
 	availability := localPlanningAvailability(state, planningNow)
 	snapshotStart, snapshotEnd, ok := planningSnapshotRange(availability)
 	if !ok {
-		return storage.ProposalDecisionItem{}, notAccepted{"There is no predicted waking time here to plan it in."}
+		return storage.ProposalDecisionItem{}, notAccepted{"The forecast has no waking hours to put it in."}
 	}
 	events, fingerprint, err := store.BusyDomainEvents(ctx, snapshotStart, snapshotEnd, zoneID)
 	if err != nil {
@@ -196,7 +196,7 @@ func planInside(task domain.FlexibleTask, asked askedTime, request scheduling.Re
 	start, startErr := domain.NewZonedInstant(asked.Start, asked.ZoneID)
 	end, endErr := domain.NewZonedInstant(asked.End, asked.ZoneID)
 	if err := errors.Join(startErr, endErr); err != nil {
-		return scheduling.Proposal{}, notAccepted{"That proposal's time cannot be read."}
+		return scheduling.Proposal{}, notAccepted{"That suggestion's time cannot be read."}
 	}
 	task.Constraint.EarliestStart, task.Constraint.LatestFinish, task.Constraint.Deadline = &start, &end, nil
 	request.Task = task

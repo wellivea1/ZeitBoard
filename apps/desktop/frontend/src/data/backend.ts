@@ -16,20 +16,9 @@ function isOverviewData(value: unknown): value is OverviewData {
     ["estimated", "empty", "refused", "unavailable"].includes(candidate.status ?? "") &&
     typeof candidate.empty === "boolean" &&
     typeof candidate.state === "string" &&
-    typeof candidate.stateDetail === "string" &&
     typeof candidate.timeSinceWake === "string" &&
     typeof candidate.nextSleepWindow?.label === "string" &&
-    typeof candidate.nextSleepWindow.uncertainty === "string" &&
-    typeof candidate.drift?.label === "string" &&
-    typeof candidate.drift.direction === "string" &&
-    ["Low", "Medium", "High"].includes(candidate.confidence?.level ?? "") &&
-    typeof candidate.confidence?.reason === "string" &&
-    typeof candidate.usefulTaskWindow?.label === "string" &&
-    typeof candidate.usefulTaskWindow.detail === "string" &&
-    typeof candidate.sharingStatus?.active === "boolean" &&
-    typeof candidate.sharingStatus.label === "string" &&
-    typeof candidate.sharingStatus.detail === "string" &&
-    typeof candidate.updatedLabel === "string"
+    typeof candidate.drift?.label === "string"
   );
 }
 
@@ -39,14 +28,6 @@ function isRecord(value: unknown): value is UnknownRecord {
 
 function asString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value : undefined;
-}
-
-function normalizeConfidence(value: unknown): OverviewData["confidence"]["level"] | undefined {
-  const normalized = asString(value)?.toLowerCase();
-  if (normalized === "low") return "Low";
-  if (normalized === "medium" || normalized === "moderate") return "Medium";
-  if (normalized === "high") return "High";
-  return undefined;
 }
 
 function normalizeStatus(value: unknown): OverviewData["status"] {
@@ -90,28 +71,12 @@ function normalizeWailsOverview(value: unknown): OverviewData | undefined {
   const timeSinceWake = asString(value.timeSinceWake);
   const sleepWindow = asString(value.predictedNextSleepWindow);
   const drift = asString(value.driftEstimate);
-  const confidenceLevel = normalizeConfidence(value.confidence);
-  const usefulTaskWindow = asString(value.nextUsefulTaskWindow);
-  const sharingStatus = asString(value.sharingStatus);
   const status = normalizeStatus(value.status);
   const fixtureMode = value.fixtureMode === true;
-  const source = normalizeSource(value.estimateSource, fixtureMode);
 
-  if (
-    !state ||
-    !timeSinceWake ||
-    !sleepWindow ||
-    !drift ||
-    !confidenceLevel ||
-    !usefulTaskWindow ||
-    !sharingStatus
-  ) {
+  if (!state || !timeSinceWake || !sleepWindow || !drift) {
     return undefined;
   }
-
-  const confidenceReasons = Array.isArray(value.confidenceReasons)
-    ? value.confidenceReasons.filter((reason): reason is string => typeof reason === "string")
-    : [];
 
   return {
     fixtureMode,
@@ -119,40 +84,13 @@ function normalizeWailsOverview(value: unknown): OverviewData | undefined {
     empty: value.empty === true,
     ...(normalizeRefusal(value.refusal) ? { refusal: normalizeRefusal(value.refusal) } : {}),
     state,
-    stateDetail:
-      source === "fixture"
-        ? "Sample projection for interface review"
-        : source === "synced"
-          ? "Synced server estimate from the enrolled backend"
-          : status === "estimated"
-            ? "Local estimate based on recent sleep-wake observations"
-            : "Local estimate is waiting for enough manually entered sleep data",
     timeSinceWake,
-    nextSleepWindow: {
-      label: sleepWindow,
-      uncertainty: "Predicted range includes estimation uncertainty",
-    },
-    drift: {
-      label: drift,
-      direction: drift.trim().startsWith("-")
-        ? "Earlier per observed cycle"
-        : "Later per observed cycle",
-    },
-    confidence: {
-      level: confidenceLevel,
-      reason: confidenceReasons.join(" ") || "Confidence supplied by the local estimation service",
-    },
+    nextSleepWindow: { label: sleepWindow },
+    drift: { label: drift },
     freshness: normalizeFreshness(value.freshness),
-    usefulTaskWindow: {
-      label: usefulTaskWindow,
-      detail: "Proposal from current task constraints and estimated availability",
-    },
-    sharingStatus: {
-      active: !sharingStatus.toLowerCase().includes("no active"),
-      label: sharingStatus,
-      detail: "Trusted views contain only explicitly allowlisted fields",
-    },
-    updatedLabel: asString(value.updatedLabel) ?? "Updated from the local service just now",
+    ...(status === "estimated" && asString(value.forecastNote)
+      ? { forecastNote: asString(value.forecastNote) }
+      : {}),
     ...(status !== "estimated" && normalizeProgress(value.progress)
       ? { progress: normalizeProgress(value.progress) }
       : {}),
@@ -166,7 +104,7 @@ function normalizeFreshness(value: unknown): OverviewData["freshness"] {
   const fallback: OverviewData["freshness"] = {
     state: "withheld",
     reason: "no_evidence",
-    explanation: "This build cannot confirm how recent the underlying records are.",
+    explanation: "ZeitBoard cannot tell how recent your records are.",
     ageLabel: "",
     trusted: false,
   };
@@ -194,7 +132,7 @@ export async function loadOverview(
     const overview = normalizeWailsOverview(result);
     if (overview) {
       if (!overview.fixtureMode && !overview.freshness.trusted && overview.status === "estimated") {
-        overview.state = "Current state uncertain";
+        overview.state = "Not known just now";
       }
       const source = isRecord(result)
         ? normalizeSource(result.estimateSource, overview.fixtureMode)

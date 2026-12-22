@@ -14,9 +14,20 @@ import {
   type SleepImportRow,
 } from "../data/sleepImport";
 import { notifySleepDataChanged } from "../data/sleepDataEvents";
+import { unreadableAnswer } from "../data/wailsBridge";
+import { zoneWords } from "../utils/civilTime";
 
 const maxImportBytes = 8 * 1024 * 1024;
 const importRowsPerPage = 100;
+
+const resultWords: Record<SleepImportRow["status"], string> = {
+  ready: "Ready",
+  duplicate: "Already here",
+  invalid: "Needs fixing",
+  imported: "Imported",
+};
+
+const kindWords: Record<string, string> = { principal: "Main sleep", nap: "Nap" };
 
 type ImportSelection =
   | { kind: "browser"; input: SleepImportInput }
@@ -24,21 +35,21 @@ type ImportSelection =
 
 function ImportCounts({ report }: { report: SleepImportReport }) {
   return (
-    <dl className="sleep-import-counts" aria-label="Import row counts">
+    <dl className="sleep-import-counts" aria-label="What the file holds">
       <div>
-        <dt>Total</dt>
+        <dt>Rows</dt>
         <dd>{report.totalRows}</dd>
       </div>
       <div>
-        <dt>Ready</dt>
+        <dt>Ready to import</dt>
         <dd>{report.readyRows}</dd>
       </div>
       <div>
-        <dt>Duplicates</dt>
+        <dt>Already here</dt>
         <dd>{report.duplicateRows}</dd>
       </div>
       <div>
-        <dt>Invalid</dt>
+        <dt>Need fixing</dt>
         <dd>{report.invalidRows}</dd>
       </div>
       {report.importedRows > 0 && (
@@ -56,18 +67,17 @@ function RowResult({ row }: { row: SleepImportRow }) {
     <tr data-status={row.status}>
       <td>{row.rowNumber}</td>
       <td>
-        <strong>{row.sourceRecordId || "Missing source record id"}</strong>
-        {row.observationId && <small>{row.observationId}</small>}
+        <strong>{row.sourceRecordId || "No source_record_id"}</strong>
       </td>
       <td>
         {row.startLabel && row.endLabel
           ? `${row.startLabel} to ${row.endLabel}`
-          : "No valid interval"}
-        {row.zoneId && <small>{row.zoneId}</small>}
+          : "No times that can be read"}
+        {row.zoneId && <small>{zoneWords(row.zoneId)}</small>}
       </td>
-      <td>{row.classification || "-"}</td>
+      <td>{kindWords[row.classification ?? ""] ?? "-"}</td>
       <td>
-        <span className={`import-row-status ${row.status}`}>{row.status}</span>
+        <span className={`import-row-status ${row.status}`}>{resultWords[row.status]}</span>
         {row.statusDetail && <small>{row.statusDetail}</small>}
         {row.errors.length > 0 && (
           <ul>
@@ -93,7 +103,7 @@ function ImportResults({ report }: { report: SleepImportReport }) {
       <ImportCounts report={report} />
       {report.errors.length > 0 && (
         <div className="sleep-import-document-errors" role="alert">
-          <strong>File errors</strong>
+          <strong>Problems with the file</strong>
           <ul>
             {report.errors.map((error) => (
               <li key={error}>{error}</li>
@@ -103,9 +113,9 @@ function ImportResults({ report }: { report: SleepImportReport }) {
       )}
       {report.rows.length > 0 && (
         <details open={report.invalidRows > 0} className="sleep-import-row-details">
-          <summary>Review all {report.totalRows} row results</summary>
+          <summary>See each of the {report.totalRows} rows</summary>
           {report.rows.length > importRowsPerPage && (
-            <div className="sleep-import-pagination" aria-label="Import result pages">
+            <div className="sleep-import-pagination" aria-label="Pages of rows">
               <span>
                 Rows {firstRow + 1}-{Math.min(firstRow + importRowsPerPage, report.rows.length)} of{" "}
                 {report.rows.length}
@@ -133,9 +143,9 @@ function ImportResults({ report }: { report: SleepImportReport }) {
               <thead>
                 <tr>
                   <th scope="col">Row</th>
-                  <th scope="col">Source record</th>
-                  <th scope="col">Sleep interval</th>
-                  <th scope="col">Class</th>
+                  <th scope="col">Record</th>
+                  <th scope="col">Sleep</th>
+                  <th scope="col">Kind</th>
                   <th scope="col">Result</th>
                 </tr>
               </thead>
@@ -173,7 +183,7 @@ export function SleepImportPanel({
     setError("");
     if (!file) return;
     if (file.size > maxImportBytes) {
-      setError("The selected file exceeds the 8 MiB import limit.");
+      setError("That file is larger than 8 MB, more than ZeitBoard imports at once.");
       return;
     }
     setBusy(true);
@@ -182,7 +192,7 @@ export function SleepImportPanel({
       setSelection({ kind: "browser", input: selected });
       setReport(await previewSleepImport(selected));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not preview the import file.");
+      setError(reason instanceof Error ? reason.message : "That file could not be read.");
       setSelection(null);
     } finally {
       setBusy(false);
@@ -197,11 +207,11 @@ export function SleepImportPanel({
     try {
       const selected = await previewNativeSleepImport();
       if (selected.canceled) return;
-      if (!selected.importToken) throw new Error("Sleep import preview token is missing.");
+      if (!selected.importToken) throw new Error(unreadableAnswer);
       setSelection({ kind: "native", importToken: selected.importToken });
       setReport(selected);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not preview the import file.");
+      setError(reason instanceof Error ? reason.message : "That file could not be read.");
     } finally {
       setBusy(false);
     }
@@ -223,7 +233,9 @@ export function SleepImportPanel({
         await onImported?.();
       }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not import sleep data.");
+      setError(
+        reason instanceof Error ? reason.message : "The sleep could not be imported. Try again.",
+      );
       if (selection.kind === "native") setSelection(null);
     } finally {
       setBusy(false);
@@ -233,17 +245,17 @@ export function SleepImportPanel({
   return (
     <section className="sleep-import-panel" aria-labelledby="sleep-import-title">
       <div className="data-source-section-heading sleep-import-heading">
-        <h2 id="sleep-import-title">Import sleep records</h2>
+        <h2 id="sleep-import-title">Import sleep</h2>
       </div>
       <Notice id="import.how">
         <p>
-          A JSON or CSV file in ZeitBoard&apos;s format. You see what it contains before anything is
-          saved, and a file with any invalid row is not imported.
+          A JSON or CSV file in ZeitBoard&apos;s format. You see what it holds before anything is
+          saved, and nothing is imported while any row needs fixing.
         </p>
         <p>
-          For paper charts, copy them into the CSV template. Each row stays{" "}
-          <code>needs_review</code> until you set it to <code>confirmed_sleep</code> or{" "}
-          <code>confirmed_no_observation</code>; nothing reads handwriting or fills in times.
+          To bring in a paper chart, copy it into the CSV template. In each row, change{" "}
+          <code>needs_review</code> to <code>confirmed_sleep</code>, or to{" "}
+          <code>confirmed_no_observation</code> for a night with nothing written.
         </p>
       </Notice>
       <div className="sleep-import-controls">
@@ -258,7 +270,7 @@ export function SleepImportPanel({
           </button>
         ) : (
           <label className="sleep-import-picker">
-            Sleep records file
+            A file of sleep
             <input
               type="file"
               accept=".json,.csv,application/json,text/csv"

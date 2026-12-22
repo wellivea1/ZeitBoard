@@ -184,7 +184,7 @@ func TestServerRestoreReconcilesMissingRecordsAndRetainsErasure(t *testing.T) {
 	pushes := peer.pushes
 	peer.mu.Unlock()
 	status, err := a.SyncNow()
-	if err != nil || !strings.Contains(status.LastError, "Re-enroll") {
+	if err != nil || !strings.Contains(status.LastError, "set back to an earlier state") {
 		t.Fatal("server rollback was not surfaced")
 	}
 	peer.mu.Lock()

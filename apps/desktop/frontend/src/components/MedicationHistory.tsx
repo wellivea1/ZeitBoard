@@ -27,9 +27,9 @@ function MedicationHistoryPagination({
   if (pageCount <= 1) return null;
 
   return (
-    <nav className="medication-history-pagination" aria-label="Medication event pages">
+    <nav className="medication-history-pagination" aria-label="Pages of doses">
       <span>
-        Events {firstEvent + 1}-{firstEvent + shown} of {eventCount}
+        Doses {firstEvent + 1}-{firstEvent + shown} of {eventCount}
       </span>
       <button
         className="button ghost compact"
@@ -37,7 +37,7 @@ function MedicationHistoryPagination({
         disabled={page === 0}
         onClick={() => onPageChange(Math.max(0, page - 1))}
       >
-        Previous events
+        Newer doses
       </button>
       <button
         className="button ghost compact"
@@ -45,7 +45,7 @@ function MedicationHistoryPagination({
         disabled={page >= pageCount - 1}
         onClick={() => onPageChange(Math.min(pageCount - 1, page + 1))}
       >
-        Next events
+        Older doses
       </button>
     </nav>
   );
@@ -100,16 +100,14 @@ export function MedicationHistory({
         <div>
           <h2 id="medication-history-title">History</h2>
         </div>
-        {history && <span>{total} stored</span>}
+        {history && <span>{total} recorded</span>}
       </header>
       {!history ? (
         <Loading />
       ) : total === 0 ? (
         <div className="medication-history-empty">
-          <strong>No events recorded</strong>
-          <p>
-            Taken and skipped entries will appear here with observed or predicted rhythm context.
-          </p>
+          <strong>No doses recorded yet</strong>
+          <p>Each dose you record shows here, beside when you woke and slept.</p>
         </div>
       ) : (
         <>
@@ -124,9 +122,9 @@ export function MedicationHistory({
           <div className="medication-ledger">
             <div className="medication-ledger-header" aria-hidden="true">
               <span>Status</span>
-              <span>Medication and civil time</span>
-              <span>Rhythm context</span>
-              <span>Record controls</span>
+              <span>Medication and time</span>
+              <span>Beside your sleep</span>
+              <span>Change it</span>
             </div>
             {events.map((item) => (
               <article
@@ -137,8 +135,8 @@ export function MedicationHistory({
               >
                 <div className="medication-ledger-status">
                   <strong>{item.status}</strong>
-                  {item.excluded && <span>Excluded</span>}
-                  {item.scheduled && <small>Scheduled elsewhere</small>}
+                  {item.excluded && <span>Left out</span>}
+                  {item.scheduled && <small>Scheduled dose</small>}
                 </div>
                 <div className="medication-ledger-identity">
                   <strong>{item.medicationLabel}</strong>
@@ -154,10 +152,6 @@ export function MedicationHistory({
                   <div>
                     <dt>{item.sleepRelationKind === "predicted" ? "Forecast" : "Sleep"}</dt>
                     <dd>{item.sleepRelation}</dd>
-                  </div>
-                  <div>
-                    <dt>Confidence</dt>
-                    <dd>{item.confidence}</dd>
                   </div>
                 </dl>
                 <div className="medication-ledger-actions">
@@ -209,7 +203,7 @@ export function MedicationHistory({
             <h3>{editing.medicationLabel}</h3>
           </header>
           <label>
-            <span>Event time</span>
+            <span>When</span>
             <input
               type="datetime-local"
               value={editing.doseLocal}
@@ -251,7 +245,7 @@ export function MedicationHistory({
             </select>
           </label>
           <label className="medication-correction-note">
-            <span>Private note</span>
+            <span>Note (optional)</span>
             <input
               value={editing.note ?? ""}
               maxLength={500}
@@ -274,7 +268,7 @@ export function MedicationHistory({
                 )
               }
             />
-            <span>Corresponds to a schedule recorded elsewhere</span>
+            <span>This was a scheduled dose</span>
           </label>
           <label className="medication-check-row">
             <input
@@ -287,7 +281,7 @@ export function MedicationHistory({
                 )
               }
             />
-            <span>Exclude from adherence summaries without deleting the record</span>
+            <span>Leave it out of reports, without deleting it</span>
           </label>
           <div className="medication-editor-actions">
             <button
@@ -308,7 +302,7 @@ export function MedicationHistory({
       {erasing && (
         <ConfirmDelete
           question={`Delete ${erasing.medicationLabel}, ${erasing.civilTime}, for good?`}
-          action="Delete record"
+          action="Delete dose"
           busy={busy}
           onConfirm={() =>
             void onDelete(erasing.eventId).then(
@@ -318,7 +312,7 @@ export function MedicationHistory({
           }
           onCancel={() => setErasing(null)}
         >
-          <p>Its corrections are deleted with it.</p>
+          <p>The changes made to it are deleted too.</p>
         </ConfirmDelete>
       )}
     </section>

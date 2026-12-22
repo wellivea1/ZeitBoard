@@ -75,7 +75,7 @@ const scheduledResponse = {
       revision: 2,
       scheduleKind: "fixed_clock",
       clinicianRule: "Clinician instruction entered by the user",
-      clinicianRuleAttribution: "Clinician guidance entered verbatim by you",
+      clinicianRuleAttribution: "Your clinician's instructions, as you entered them",
       schedule: {
         kind: "fixed_clock",
         zoneId: "UTC",
@@ -98,7 +98,7 @@ const scheduledResponse = {
               civilTime: "09:00",
               civilLabel: "Thu Jul 23, 9:00 AM UTC",
               status: "inside_predicted_sleep",
-              context: "Inside a current predicted sleep window",
+              context: "You are likely to be asleep",
               confidence: "Medium",
               ambiguous: false,
             },
@@ -108,7 +108,7 @@ const scheduledResponse = {
               civilTime: "09:00",
               civilLabel: "Fri Jul 24, 9:00 AM UTC",
               status: "outside_forecast",
-              context: "Outside the current forecast horizon",
+              context: "After the forecast ends",
               confidence: "Unknown",
               ambiguous: false,
             },
@@ -242,7 +242,7 @@ describe("medication data adapter", () => {
       medications: [
         {
           scheduleKind: "fixed_clock",
-          clinicianRuleAttribution: "Clinician guidance entered verbatim by you",
+          clinicianRuleAttribution: "Your clinician's instructions, as you entered them",
           schedule: {
             reminderEnabled: true,
             forecast: { coveredCount: 1, collisionCount: 1, outsideHorizonCount: 1 },
@@ -278,7 +278,7 @@ describe("medication data adapter", () => {
     });
     await expect(
       addMedication({ label: "Private", form: "", strengthLabel: "" }, {}),
-    ).rejects.toThrow(/desktop service/);
+    ).rejects.toThrow(/ZeitBoard app, not in a preview/);
   });
 
   it("passes mutations through named methods and requires DELETE for erasure", async () => {
@@ -364,13 +364,17 @@ describe("medication data adapter", () => {
     const invalidRoot = {
       go: { main: { App: { ExportMedicationData: async () => badCount } } },
     };
-    await expect(exportMedicationData(invalidRoot)).rejects.toThrow(/declared counts/);
+    await expect(exportMedicationData(invalidRoot)).rejects.toThrow(
+      /Something went wrong inside ZeitBoard/,
+    );
 
     const unsupported = structuredClone(exportValue);
     unsupported.json = exportJSON.replaceAll('"v2"', '"v1"');
     const unsupportedRoot = {
       go: { main: { App: { ExportMedicationData: async () => unsupported } } },
     };
-    await expect(exportMedicationData(unsupportedRoot)).rejects.toThrow(/declared counts/);
+    await expect(exportMedicationData(unsupportedRoot)).rejects.toThrow(
+      /Something went wrong inside ZeitBoard/,
+    );
   });
 });

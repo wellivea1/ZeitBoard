@@ -9,7 +9,7 @@ import {
   type RhythmMarkersData,
 } from "../data/rhythmMarkers";
 import { RhythmMarkerGlyph } from "./RhythmMarkerGlyph";
-import { localZone } from "../utils/civilTime";
+import { localZone, zoneWords } from "../utils/civilTime";
 
 function localInputNow() {
   const now = new Date();
@@ -76,13 +76,11 @@ export function RhythmMarkersPanel({
     <section className="rhythm-marker-workspace" aria-labelledby="rhythm-marker-title">
       <header className="rhythm-marker-heading">
         <div>
-          <h2 id="rhythm-marker-title">Context markers</h2>
+          <h2 id="rhythm-marker-title">Disruptions</h2>
           {/* The note below says what markers do and the list says when there
               are none; the heading only counts them, or says why it cannot. */}
           {data.markers.length > 0 ? (
-            <p>
-              {data.markers.length} {data.markers.length === 1 ? "marker" : "markers"} recorded
-            </p>
+            <p>{data.markers.length} noted</p>
           ) : (
             data.status === "unavailable" && <p>{data.message}</p>
           )}
@@ -94,27 +92,26 @@ export function RhythmMarkersPanel({
             disabled={!available || exporting || data.markers.length === 0}
             onClick={onExport}
           >
-            {exporting ? "Preparing export…" : "Export markers"}
+            {exporting ? "Exporting…" : "Export disruptions"}
           </button>
-          <small>Owner export includes private notes.</small>
+          <small>The file includes your notes.</small>
         </div>
       </header>
 
       <Notice id="markers.boundary">
-        Markers are context only: they do not change the estimate, establish a cause, diagnose or
-        recommend anything. To fix one, delete it and add it again; records are never edited in
-        place.
+        They are notes for you, and for a report if you make one. They do not change the forecast,
+        and do not show what caused what. To correct one, delete it and add it again.
       </Notice>
 
       <div className="rhythm-marker-layout">
-        <div className="rhythm-marker-ledger" aria-label="Recorded rhythm markers">
+        <div className="rhythm-marker-ledger" aria-label="Recorded disruptions">
           {data.markers.length === 0 ? (
             <div className="rhythm-marker-empty">
-              <strong>{available ? "No markers recorded" : "Desktop service unavailable"}</strong>
+              <strong>{available ? "Nothing noted yet" : "Preview"}</strong>
               <span>
                 {available
-                  ? "Add one when travel, illness or an obligation explains an unusual day."
-                  : "This browser preview does not invent health context."}
+                  ? "Note one when travel, illness, broken sleep or having to be up explains an unusual day."
+                  : "A preview keeps none."}
               </span>
             </div>
           ) : (
@@ -124,12 +121,12 @@ export function RhythmMarkersPanel({
                   <RhythmMarkerGlyph kind={marker.kind} label={marker.kindLabel} />
                   <span>
                     <strong>{marker.kindLabel}</strong>
-                    <small>User reported</small>
+                    <small>Noted by you</small>
                   </span>
                 </div>
                 <div className="rhythm-marker-range">
                   <time dateTime={marker.startAt}>{marker.rangeLabel}</time>
-                  <small>{marker.zoneId}</small>
+                  <small>{zoneWords(marker.zoneId)}</small>
                 </div>
                 <p>{marker.note || "No note"}</p>
                 <button
@@ -144,8 +141,8 @@ export function RhythmMarkersPanel({
                 </button>
                 {eraseID === marker.markerId && (
                   <ConfirmDelete
-                    question="Delete this marker for good?"
-                    action="Delete marker"
+                    question="Delete this for good?"
+                    action="Delete"
                     busy={busy}
                     onConfirm={() => erase(marker.markerId)}
                     onCancel={() => setEraseID("")}
@@ -158,10 +155,10 @@ export function RhythmMarkersPanel({
           )}
         </div>
         <details className="rhythm-marker-add fold">
-          <summary>Add a marker</summary>
+          <summary>Note a disruption</summary>
           <form className="rhythm-marker-entry" onSubmit={submit}>
             <label>
-              <span>Context type</span>
+              <span>What it was</span>
               <select
                 value={kind}
                 disabled={!available || busy}
@@ -210,10 +207,10 @@ export function RhythmMarkersPanel({
                 disabled={!available || busy}
                 onChange={(event) => setNote(event.target.value)}
               />
-              <small>{note.length}/500. Never included in trusted sharing.</small>
+              <small>{note.length}/500. Never shown on a share link.</small>
             </label>
             <button className="button primary" type="submit" disabled={!available || busy}>
-              {busy ? "Saving…" : "Add marker"}
+              {busy ? "Saving…" : "Add"}
             </button>
           </form>
         </details>

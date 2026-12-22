@@ -1,10 +1,14 @@
-import { findWailsMethod, type WailsRoot } from "./wailsBridge";
+import { findWailsMethod, needsApp, unreadableAnswer, type WailsRoot } from "./wailsBridge";
 import { timeOfDay } from "../utils/relativeTime";
 
 export const calendarDataChangedEvent = "zeitboard:calendar-data-changed";
 
 export type CalendarSourceKind = "ics" | "caldav" | "zeitboard";
-export type CalendarOwnership = "imported" | "app_owned";
+/**
+ * Whose an event is: read from a calendar, a time the owner accepted, or an
+ * event the owner added in ZeitBoard (ADR-0068).
+ */
+export type CalendarOwnership = "imported" | "app_owned" | "owner";
 
 /** A calendar kept by its private address (ADR-0062), named by host alone. */
 export interface CalendarSubscription {
@@ -227,7 +231,7 @@ function sourceKind(value: unknown): CalendarSourceKind | undefined {
 }
 
 function ownership(value: unknown): CalendarOwnership | undefined {
-  return value === "imported" || value === "app_owned" ? value : undefined;
+  return value === "imported" || value === "app_owned" || value === "owner" ? value : undefined;
 }
 
 function calendarEndpoint(value: unknown, kind: CalendarSourceKind): string | undefined {
@@ -364,7 +368,7 @@ function normalizeEvent(value: unknown): CalendarEventSegment | undefined {
     (value.busy && pointInTime) ||
     (value.allDay && pointInTime) ||
     (eventOwnership === "imported" && !value.readOnly) ||
-    (eventOwnership === "app_owned" && value.readOnly)
+    (eventOwnership !== "imported" && value.readOnly)
   ) {
     return undefined;
   }
@@ -524,7 +528,7 @@ export function normalizeCalendar(value: unknown): CalendarData | undefined {
         event.sourceKind !== source.kind ||
         event.readOnly !== source.readOnly ||
         (event.ownership === "imported" && source.kind === "zeitboard") ||
-        (event.ownership === "app_owned" && source.kind !== "zeitboard")
+        (event.ownership !== "imported" && source.kind !== "zeitboard")
       ) {
         return undefined;
       }
@@ -681,12 +685,12 @@ export async function loadCalendar(
     query.days > 14 ||
     !text(query.zoneId)
   ) {
-    throw new Error("Calendar query requires a valid start date, 1 to 14 days, and a zone.");
+    throw new Error("calendar query requires a valid start date, 1 to 14 days, and a zone");
   }
   const method = findWailsMethod(root, ["GetCalendar"]);
   if (!method) return { data: calendarFixture(query), source: "fixture" };
   const normalized = normalizeCalendar(await method(query));
-  if (!normalized) throw new Error("Calendar service returned an invalid response.");
+  if (!normalized) throw new Error(unreadableAnswer);
   return { data: normalized, source: normalized.fixtureMode ? "fixture" : "local" };
 }
 
@@ -696,9 +700,9 @@ async function importCall(
   root: WailsRoot,
 ): Promise<CalendarImportReport> {
   const method = findWailsMethod(root, [methodName]);
-  if (!method) throw new Error("Calendar import is available in the ZeitBoard desktop app.");
+  if (!method) throw new Error(needsApp);
   const report = normalizeCalendarImport(await method(input));
-  if (!report) throw new Error("Calendar import returned an invalid report.");
+  if (!report) throw new Error(unreadableAnswer);
   return report;
 }
 
@@ -760,7 +764,7 @@ export async function removeCalendarSource(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<void> {
   const method = findWailsMethod(root, ["RemoveCalendarSource"]);
-  if (!method) throw new Error("Calendar source removal is available in the desktop app.");
+  if (!method) throw new Error(needsApp);
   await method({ sourceId, confirmation: "REMOVE" });
 }
 
@@ -768,9 +772,9 @@ export async function exportOwnedCalendar(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<CalendarExport> {
   const method = findWailsMethod(root, ["ExportOwnedCalendar"]);
-  if (!method) throw new Error("Calendar export is available in the desktop app.");
+  if (!method) throw new Error(needsApp);
   const result = normalizeExport(await method());
-  if (!result) throw new Error("Calendar export returned an invalid response.");
+  if (!result) throw new Error(unreadableAnswer);
   return result;
 }
 
@@ -802,7 +806,7 @@ export function notifyCalendarDataChanged() {
 
 export function addCivilDays(value: string, days: number): string {
   if (!civilDate(value) || !Number.isInteger(days)) {
-    throw new Error("Civil date must be valid YYYY-MM-DD and days must be an integer.");
+    throw new Error("civil date must be YYYY-MM-DD and days an integer");
   }
   const date = new Date(`${value}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + days);
@@ -821,7 +825,7 @@ export function todayCivilDate(zoneId: string): string {
   const year = part("year");
   const month = part("month");
   const day = part("day");
-  if (!year || !month || !day) throw new Error("Could not resolve today's civil date.");
+  if (!year || !month || !day) throw new Error("today's date could not be read");
   return `${year}-${month}-${day}`;
 }
 
@@ -880,7 +884,7 @@ function calendarFixture(query: CalendarQuery): CalendarData {
         {
           segmentId: `sample_sleep_${date}`,
           kind: "predicted_sleep",
-          title: "Predicted sleep window",
+          title: "Likely asleep",
           startAt: `${date}T01:00:00Z`,
           endAt: `${date}T08:00:00Z`,
           startLabel: `${label}, ${timeOfDay(1)} UTC`,
@@ -894,7 +898,7 @@ function calendarFixture(query: CalendarQuery): CalendarData {
         {
           segmentId: `sample_wake_${date}`,
           kind: "predicted_wake",
-          title: "Predicted waking window",
+          title: "Likely awake",
           startAt: `${date}T09:00:00Z`,
           endAt: `${date}T22:00:00Z`,
           startLabel: `${label}, ${timeOfDay(9)} UTC`,
@@ -910,7 +914,7 @@ function calendarFixture(query: CalendarQuery): CalendarData {
   });
   return {
     status: "estimated",
-    message: "Sample calendar data. Run the desktop service to load local sources.",
+    message: "Sample calendar. Your own shows in the ZeitBoard app.",
     fixtureMode: true,
     zoneId: "UTC",
     startCivilDate: start,

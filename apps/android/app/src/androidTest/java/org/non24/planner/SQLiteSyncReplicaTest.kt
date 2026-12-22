@@ -35,6 +35,23 @@ class SQLiteSyncReplicaTest {
     })
     private fun tombstone(seq: Long, id: String) = PulledRecord(seq, id, "tombstone", buildJsonObject { put("record_id", id) })
 
+    // ADR-0072: the list says a night is gone from Health Connect, by the
+    // provider's last word, and stops saying so when it is back.
+    @Test fun aNightGoneAtItsSourceIsMarkedUntilItIsBack() {
+        SQLiteLocalUserDataStore(context, databaseName).use { store ->
+            val replica = replica(store)
+            val night = SyncContract.map(listOf(episode), ZoneId.of("UTC"), emptyMap(), at).records.single()
+            val gone = SyncContract.sourcePresence(night.recordId, removed = true, at.plusSeconds(3600))
+            val back = SyncContract.sourcePresence(night.recordId, removed = false, at.plusSeconds(7200))
+            fun pulled(seq: Long, record: OutboxRecord) = PulledRecord(seq, record.recordId, record.kind, Json.parseToJsonElement(record.payload).jsonObject)
+            replica.apply(PullPage(2, listOf(pulled(1, night), pulled(2, gone))), at)
+            val listed = replica.state().sleepSources.single()
+            assertTrue(listed.removed); assertFalse(listed.corrected)
+            replica.apply(PullPage(3, listOf(pulled(3, back))), at)
+            assertFalse(replica.state().sleepSources.single().removed)
+        }
+    }
+
     @Test fun revisionsAndTombstonesSurviveReopenWithoutTaskResurrection() {
         SQLiteLocalUserDataStore(context, databaseName).use { store ->
             val replica = replica(store)
@@ -121,6 +138,41 @@ class SQLiteSyncReplicaTest {
                 buildJsonObject { put("record_id", "med_synthetic_r1"); put("record_kind", "medication") }))), at)
             assertTrue(replica.state().medications.isEmpty())
             assertFalse(outbox.contains("dose-phone01"))
+        }
+    }
+
+    // ADR-0080: what is done on this phone shows at once, and goes when the
+    // server gives it back or the task is deleted elsewhere.
+    @Test fun aTickAndATappedNightShowBeforeTheServerHasThem() {
+        SQLiteLocalUserDataStore(context, databaseName).use { store ->
+            val replica = replica(store)
+            val outbox = SQLiteSyncOutboxStore({ store.readableDatabase }, { store.writableDatabase }).apply { activateScope("synthetic-scope") }
+            replica.apply(PullPage(1, listOf(task(1, 1))), at)
+            val tick = tickedTask(requireNotNull(replica.task("task_synthetic")), done = true, at.plusSeconds(60))
+            outbox.enqueue(listOf(tick))
+            assertEquals("task_synthetic_r2", tick.recordId)
+            assertEquals("done", replica.state().tasks.single().status)
+            assertEquals(1L, replica.task("task_synthetic", downloaded = true)?.integer("revision"))
+            assertEquals(2L, replica.task("task_synthetic")?.integer("revision"))
+            assertEquals(listOf(tick), outbox.waiting("task"))
+            // Taken back, the task is as it was downloaded.
+            outbox.withdraw(listOf(tick.recordId))
+            assertEquals("open", replica.state().tasks.single().status)
+
+            val zone = ZoneId.of("America/New_York")
+            val night = tappedSleepRecord("sleep-synthetic01", at.minusSeconds(8 * 3600), at, nap = false, zone, zone, at)
+            outbox.enqueue(listOf(night))
+            assertEquals(TappedSleep("sleep-synthetic01", at.minusSeconds(8 * 3600), at, nap = false), replica.state().tappedSleeps.single())
+            replica.apply(PullPage(2, listOf(PulledRecord(2, night.recordId, "observation", Json.parseToJsonElement(night.payload).jsonObject))), at)
+            assertTrue(replica.state().tappedSleeps.isEmpty())
+            assertEquals(1, replica.state().sleepSources.size)
+
+            // Deleting the task on the computer takes a waiting tick with it, for good.
+            outbox.enqueue(listOf(tick))
+            replica.apply(PullPage(3, listOf(tombstone(3, "task_synthetic_r1"))), at)
+            assertFalse(outbox.contains(tick.recordId))
+            outbox.enqueue(listOf(tick))
+            assertFalse(outbox.contains(tick.recordId))
         }
     }
 

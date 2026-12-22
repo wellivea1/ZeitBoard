@@ -45,6 +45,6 @@ describe("saveSleepDataExport", () => {
           },
         },
       }),
-    ).rejects.toThrow(/invalid summary/i);
+    ).rejects.toThrow(/Something went wrong inside ZeitBoard/);
   });
 });

@@ -93,17 +93,17 @@ function OverlapNight({
               <button
                 className="button ghost compact"
                 type="button"
-                aria-label={`Exclude ${time} on ${night.day}, ${source}, from estimates`}
+                aria-label={`Leave out ${time} on ${night.day}, ${source}`}
                 disabled={busy}
                 onClick={() => onExclude(record)}
               >
-                Exclude
+                Leave out
               </button>
             </li>
           );
         })}
         <li data-merged>
-          <span>Estimate uses</span>
+          <span>The forecast uses</span>
           <span className="sleep-overlap-time">{night.time}</span>
           <Bar night={overlap} scale={scale} />
         </li>
@@ -127,10 +127,10 @@ export function SleepOverlapList({ overlaps, count }: { overlaps: SleepOverlap[]
       notifySleepDataChanged();
       const night = nightWording(recordTimes(record));
       setStatus(
-        `${night.day}, ${night.time} is left out of estimates. Undo is on its row in the sleep log.`,
+        `${night.day}, ${night.time} is left out of the forecast. Undo is on its row in the sleep log.`,
       );
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "The record could not be excluded.");
+      setError(reason instanceof Error ? reason.message : "That could not be left out. Try again.");
     } finally {
       setBusy(false);
     }
@@ -144,8 +144,7 @@ export function SleepOverlapList({ overlaps, count }: { overlaps: SleepOverlap[]
       </h3>
       {count > 0 && (
         <p className="diff-note">
-          The estimator uses the middle of their times. Exclude the record that is wrong to leave it
-          out.
+          The forecast uses the middle of their times. If one of them is wrong, leave it out.
         </p>
       )}
       <ul className="sleep-overlap-list">

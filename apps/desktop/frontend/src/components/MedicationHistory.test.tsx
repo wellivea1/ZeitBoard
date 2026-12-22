@@ -61,13 +61,13 @@ describe("MedicationHistory", () => {
       />,
     );
 
-    expect(await screen.findByText("Events 1-50 of 51")).toBeVisible();
-    expect(screen.getByText("51 stored")).toBeVisible();
+    expect(await screen.findByText("Doses 1-50 of 51")).toBeVisible();
+    expect(screen.getByText("51 recorded")).toBeVisible();
     expect(screen.getByText("Event note 1")).toBeVisible();
     expect(screen.queryByText("Event note 51")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Next events" }));
-    expect(await screen.findByText("Events 51-51 of 51")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Older doses" }));
+    expect(await screen.findByText("Doses 51-51 of 51")).toBeVisible();
     expect(screen.getByText("Event note 51")).toBeVisible();
     expect(screen.queryByText("Event note 1")).not.toBeInTheDocument();
     expect(read).toHaveBeenLastCalledWith({ page: 1 });
@@ -89,6 +89,6 @@ describe("MedicationHistory", () => {
     await act(async () => {
       window.dispatchEvent(new Event(medicationDataChangedEvent));
     });
-    expect(await screen.findByText("No events recorded")).toBeVisible();
+    expect(await screen.findByText("No doses recorded yet")).toBeVisible();
   });
 });

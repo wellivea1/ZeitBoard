@@ -41,7 +41,7 @@ describe("desktop preview isolation", () => {
     expect((await loadOverview(root)).source).toBe("local");
     expect((await loadRhythm(root)).source).toBe("local");
     expect((await loadOutlook(root, outlookFixture)).status).toBe("unavailable");
-    await expect(loadProposals(root)).rejects.toThrow("unavailable");
+    await expect(loadProposals(root)).rejects.toThrow(/ZeitBoard app, not in a preview/);
   });
 
   it("normalizes absent freshness in a nested DTO instead of crashing Home", async () => {

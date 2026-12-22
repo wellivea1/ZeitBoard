@@ -1,5 +1,5 @@
 import { notifyReviewQueueChanged } from "./reviewQueue";
-import { findWailsMethod, type WailsRoot } from "./wailsBridge";
+import { findWailsMethod, needsApp, unreadableAnswer, type WailsRoot } from "./wailsBridge";
 
 export interface BackendSyncInput {
   enabled: boolean;
@@ -130,11 +130,11 @@ export async function chooseServerCertificate(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<ServerCertificate | undefined> {
   const method = findWailsMethod(root, ["ChooseServerCertificate"]);
-  if (!method) throw new Error("Choosing a certificate needs the desktop app.");
+  if (!method) throw new Error(needsApp);
   const result = await method();
   if (isRecord(result) && result.canceled === true) return undefined;
   const certificate = normalizeServerCertificate(result);
-  if (!certificate) throw new Error("The desktop returned a certificate it could not describe.");
+  if (!certificate) throw new Error(unreadableAnswer);
   return certificate;
 }
 
@@ -143,10 +143,10 @@ export async function configureBackendSync(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<BackendSyncStatus> {
   const method = findWailsMethod(root, ["ConfigureBackendSync"]);
-  if (!method) throw new Error("Backend sync service is unavailable.");
+  if (!method) throw new Error(needsApp);
   const result = await method(input);
   const status = normalizeBackendSyncStatus(result);
-  if (!status) throw new Error("Backend sync service returned an invalid status.");
+  if (!status) throw new Error(unreadableAnswer);
   notifyReviewQueueChanged();
   return status;
 }
@@ -155,10 +155,10 @@ export async function disableBackendSync(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<BackendSyncStatus> {
   const method = findWailsMethod(root, ["DisableBackendSync"]);
-  if (!method) throw new Error("Backend sync service is unavailable.");
+  if (!method) throw new Error(needsApp);
   const result = await method();
   const status = normalizeBackendSyncStatus(result);
-  if (!status) throw new Error("Backend sync service returned an invalid status.");
+  if (!status) throw new Error(unreadableAnswer);
   notifyReviewQueueChanged();
   return status;
 }
@@ -167,10 +167,10 @@ export async function syncNow(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<BackendSyncStatus> {
   const method = findWailsMethod(root, ["SyncNow"]);
-  if (!method) throw new Error("Backend sync service is unavailable.");
+  if (!method) throw new Error(needsApp);
   const result = await method();
   const status = normalizeBackendSyncStatus(result);
-  if (!status) throw new Error("Backend sync service returned an invalid status.");
+  if (!status) throw new Error(unreadableAnswer);
   notifyReviewQueueChanged();
   return status;
 }

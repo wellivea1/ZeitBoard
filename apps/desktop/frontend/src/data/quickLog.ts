@@ -1,5 +1,5 @@
 import { notifySleepDataChanged } from "./sleepDataEvents";
-import { findWailsMethod, type WailsRoot } from "./wailsBridge";
+import { findWailsMethod, needsApp, type WailsRoot } from "./wailsBridge";
 
 // One-tap sleep logging. The judgement lives in core/quicklog; this module only
 // validates the shape that crosses the bridge and keeps the closed outcome set
@@ -69,7 +69,7 @@ function str(value: unknown): string | undefined {
 
 export const quickLogUnavailable: QuickLogState = {
   status: "unavailable",
-  message: "Open the ZeitBoard desktop app to log sleep with one tap.",
+  message: "Open the ZeitBoard app to log sleep with one tap.",
   pending: false,
   pendingStale: false,
 };
@@ -132,7 +132,7 @@ async function tap(
   root: WailsRoot,
 ): Promise<QuickLogResult> {
   const method = findWailsMethod(root, names);
-  if (!method) throw new Error("One-tap logging needs the ZeitBoard desktop app.");
+  if (!method) throw new Error(needsApp);
   const normalized = normalizeQuickLogResult(await method(input));
   if (!normalized) throw new Error("That did not work.");
   // A recorded night changes the estimate, the outlook, and everything drawn

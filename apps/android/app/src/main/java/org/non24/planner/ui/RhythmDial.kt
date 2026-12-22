@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -22,11 +23,13 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.Duration
@@ -189,25 +192,40 @@ internal fun RhythmDial(
             val handEnd = pointAt(radius * 0.84f, nowDegrees)
             drawLine(
                 color = palette.accent,
-                start = pointAt(radius * 0.38f, nowDegrees),
+                start = pointAt(radius * 0.44f, nowDegrees),
                 end = handEnd,
                 strokeWidth = 2.dp.toPx(),
                 cap = StrokeCap.Round,
             )
             drawCircle(palette.accent, radius = 3.5.dp.toPx(), center = handEnd)
         }
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(reading.kicker, style = MaterialTheme.typography.labelSmall, color = Muted, textAlign = TextAlign.Center)
-            Text(
-                reading.figure,
-                style = MaterialTheme.typography.headlineMedium.copy(fontSize = 26.sp, lineHeight = 30.sp),
-                color = Ink,
-                textAlign = TextAlign.Center,
-            )
-            Text(reading.detail, style = MaterialTheme.typography.bodySmall, color = Muted, textAlign = TextAlign.Center)
+        // The words keep to the clear middle. With seven nights drawn, the
+        // innermost ring and the foot of the hand come to about a third of the
+        // way out; "13 h 34 m ago" at the size of "8 h 2 m" ran over both.
+        val long = reading.figure.length > 9
+        // The dial is as wide as the phone, so its words cannot grow without
+        // end: past one and a half times they would run over the rings.
+        val density = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.5f))) {
+            Column(
+                modifier = Modifier.fillMaxWidth(0.66f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(reading.kicker, style = MaterialTheme.typography.labelSmall, color = Muted, textAlign = TextAlign.Center)
+                Text(
+                    reading.figure,
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontSize = if (long) 20.sp else 26.sp,
+                        lineHeight = if (long) 24.sp else 30.sp,
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                    color = Ink,
+                    textAlign = TextAlign.Center,
+                )
+                Text(reading.detail, style = MaterialTheme.typography.bodySmall, color = Muted, textAlign = TextAlign.Center)
+            }
         }
     }
 }

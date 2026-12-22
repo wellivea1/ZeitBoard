@@ -208,7 +208,7 @@ func TestASecondSleepTapReplacesTheFirst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(second.Reason, "replacing") {
+	if !strings.Contains(second.Reason, "The earlier time is dropped") {
 		t.Errorf("reason %q does not report the replacement", second.Reason)
 	}
 	if !second.State.Pending {

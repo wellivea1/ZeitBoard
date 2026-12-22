@@ -164,11 +164,11 @@ func (s Service) Overview(ctx context.Context, sessions []domain.SleepSession) (
 		CurrentEstimatedState:    currentState,
 		TimeSinceWake:            formatDuration(now.Sub(lastWake.UTC)),
 		PredictedNextSleepWindow: formatRange(nextSleep),
-		DriftEstimate:            fmt.Sprintf("%+.0f minutes per observed sleep cycle", estimate.ObservedDriftPerCycle.Minutes()),
+		DriftEstimate:            estimation.DriftWords(estimate.ObservedDriftPerCycle),
 		Confidence:               string(estimate.Confidence.Level),
 		ConfidenceReasons:        append([]string(nil), estimate.Confidence.Reasons...),
-		NextUsefulTaskWindow:     "Task sync is not configured yet.",
-		SharingStatus:            "Server projection only; trusted sharing remains default-deny.",
+		NextUsefulTaskWindow:     "No suggested time",
+		SharingStatus:            "Not shared with anyone",
 		MedicationEvents:         []MedicationEventDTO{},
 		FixtureMode:              false,
 		Disclaimer:               disclaimer(),
@@ -185,7 +185,6 @@ func (s Service) Rhythm(ctx context.Context, sessions []domain.SleepSession) (Rh
 		return RhythmResponse{}, err
 	}
 	projection.FixtureMode = false
-	projection.ActogramSummary = "Double-plotted actogram of synced sleep with widening predicted sleep windows, all derived from the server estimate."
 	sanitizeRhythmIDs(&projection)
 	dto := rhythmProjectionDTO(projection)
 	return RhythmResponse{SchemaVersion: SchemaVersion, Status: "estimated", Projection: &dto}, nil
@@ -247,7 +246,7 @@ func estimatedState(now time.Time, lastWake domain.ZonedInstant, nextSleep domai
 	case now.Before(lastWake.UTC):
 		return "Likely asleep"
 	case nextSleep.Contains(now):
-		return "Within predicted sleep window"
+		return "Likely asleep"
 	default:
 		return "Likely awake"
 	}
@@ -278,7 +277,7 @@ func formatDuration(value time.Duration) string {
 }
 
 func disclaimer() string {
-	return "Estimates describe observed sleep-wake timing and uncertainty. This application does not provide medical advice."
+	return "The forecast is worked out from the sleep you recorded. It is not medical advice."
 }
 
 func sanitizeRhythmIDs(projection *estimation.RhythmProjection) {
@@ -359,7 +358,7 @@ func rhythmBandDTO(row estimation.RhythmBand) RhythmBandDTO {
 // freshnessInputs derives the shared policy's inputs. The newest evidence is
 // when a record was recorded, not when the sleep it describes occurred.
 func freshnessInputs(sessions []domain.SleepSession, nextSleep domain.TimeRange, now time.Time) freshness.Inputs {
-	in := freshness.Inputs{Now: now, ExpectedSleepOnset: nextSleep.Start.UTC}
+	in := freshness.Inputs{Now: now, ExpectedSleepOnset: nextSleep.Start.UTC, ExpectedSleepEnd: nextSleep.End.UTC}
 	for _, session := range sessions {
 		for _, interval := range session.Intervals {
 			end := interval.Interval.End.UTC

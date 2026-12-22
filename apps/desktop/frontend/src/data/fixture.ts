@@ -1,5 +1,5 @@
 import type { OutlookData } from "./outlook";
-import type { ConfidenceLevel, OverviewData } from "./overview";
+import type { OverviewData } from "./overview";
 import type { ChangeProposal } from "./proposals";
 import type { RhythmDriftPoint, RhythmSleepBand } from "./rhythm";
 
@@ -8,37 +8,16 @@ export const overviewFixture: OverviewData = {
   status: "estimated",
   empty: false,
   state: "Likely awake",
-  stateDetail: "Inside the observed waking range",
   timeSinceWake: "8 hr 24 min",
-  nextSleepWindow: {
-    label: "Today, 10:15 PM to 1:27 AM",
-    uncertainty: "Expected range spans 3 hr 12 min",
-  },
-  drift: {
-    label: "+48 min per cycle",
-    direction: "Later than the previous cycle",
-  },
+  nextSleepWindow: { label: "Today, 10:15 PM to 1:27 AM" },
+  drift: { label: "about 48 minutes later each day" },
   freshness: {
     state: "current",
     reason: "",
     explanation: "Based on recent records.",
-    ageLabel: "Newest record 41 minutes ago",
+    ageLabel: "Latest sleep recorded 41 minutes ago",
     trusted: true,
   },
-  confidence: {
-    level: "Medium",
-    reason: "Based on 9 recent principal sleep episodes with variable timing",
-  },
-  usefulTaskWindow: {
-    label: "Now to 9:40 PM",
-    detail: "Two flexible tasks fit before the earliest predicted sleep time",
-  },
-  sharingStatus: {
-    active: true,
-    label: "1 trusted view active",
-    detail: "Predicted windows and confidence only",
-  },
-  updatedLabel: "Updated from synthetic observations 12 min ago",
 };
 
 // The browser preview shows sample data everywhere else on Overview, so the
@@ -51,7 +30,7 @@ export const outlookFixture: OutlookData = {
   freshness: {
     state: "current",
     explanation: "Based on recent records.",
-    ageLabel: "Newest record 41 minutes ago",
+    ageLabel: "Latest sleep recorded 41 minutes ago",
     trusted: true,
   },
   horizonLabel: "Next 72 hours",
@@ -191,7 +170,7 @@ export const outlookFixture: OutlookData = {
           hoursLabel: "9:00 AM to 5:00 PM",
           status: "reachable",
           reachableLabel: "11:40 AM to 5:00 PM",
-          detail: "Predicted awake for 5 hours 20 minutes of this window.",
+          detail: "Likely awake for 5 hours 20 minutes of these hours.",
           offsetHours: 15,
           durationHours: 8,
         },
@@ -200,7 +179,7 @@ export const outlookFixture: OutlookData = {
           hoursLabel: "9:00 AM to 5:00 PM",
           status: "reachable",
           reachableLabel: "1:25 PM to 5:00 PM",
-          detail: "Predicted awake for 3 hours 35 minutes of this window.",
+          detail: "Likely awake for 3 hours 35 minutes of these hours.",
           offsetHours: 39,
           durationHours: 8,
         },
@@ -209,7 +188,7 @@ export const outlookFixture: OutlookData = {
           hoursLabel: "9:00 AM to 5:00 PM",
           status: "partial",
           detail:
-            "Possibly awake for up to 2 hours 0 minutes, but this falls where the sleep boundary is uncertain.",
+            "You may be awake for up to 2 hours of these hours, but the forecast cannot say for sure.",
           offsetHours: 63,
           durationHours: 8,
         },
@@ -225,7 +204,7 @@ export const outlookFixture: OutlookData = {
           hoursLabel: "8:00 AM to 8:00 PM",
           status: "reachable",
           reachableLabel: "11:40 AM to 8:00 PM",
-          detail: "Predicted awake for 8 hours 20 minutes of this window.",
+          detail: "Likely awake for 8 hours 20 minutes of these hours.",
           offsetHours: 14,
           durationHours: 12,
         },
@@ -234,7 +213,7 @@ export const outlookFixture: OutlookData = {
           hoursLabel: "8:00 AM to 8:00 PM",
           status: "reachable",
           reachableLabel: "1:25 PM to 8:00 PM",
-          detail: "Predicted awake for 6 hours 35 minutes of this window.",
+          detail: "Likely awake for 6 hours 35 minutes of these hours.",
           offsetHours: 38,
           durationHours: 12,
         },
@@ -246,7 +225,7 @@ export const outlookFixture: OutlookData = {
       title: "Sample appointment",
       whenLabel: "Sample day 4, 9:30 AM to 10:15 AM",
       conflict: "inside_predicted_sleep",
-      conflictLabel: "Falls entirely inside predicted sleep",
+      conflictLabel: "While you are likely to be asleep",
       offsetHours: 63.5,
       durationHours: 0.75,
     },
@@ -267,8 +246,7 @@ export const outlookFixture: OutlookData = {
   ],
   awakeLabel: "28 hours 30 minutes",
   uncertainLabel: "24 hours 6 minutes",
-  disclaimer:
-    "Estimates describe observed sleep-wake timing and uncertainty. This application does not provide medical advice.",
+  disclaimer: "ZeitBoard forecasts sleep from the sleep you record. It is not medical advice.",
 };
 
 export const proposalFixtures: ChangeProposal[] = [
@@ -279,11 +257,11 @@ export const proposalFixtures: ChangeProposal[] = [
     title: "Email Dr. Okafor",
     from: "Tue 11:40 AM to 12:10 PM",
     to: "Tue 3:10 PM to 3:40 PM",
-    rhythmContext: "about 4 hr after wake",
+    rhythmContext: "about 4 hours after you woke",
     confidence: "Medium",
     explanationCodes: ["within_predicted_waking_window", "avoids_fixed_event"],
-    reasonLabels: ["In a likely-awake window", "Avoids a fixed appointment"],
-    createdLabel: "Proposed by Scheduler",
+    reasonLabels: ["You are likely to be awake", "Clear of your calendar"],
+    createdLabel: "Suggested from your sleep and your calendar",
     expiresLabel: "expires in 18 hr",
   },
   {
@@ -292,24 +270,24 @@ export const proposalFixtures: ChangeProposal[] = [
     kind: "Place",
     title: "Taxes focus block",
     to: "Thu 2:10 PM to 3:40 PM",
-    rhythmContext: "not right after wake",
+    rhythmContext: "about 3 hours after you are likely to wake",
     confidence: "High",
     explanationCodes: ["within_predicted_waking_window", "uncertainty_buffer_applied"],
-    reasonLabels: ["In a likely-awake window", "Kept a buffer from window edges"],
-    createdLabel: "Proposed by Assistant",
+    reasonLabels: ["You are likely to be awake", "Not close to when you may be asleep"],
+    createdLabel: "Suggested by the assistant",
     expiresLabel: "expires in 2 days",
   },
 ];
 
 export const unplacedTaskFixture = {
   title: "Call service provider",
-  reason: "No safe proposal yet: fixed office hours overlap the predicted sleep window.",
-  nextAction: "Keep manual until the next estimate refresh.",
+  reason: "You are likely to be asleep while they are open.",
+  nextAction: "It gets a time as the forecast moves on.",
 };
 
 export const rhythmActogramFixture = {
   summary:
-    "Double-plotted actogram showing observed sleep drifting later with widening predicted sleep windows.",
+    "Your recorded sleep, one row to a day and each row two days wide, then the forecast. Its bands widen as it gets less sure.",
   observedRows: [
     {
       id: "sleep-jun-15",
@@ -322,7 +300,7 @@ export const rhythmActogramFixture = {
       startLabel: "Jun 15, 9:42 PM",
       wakeLabel: "Jun 16, 5:06 AM",
       durationLabel: "7 hr 24 min",
-      source: "Manual sleep log",
+      source: "Logged by you",
       confidence: "High",
     },
     {
@@ -395,7 +373,7 @@ export const rhythmActogramFixture = {
       startLabel: "Jun 10, 5:48 PM",
       wakeLabel: "Jun 11, 12:54 AM",
       durationLabel: "7 hr 6 min",
-      source: "Manual sleep log",
+      source: "Logged by you",
       confidence: "High",
     },
   ] satisfies RhythmSleepBand[],
@@ -408,10 +386,10 @@ export const rhythmActogramFixture = {
       startHour: 22.25,
       durationHours: 3.2,
       kind: "forecast",
-      startLabel: "Jun 16, 10:15 PM earliest",
-      wakeLabel: "Jun 17, 1:27 AM latest",
-      durationLabel: "3 hr 12 min window",
-      source: "Forecast cycle 1",
+      startLabel: "Jun 16, 10:15 PM at the earliest",
+      wakeLabel: "Jun 17, 1:27 AM at the latest",
+      durationLabel: "3 hr 12 min range",
+      source: "Forecast, your next sleep",
       confidence: "Medium",
     },
     {
@@ -422,10 +400,10 @@ export const rhythmActogramFixture = {
       startHour: 22.85,
       durationHours: 4.5,
       kind: "forecast",
-      startLabel: "Jun 17, 10:51 PM earliest",
-      wakeLabel: "Jun 18, 3:21 AM latest",
-      durationLabel: "4 hr 30 min window",
-      source: "Forecast cycle 2",
+      startLabel: "Jun 17, 10:51 PM at the earliest",
+      wakeLabel: "Jun 18, 3:21 AM at the latest",
+      durationLabel: "4 hr 30 min range",
+      source: "Forecast, 2 sleeps ahead",
       confidence: "Medium",
     },
     {
@@ -436,10 +414,10 @@ export const rhythmActogramFixture = {
       startHour: 23.35,
       durationHours: 6.1,
       kind: "forecast",
-      startLabel: "Jun 18, 11:21 PM earliest",
-      wakeLabel: "Jun 19, 5:27 AM latest",
-      durationLabel: "6 hr 6 min window",
-      source: "Forecast cycle 3",
+      startLabel: "Jun 18, 11:21 PM at the earliest",
+      wakeLabel: "Jun 19, 5:27 AM at the latest",
+      durationLabel: "6 hr 6 min range",
+      source: "Forecast, 3 sleeps ahead",
       confidence: "Low",
     },
   ] satisfies RhythmSleepBand[],
@@ -453,13 +431,12 @@ export const rhythmActogramFixture = {
 };
 
 export const rhythmDriftFixture = {
-  title: "Sleep-onset drift",
-  slopeLabel: "+48 min per cycle",
-  confidence: "Medium" as ConfidenceLevel,
+  title: "How your sleep moves",
+  slopeLabel: "about 48 minutes later each day",
+  confidence: "Medium" as const,
   yMinHour: 17,
   yMaxHour: 24,
-  summary:
-    "Sleep onset drifts later by about 48 minutes per observed sleep cycle with medium confidence.",
+  summary: "Your sleep starts about 48 minutes later each day.",
   points: [
     {
       id: "drift-jun-10",
@@ -471,7 +448,7 @@ export const rhythmDriftFixture = {
       bandLowHour: 17.25,
       bandHighHour: 18.15,
       onsetLabel: "5:48 PM",
-      source: "Manual sleep log",
+      source: "Logged by you",
       confidence: "High",
     },
     {
@@ -536,7 +513,7 @@ export const rhythmDriftFixture = {
       bandLowHour: 20.9,
       bandHighHour: 22.65,
       onsetLabel: "9:42 PM",
-      source: "Manual sleep log",
+      source: "Logged by you",
       confidence: "High",
     },
   ] satisfies RhythmDriftPoint[],

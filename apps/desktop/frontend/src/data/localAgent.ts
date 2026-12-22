@@ -1,6 +1,6 @@
 import type { NightRule } from "../theme/nightMode";
 import type { ThemePreference } from "../theme/theme";
-import { findWailsMethod, type WailsRoot } from "./wailsBridge";
+import { findWailsMethod, unreadableAnswer, type WailsRoot } from "./wailsBridge";
 
 export const appearanceCommandEvent = "zeitboard:appearance-command";
 
@@ -41,7 +41,7 @@ const browserStatus: LocalAgentStatus = {
   schemaVersion: "v1",
   mode: "desktop_local",
   running: false,
-  message: "The desktop-local agent is available only in the installed desktop app.",
+  message: "Other assistants can connect only to the installed ZeitBoard app.",
   backendProposalsAvailable: false,
   localStoreAvailable: false,
   appearanceStatus: "ready",
@@ -135,7 +135,7 @@ export async function loadLocalAgentStatus(
   const method = findWailsMethod(root, ["GetLocalAgentStatus"]);
   if (!method) return browserStatus;
   const status = normalizeLocalAgentStatus(await method());
-  if (!status) throw new Error("The desktop returned an invalid local-agent status.");
+  if (!status) throw new Error(unreadableAnswer);
   return status;
 }
 
@@ -146,7 +146,7 @@ export async function loadLocalAppearanceState(
   const method = findWailsMethod(root, ["LoadLocalAppearanceState"]);
   if (!method) return { state: local, revision: 0, conflict: false };
   const envelope = normalizeAppearanceEnvelope(await method(local));
-  if (!envelope) throw new Error("The desktop returned invalid appearance settings.");
+  if (!envelope) throw new Error("Your display settings could not be read.");
   return envelope;
 }
 
@@ -158,7 +158,7 @@ export async function saveLocalAppearanceState(
   const method = findWailsMethod(root, ["SaveLocalAppearanceState"]);
   if (!method) return { state, revision: baseRevision, conflict: false };
   const envelope = normalizeAppearanceEnvelope(await method({ state, baseRevision }));
-  if (!envelope) throw new Error("The desktop returned invalid appearance settings.");
+  if (!envelope) throw new Error("Your display settings could not be read.");
   return envelope;
 }
 

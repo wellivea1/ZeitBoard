@@ -59,7 +59,7 @@ describe("local-agent bridge", () => {
     const result = await loadLocalAgentStatus({});
     expect(result.running).toBe(false);
     expect(result.backendProposalsAvailable).toBe(false);
-    expect(result.message).toMatch(/installed desktop app/i);
+    expect(result.message).toMatch(/installed ZeitBoard app/);
   });
 
   it("loads and saves revisioned appearance envelopes", async () => {
@@ -92,7 +92,7 @@ describe("local-agent bridge", () => {
       loadLocalAppearanceState(appearance, {
         go: { main: { App: { LoadLocalAppearanceState: async () => ({ state: appearance }) } } },
       }),
-    ).rejects.toThrow(/invalid appearance/i);
+    ).rejects.toThrow(/display settings could not be read/);
   });
 
   it("normalizes runtime appearance events and disposes the listener", () => {

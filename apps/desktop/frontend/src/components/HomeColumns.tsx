@@ -27,6 +27,12 @@ export function NeedsYou() {
   const shownHere = waitingHere.slice(0, 3);
   const shown = approvals.pending.slice(0, 3);
   const others = [
+    breakdown.requests > 0 && {
+      key: "requests",
+      title: plural(breakdown.requests, "time request", "time requests"),
+      text: "Someone you share a link with is waiting for an answer.",
+      link: "Answer in Plan",
+    },
     breakdown.conflicts > 0 && {
       key: "conflicts",
       title: plural(
@@ -41,8 +47,8 @@ export function NeedsYou() {
       key: "assistant",
       title: plural(
         breakdown.assistant,
-        "proposal from your assistant",
-        "proposals from your assistant",
+        "suggestion from your assistant",
+        "suggestions from your assistant",
       ),
       text: "Nothing changes until you accept it.",
       link: "Review in Plan",
@@ -51,16 +57,10 @@ export function NeedsYou() {
       key: "agent",
       title: plural(
         waitingHere.length - shownHere.length,
-        "more proposal from your assistant",
-        "more proposals from your assistant",
+        "more suggestion from your assistant",
+        "more suggestions from your assistant",
       ),
       text: "Nothing changes until you accept it.",
-      link: "Review in Plan",
-    },
-    breakdown.requests > 0 && {
-      key: "requests",
-      title: plural(breakdown.requests, "time request", "time requests"),
-      text: "From people you share a link with.",
       link: "Review in Plan",
     },
   ].filter(Boolean) as { key: string; title: string; text: string; link: string }[];
@@ -80,8 +80,8 @@ export function NeedsYou() {
         <article className="home-entry" key={proposal.id}>
           <h3>{proposal.title}</h3>
           <p>
-            A suggested time,{" "}
-            <strong>{blockWording(proposal.startAt, proposal.endAt, proposal.to, now)}</strong>.
+            Suggested time:{" "}
+            <strong>{blockWording(proposal.startAt, proposal.endAt, proposal.to, now)}</strong>
           </p>
           <div className="home-entry-actions">
             <button
@@ -146,9 +146,12 @@ export function NeedsYou() {
 // A diary not yet read, or one that could not be, is not an empty one.
 export function Diary({
   days,
+  canAddEvent = false,
 }: {
   /** Undefined while the calendar is read; null when it could not be. */
   days: DiaryDay[] | null | undefined;
+  /** Whether events can be added here: in the desktop app, not its preview. */
+  canAddEvent?: boolean;
 }) {
   return (
     <section className="home-column" aria-labelledby="diary-title">
@@ -179,9 +182,16 @@ export function Diary({
           </div>
         ))
       )}
-      <a className="home-more" href="#/plan/week">
-        Open the week
-      </a>
+      <p className="home-more-row">
+        <a className="home-more" href="#/plan/week">
+          Open the week
+        </a>
+        {canAddEvent && (
+          <a className="home-more" href="#/plan/week/add-event">
+            Add an event
+          </a>
+        )}
+      </p>
     </section>
   );
 }

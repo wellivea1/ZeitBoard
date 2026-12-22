@@ -113,11 +113,9 @@ export function MedicationClinicalReport({ available }: { available: boolean }) 
       const next = await loadMedicationClinicalReport(input);
       setReport(next);
       setReportKey(currentKey);
-      setAnnouncement(
-        `Clinician report preview generated with ${next.summary.calendarRows} calendar rows.`,
-      );
+      setAnnouncement("The preview is ready.");
     } catch (reason) {
-      setError(errorMessage(reason, "Clinician report preview could not be generated."));
+      setError(errorMessage(reason, "The preview could not be made. Try again."));
     } finally {
       setLoading(false);
     }
@@ -142,8 +140,8 @@ export function MedicationClinicalReport({ available }: { available: boolean }) 
       if (mode === "png") {
         // Regenerated from the service like the other ways out, then drawn.
         const saved = await saveClinicalChartImage(await loadMedicationClinicalReport(input));
-        if (!saved) throw new Error("The chart image could not be made on this computer.");
-        setAnnouncement(`Clinician chart saved as ${saved}.`);
+        if (!saved) throw new Error("The picture of the chart could not be made on this computer.");
+        setAnnouncement(`The chart is saved as ${saved}.`);
         setExportOpen(false);
         setConfirmation("");
         return;
@@ -151,17 +149,17 @@ export function MedicationClinicalReport({ available }: { available: boolean }) 
       const value = await exportMedicationClinicalReport(input, confirmation);
       if (mode === "print") {
         printMedicationClinicalReport(value);
-        setAnnouncement(`${value.rowCount}-row clinician report sent to the print dialog.`);
+        setAnnouncement("The report is in the print window.");
       } else {
         const downloaded = downloadMedicationClinicalReport(value);
         setAnnouncement(
-          `${value.rowCount}-row clinician report prepared${downloaded ? ` as ${value.fileName}` : "."}`,
+          downloaded ? `The report is saved as ${value.fileName}.` : "The report is ready.",
         );
       }
       setExportOpen(false);
       setConfirmation("");
     } catch (reason) {
-      setError(errorMessage(reason, "Clinician report export failed."));
+      setError(errorMessage(reason, "The report could not be saved. Try again."));
     } finally {
       setExporting(false);
     }
@@ -171,8 +169,8 @@ export function MedicationClinicalReport({ available }: { available: boolean }) 
     <section className="medication-report" aria-labelledby="medication-report-title">
       <header className="medication-report-heading">
         <div>
-          <h2 id="medication-report-title">Rhythm and medication report</h2>
-          <p>A printable summary for a clinician. You choose what it includes.</p>
+          <h2 id="medication-report-title">Report for your clinician</h2>
+          <p>Your sleep, and what you choose to show beside it, to print or save.</p>
         </div>
         <button
           className="button secondary compact"
@@ -182,13 +180,13 @@ export function MedicationClinicalReport({ available }: { available: boolean }) 
           disabled={!serviceAvailable}
           onClick={toggleExpanded}
         >
-          {expanded ? "Close report" : "Build report"}
+          {expanded ? "Close report" : "Make a report"}
         </button>
       </header>
 
       {!serviceAvailable && (
         <p className="medication-report-unavailable">
-          Clinician reports require the current ZeitBoard desktop service and local data access.
+          Reports are made in the ZeitBoard app, not in a preview.
         </p>
       )}
 

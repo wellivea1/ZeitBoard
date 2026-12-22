@@ -35,7 +35,7 @@ function available(overrides: Record<string, unknown> = {}) {
           hoursLabel: "9:00 AM to 5:00 PM",
           status: "reachable",
           reachableLabel: "9:00 AM to 12:40 PM",
-          detail: "Predicted awake for 3 hours 40 minutes of this window.",
+          detail: "Likely awake for 3 hours 40 minutes of these hours.",
           offsetHours: 15,
           durationHours: 8,
         },

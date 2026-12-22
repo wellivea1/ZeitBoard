@@ -12,6 +12,9 @@ import (
 	"non24.app/core/domain"
 	"non24.app/core/markers"
 	"non24.app/core/medication"
+	"non24.app/core/ownerevents"
+	"non24.app/core/presence"
+	"non24.app/core/sharedsetting"
 	"non24.app/core/sleepv1"
 	"non24.app/core/sources"
 )
@@ -22,8 +25,8 @@ var identifierPattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{2,63}$`)
 // are minted only by the server's erase endpoint.
 func Pushable(kind Kind) bool {
 	switch kind {
-	case KindObservation, KindCorrection, KindTask, KindPlacement,
-		KindMedication, KindMedicationEvent, KindMedicationCorrection, KindContextMarker, KindSourceReport:
+	case KindObservation, KindCorrection, KindTask, KindPlacement, KindEvent,
+		KindMedication, KindMedicationEvent, KindMedicationCorrection, KindContextMarker, KindSourceReport, KindStatus, KindSetting:
 		return true
 	default:
 		return false
@@ -112,6 +115,8 @@ func validatePayload(kind Kind, recordID string, payload json.RawMessage) error 
 		return validateTask(recordID, payload)
 	case KindPlacement:
 		return validatePlacement(recordID, payload)
+	case KindEvent:
+		return validateEvent(recordID, payload)
 	case KindMedication:
 		return validateMedication(recordID, payload)
 	case KindMedicationEvent:
@@ -122,9 +127,29 @@ func validatePayload(kind Kind, recordID string, payload json.RawMessage) error 
 		return validateContextMarker(recordID, payload)
 	case KindSourceReport:
 		return validateSourceReport(recordID, payload)
+	case KindStatus:
+		return validateStatus(recordID, payload)
+	case KindSetting:
+		return validateSetting(recordID, payload)
 	default:
 		return errors.New("unsupported record kind")
 	}
+}
+
+// validateEvent accepts one revision of an event under the id its revision
+// names. The desktop's store validates events with the same code.
+func validateEvent(recordID string, payload json.RawMessage) error {
+	var record ownerevents.Record
+	if err := decodeStrict(payload, &record); err != nil {
+		return errors.New("invalid event payload")
+	}
+	if err := record.Validate(); err != nil {
+		return fmt.Errorf("invalid event: %w", err)
+	}
+	if recordID != ownerevents.RecordID(record.EventID, record.Revision) {
+		return errors.New("an event's recordId must be <event_id>_r<revision>")
+	}
+	return nil
 }
 
 // The medication and marker records are validated by the same code that
@@ -192,6 +217,38 @@ func validateContextMarker(recordID string, payload json.RawMessage) error {
 	return nil
 }
 
+// validateStatus accepts a reported status under its own id. The desktop's
+// store validates reports with the same code.
+func validateStatus(recordID string, payload json.RawMessage) error {
+	var report presence.Report
+	if err := decodeStrict(payload, &report); err != nil {
+		return errors.New("invalid status payload")
+	}
+	if err := report.Validate(); err != nil {
+		return fmt.Errorf("invalid status: %w", err)
+	}
+	if report.StatusID != recordID {
+		return errors.New("status_id must match recordId")
+	}
+	return nil
+}
+
+// validateSetting accepts one choice the owner made, under its own id. The
+// desktop's store validates settings with the same code.
+func validateSetting(recordID string, payload json.RawMessage) error {
+	var record sharedsetting.Record
+	if err := decodeStrict(payload, &record); err != nil {
+		return errors.New("invalid setting payload")
+	}
+	if err := record.Validate(); err != nil {
+		return fmt.Errorf("invalid setting: %w", err)
+	}
+	if record.SettingID != recordID {
+		return errors.New("setting_id must match recordId")
+	}
+	return nil
+}
+
 func validateSourceReport(recordID string, payload json.RawMessage) error {
 	var report sources.Report
 	if err := decodeStrict(payload, &report); err != nil {
@@ -240,17 +297,18 @@ func validatePlacement(recordID string, payload json.RawMessage) error {
 }
 
 type taskPayload struct {
-	TaskID                    string    `json:"task_id"`
-	Title                     string    `json:"title"`
-	DurationMinutes           int       `json:"duration_minutes"`
-	Status                    string    `json:"status"`
-	CreatedAt                 time.Time `json:"created_at"`
-	EarliestStartAt           time.Time `json:"earliest_start_at,omitempty"`
-	LatestFinishAt            time.Time `json:"latest_finish_at,omitempty"`
-	PreferredAfterWakeMinutes int       `json:"preferred_after_wake_minutes,omitempty"`
-	MinimumConfidence         string    `json:"minimum_confidence,omitempty"`
-	Revision                  int       `json:"revision"`
-	UpdatedAt                 time.Time `json:"updated_at"`
+	TaskID                    string            `json:"task_id"`
+	Title                     string            `json:"title"`
+	DurationMinutes           int               `json:"duration_minutes"`
+	Status                    string            `json:"status"`
+	CreatedAt                 time.Time         `json:"created_at"`
+	EarliestStartAt           time.Time         `json:"earliest_start_at,omitempty"`
+	LatestFinishAt            time.Time         `json:"latest_finish_at,omitempty"`
+	PreferredAfterWakeMinutes int               `json:"preferred_after_wake_minutes,omitempty"`
+	MinimumConfidence         string            `json:"minimum_confidence,omitempty"`
+	OpenHours                 *domain.OpenHours `json:"open_hours,omitempty"`
+	Revision                  int               `json:"revision"`
+	UpdatedAt                 time.Time         `json:"updated_at"`
 }
 
 // validateTask mirrors task-set.schema.json#/$defs/task plus the sync-only
@@ -291,6 +349,9 @@ func validateTask(recordID string, payload json.RawMessage) error {
 		!task.LatestFinishAt.After(task.EarliestStartAt) {
 		return errors.New("task latest_finish_at must be after earliest_start_at")
 	}
+	if task.OpenHours != nil {
+		return task.OpenHours.Validate()
+	}
 	return nil
 }
 
@@ -311,6 +372,8 @@ type observationPayload struct {
 	Sleep         *sleepPayload    `json:"sleep,omitempty"`
 	Activity      *activityPayload `json:"activity,omitempty"`
 	Provenance    provenance       `json:"provenance"`
+	// SourceOffset is a sleep's own clock (ADR-0073); sleepv1 checks it.
+	SourceOffset json.RawMessage `json:"source_offset,omitempty"`
 }
 
 type sleepPayload struct {
@@ -365,7 +428,7 @@ func validateObservation(recordID string, payload json.RawMessage) error {
 	}
 	switch obs.Kind {
 	case "activity_interval":
-		if obs.Activity == nil || obs.Sleep != nil {
+		if obs.Activity == nil || obs.Sleep != nil || obs.SourceOffset != nil {
 			return errors.New("activity_interval requires activity and forbids sleep")
 		}
 		if !oneOf(obs.Activity.Level, "idle", "active", "unknown") {

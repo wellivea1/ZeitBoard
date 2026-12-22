@@ -14,7 +14,11 @@ import { MedicationClinicalReport } from "./MedicationClinicalReport";
 
 // jsdom draws no canvas; the drawing itself is tested in clinicalChartImage.
 vi.mock("../utils/clinicalChartImage", () => ({ saveClinicalChartImage: vi.fn() }));
-import { MedicationReportDrift, MedicationReportTables } from "./MedicationClinicalReportPreview";
+import {
+  MedicationReportActogram,
+  MedicationReportDrift,
+  MedicationReportTables,
+} from "./MedicationClinicalReportPreview";
 
 type GlobalWithGo = typeof globalThis & { go?: unknown };
 
@@ -38,11 +42,11 @@ describe("MedicationClinicalReport", () => {
 
     render(<MedicationClinicalReport available />);
 
-    expect(screen.queryByText("Adherence summary")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Build report" }));
+    expect(screen.queryByText("Doses taken and skipped")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Make a report" }));
 
     expect(
-      await screen.findByText("Adherence summary", undefined, { timeout: 5_000 }),
+      await screen.findByText("Doses taken and skipped", undefined, { timeout: 5_000 }),
     ).toBeInTheDocument();
     expect(getReport).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -53,16 +57,14 @@ describe("MedicationClinicalReport", () => {
         includeRhythmContextNotes: false,
       }),
     );
-    expect(screen.getByText("Rows 1-31 of 32")).toBeInTheDocument();
+    expect(screen.getByText("Days 1-31 of 32")).toBeInTheDocument();
     expect(screen.getByText("June 2026")).toBeInTheDocument();
     expect(screen.getByText("July 2026")).toBeInTheDocument();
     expect(
-      screen.getByRole("table", { name: /sleep and timing details for rows 1 through 31/i }),
+      screen.getByRole("table", { name: /the chart as text, days 1 to 31/i }),
     ).toBeInTheDocument();
-    expect(screen.getByText("No causal inference")).toBeInTheDocument();
-    expect(
-      screen.getByText(/Missing logs are not interpreted as missed doses/),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Does not show a cause")).toBeInTheDocument();
+    expect(screen.getByText(/A dose nobody recorded is not counted as missed/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Past 7 days" }));
     const from = screen.getByLabelText("From") as HTMLInputElement;
@@ -71,13 +73,13 @@ describe("MedicationClinicalReport", () => {
       (Date.parse(`${through.value}T00:00:00Z`) - Date.parse(`${from.value}T00:00:00Z`)) /
         86_400_000,
     ).toBe(6);
-    expect(screen.getByText("Preview controls changed")).toBeInTheDocument();
+    expect(screen.getByText("You changed what the report shows")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Next 31 days" }));
-    expect(screen.getByText("Rows 32-32 of 32")).toBeInTheDocument();
+    expect(screen.getByText("Days 32-32 of 32")).toBeInTheDocument();
     expect(screen.getByText("July 2026")).toBeInTheDocument();
     expect(
-      screen.getByRole("table", { name: /sleep and timing details for rows 32 through 32/i }),
+      screen.getByRole("table", { name: /the chart as text, days 32 to 32/i }),
     ).toBeInTheDocument();
   });
 
@@ -95,18 +97,18 @@ describe("MedicationClinicalReport", () => {
     };
     const { container } = render(<MedicationClinicalReport available />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Build report" }));
-    await screen.findByText("Adherence summary", undefined, { timeout: 5_000 });
+    fireEvent.click(screen.getByRole("button", { name: "Make a report" }));
+    await screen.findByText("Doses taken and skipped", undefined, { timeout: 5_000 });
     expect(getReport).toHaveBeenLastCalledWith(expect.objectContaining({ orientation: "24h" }));
-    fireEvent.change(screen.getByLabelText("Each row"), { target: { value: "48h" } });
-    fireEvent.click(screen.getByRole("button", { name: "Regenerate preview" }));
+    fireEvent.change(screen.getByLabelText("Each row shows"), { target: { value: "48h" } });
+    fireEvent.click(screen.getByRole("button", { name: "Update the preview" }));
     await waitFor(() =>
       expect(getReport).toHaveBeenLastCalledWith(expect.objectContaining({ orientation: "48h" })),
     );
 
     const chart = container.querySelector(".clinical-actogram");
     expect(chart).toHaveAttribute("data-orientation", "48h");
-    expect(screen.getByText(/anchor, double plot/)).toBeInTheDocument();
+    expect(screen.getByText(/shows two days/)).toBeInTheDocument();
     // Nine hours, the first at the row's start and the last at its end.
     const ticks = [...container.querySelectorAll<HTMLElement>(".clinical-actogram-ticks span")];
     expect(ticks.map((tick) => tick.style.left)).toEqual([
@@ -126,9 +128,9 @@ describe("MedicationClinicalReport", () => {
         .querySelectorAll(".clinical-actogram-row")[0]!
         .querySelectorAll(".clinical-sleep-segment"),
     ).toHaveLength(2);
-    const table = screen.getByRole("table", { name: /sleep and timing details/i });
+    const table = screen.getByRole("table", { name: /the chart as text/i });
     const firstRow = within(table).getAllByRole("row")[1]!;
-    expect(firstRow.textContent?.match(/Observed sleep/g)).toHaveLength(1);
+    expect(firstRow.textContent?.match(/Recorded sleep/g)).toHaveLength(1);
   });
 
   it("marks changed controls stale and gates local HTML export behind exact confirmation", async () => {
@@ -146,14 +148,14 @@ describe("MedicationClinicalReport", () => {
     };
 
     render(<MedicationClinicalReport available />);
-    fireEvent.click(screen.getByRole("button", { name: "Build report" }));
-    expect(await screen.findByText("Adherence summary")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Make a report" }));
+    expect(await screen.findByText("Doses taken and skipped")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByLabelText("Include private medication labels and strength text"));
-    expect(screen.getByText("Preview controls changed")).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("The names and strengths of medications"));
+    expect(screen.getByText("You changed what the report shows")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Print or save…" })).toBeDisabled();
 
-    fireEvent.click(screen.getByRole("button", { name: "Regenerate preview" }));
+    fireEvent.click(screen.getByRole("button", { name: "Update the preview" }));
     await waitFor(() => expect(getReport).toHaveBeenCalledTimes(2));
     expect(getReport).toHaveBeenLastCalledWith(
       expect.objectContaining({ includeMedicationLabels: true }),
@@ -166,9 +168,9 @@ describe("MedicationClinicalReport", () => {
     vi.spyOn(HTMLIFrameElement.prototype, "contentWindow", "get").mockReturnValue(
       frameWindow as unknown as Window,
     );
-    const exportRegion = screen.getByRole("region", { name: "Take the report out" });
+    const exportRegion = screen.getByRole("region", { name: "Print or save it" });
     const printButton = within(exportRegion).getByRole("button", { name: "Print or save as PDF" });
-    const saveButton = within(exportRegion).getByRole("button", { name: "Save HTML file" });
+    const saveButton = within(exportRegion).getByRole("button", { name: "Save as a web page" });
     expect(printButton).toBeDisabled();
     expect(saveButton).toBeDisabled();
     fireEvent.change(within(exportRegion).getByLabelText("Type EXPORT to print or save it"), {
@@ -191,7 +193,7 @@ describe("MedicationClinicalReport", () => {
     const frame = await waitFor(() => document.querySelector("iframe[data-report-print]")!);
     frame.dispatchEvent(new Event("load"));
     expect(printed).toHaveBeenCalledTimes(1);
-    expect(await screen.findByText(/sent to the print dialog/)).toBeInTheDocument();
+    expect(await screen.findByText("The report is in the print window.")).toBeInTheDocument();
     vi.restoreAllMocks();
   });
 
@@ -210,11 +212,13 @@ describe("MedicationClinicalReport", () => {
     save.mockResolvedValueOnce("zeitboard-clinician-chart-2026-06-20-to-2026-07-21.png");
 
     render(<MedicationClinicalReport available />);
-    fireEvent.click(screen.getByRole("button", { name: "Build report" }));
-    expect(await screen.findByText("Adherence summary")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Make a report" }));
+    expect(await screen.findByText("Doses taken and skipped")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Print or save…" }));
-    const exportRegion = screen.getByRole("region", { name: "Take the report out" });
-    const pngButton = within(exportRegion).getByRole("button", { name: "Save chart as PNG" });
+    const exportRegion = screen.getByRole("region", { name: "Print or save it" });
+    const pngButton = within(exportRegion).getByRole("button", {
+      name: "Save the chart as a picture",
+    });
     expect(pngButton).toBeDisabled();
     fireEvent.change(within(exportRegion).getByLabelText("Type EXPORT to print or save it"), {
       target: { value: "EXPORT" },
@@ -223,7 +227,7 @@ describe("MedicationClinicalReport", () => {
 
     expect(
       await screen.findByText(
-        "Clinician chart saved as zeitboard-clinician-chart-2026-06-20-to-2026-07-21.png.",
+        "The chart is saved as zeitboard-clinician-chart-2026-06-20-to-2026-07-21.png.",
       ),
     ).toBeInTheDocument();
     // Regenerated from the service before it is drawn; no HTML file is made.
@@ -237,9 +241,9 @@ describe("MedicationClinicalReport", () => {
     fireEvent.change(screen.getByLabelText("Type EXPORT to print or save it"), {
       target: { value: "EXPORT" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save chart as PNG" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save the chart as a picture" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The chart image could not be made on this computer.",
+      "The picture of the chart could not be made on this computer.",
     );
   });
 
@@ -262,20 +266,22 @@ describe("MedicationClinicalReport", () => {
     };
 
     render(<MedicationClinicalReport available />);
-    fireEvent.click(screen.getByRole("button", { name: "Build report" }));
-    expect(await screen.findByText("Adherence summary")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Make a report" }));
+    expect(await screen.findByText("Doses taken and skipped")).toBeInTheDocument();
 
     fireEvent(window, new Event(eventName));
 
-    expect(screen.getByText("Preview controls changed")).toBeInTheDocument();
+    expect(screen.getByText("You changed what the report shows")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Print or save…" })).toBeDisabled();
   });
 
   it("stays explicitly unavailable without both clinician-report methods", () => {
     render(<MedicationClinicalReport available />);
 
-    expect(screen.getByRole("button", { name: "Build report" })).toBeDisabled();
-    expect(screen.getByText(/require the current ZeitBoard desktop service/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Make a report" })).toBeDisabled();
+    expect(
+      screen.getByText("Reports are made in the ZeitBoard app, not in a preview."),
+    ).toBeInTheDocument();
   });
 
   it("bounds drift graphics and paginates the complete evidence tables", () => {
@@ -307,18 +313,44 @@ describe("MedicationClinicalReport", () => {
     );
 
     expect(container.querySelectorAll(".clinical-drift-point")).toHaveLength(180);
-    expect(screen.getByText("Points 1-100 of 205")).toBeVisible();
+    expect(screen.getByText("Nights 1-100 of 205")).toBeVisible();
     expect(screen.getByText("Onset 1")).toBeInTheDocument();
     expect(screen.queryByText("Onset 101")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Next drift points" }));
-    expect(screen.getByText("Points 101-200 of 205")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Later nights" }));
+    expect(screen.getByText("Nights 101-200 of 205")).toBeVisible();
     expect(screen.getByText("Onset 101")).toBeInTheDocument();
 
-    expect(screen.getByText("Events 1-100 of 101")).toBeVisible();
+    expect(screen.getByText("Doses 1-100 of 101")).toBeVisible();
     expect(screen.queryByText("Medication event 101")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Next medication events" }));
-    expect(screen.getByText("Events 101-101 of 101")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Later doses" }));
+    expect(screen.getByText("Doses 101-101 of 101")).toBeVisible();
     expect(screen.getByText("Medication event 101")).toBeInTheDocument();
+  });
+
+  // The key drew naps in the colour of a night and every dose as the same bar.
+  it("draws each mark in the key as the chart does, and says which days are still to come", () => {
+    const report = medicationClinicalReportFixture();
+    report.actogram.legend = [
+      { kind: "sleep_nap", label: "Recorded nap" },
+      { kind: "medication_skipped", label: "Dose skipped" },
+      { kind: "context_illness", label: "Illness (self-reported)" },
+    ];
+    const tonight = { ...report.actogram.rows[0]!, sleep: [], annotations: [], noData: false };
+    report.actogram.rows = [{ ...tonight, noData: true, civilDate: "2026-07-20" }, tonight];
+
+    render(<MedicationReportActogram report={report} />);
+
+    const key = (label: string) => screen.getByText(label).querySelector("i");
+    expect(key("Recorded nap")).toHaveClass("clinical-sleep-segment");
+    expect(key("Recorded nap")).toHaveAttribute("data-kind", "sleep_nap");
+    expect(key("Dose skipped")).toHaveClass("clinical-annotation");
+    expect(key("Dose skipped")).toHaveTextContent("S");
+    expect(key("Illness (self-reported)")).toHaveTextContent("D");
+    const rows = within(screen.getByRole("table", { name: /the chart as text/i })).getAllByRole(
+      "row",
+    );
+    expect(rows[1]).toHaveTextContent("No recorded sleep");
+    expect(rows[2]).toHaveTextContent("Not yet");
   });
 
   it("labels an empty drift evidence table without an invalid row range", () => {
@@ -327,7 +359,7 @@ describe("MedicationClinicalReport", () => {
 
     render(<MedicationReportDrift report={report} />);
 
-    expect(screen.getByRole("table", { name: "Observed sleep-onset drift points" })).toBeVisible();
+    expect(screen.getByRole("table", { name: "When sleep began" })).toBeVisible();
     expect(screen.queryByText(/1 through 0/)).not.toBeInTheDocument();
   });
 });

@@ -7,7 +7,7 @@
 // on.
 
 import { accountProvider, type CalendarAccountProvider } from "./calendar";
-import { findWailsMethod, type WailsRoot } from "./wailsBridge";
+import { findWailsMethod, needsApp, unreadableAnswer, type WailsRoot } from "./wailsBridge";
 
 export const calendarWriteBackChangedEvent = "zeitboard:calendar-write-back-changed";
 
@@ -102,9 +102,9 @@ async function writeBackCall(
   root: WailsRoot,
 ): Promise<CalendarWriteBack> {
   const method = findWailsMethod(root, [methodName]);
-  if (!method) throw new Error("Writing to a calendar is available in the ZeitBoard desktop app.");
+  if (!method) throw new Error(needsApp);
   const result = normalizeCalendarWriteBack(await method(input));
-  if (!result) throw new Error("The calendar writer returned an invalid status.");
+  if (!result) throw new Error(unreadableAnswer);
   return result;
 }
 

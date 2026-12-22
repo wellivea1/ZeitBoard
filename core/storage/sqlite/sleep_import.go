@@ -127,7 +127,7 @@ func (s *Store) ImportSleepObservations(ctx context.Context, input SleepImportIn
 			return SleepImportReport{}, fmt.Errorf("import row %d: %w", row.RowNumber, err)
 		}
 		row.Status = SleepImportStatusImported
-		row.StatusDetail = "Imported as " + row.Observation.ObservationID
+		row.StatusDetail = "Imported"
 		report.ImportedRows++
 	}
 	if err := tx.Commit(); err != nil {
@@ -137,11 +137,10 @@ func (s *Store) ImportSleepObservations(ctx context.Context, input SleepImportIn
 	report.ReadyRows = 0
 	report.CanImport = false
 	report.Message = fmt.Sprintf(
-		"Imported %d sleep %s; %d exact %s already present.",
+		"Imported %d. %d %s already here.",
 		report.ImportedRows,
-		pluralImport(report.ImportedRows, "observation", "observations"),
 		report.DuplicateRows,
-		pluralImport(report.DuplicateRows, "duplicate was", "duplicates were"),
+		pluralImport(report.DuplicateRows, "was", "were"),
 	)
 	return report, nil
 }
@@ -168,7 +167,7 @@ func parseSleepImport(input SleepImportInput) sleepImportDocument {
 		document.format = "csv"
 		parseSleepImportCSV(input.Contents, &document)
 	default:
-		document.errors = append(document.errors, "file name must end in .json or .csv")
+		document.errors = append(document.errors, "Choose a file ending in .json or .csv.")
 	}
 	return document
 }
@@ -176,30 +175,30 @@ func parseSleepImport(input SleepImportInput) sleepImportDocument {
 func parseSleepImportJSON(contents string, document *sleepImportDocument) {
 	var envelope sleepImportJSONEnvelope
 	if err := decodeSingleJSONString(contents, &envelope); err != nil {
-		document.errors = append(document.errors, "invalid JSON: "+err.Error())
+		document.errors = append(document.errors, "This is not JSON ZeitBoard can read: "+err.Error())
 		return
 	}
 	if envelope.SchemaVersion == nil {
-		document.errors = append(document.errors, "missing top-level field \"schema_version\"")
+		document.errors = append(document.errors, "The file has no \"schema_version\".")
 	}
 	if envelope.GeneratedAt == nil {
-		document.errors = append(document.errors, "missing top-level field \"generated_at\"")
+		document.errors = append(document.errors, "The file has no \"generated_at\".")
 	}
 	if envelope.Observations == nil {
-		document.errors = append(document.errors, "missing top-level field \"observations\"")
+		document.errors = append(document.errors, "The file has no \"observations\".")
 	}
 	if len(document.errors) > 0 {
 		return
 	}
 	if *envelope.SchemaVersion != "v1" {
-		document.errors = append(document.errors, "schema_version must be v1")
+		document.errors = append(document.errors, "The file's \"schema_version\" has to be v1.")
 	}
 	if envelope.GeneratedAt.IsZero() {
-		document.errors = append(document.errors, "generated_at must be an RFC 3339 timestamp")
+		document.errors = append(document.errors, "The file's \"generated_at\" has to be a full time, like 2026-12-22T09:30:00Z.")
 	}
 	observations := *envelope.Observations
 	if len(observations) > MaxSleepImportRows {
-		document.errors = append(document.errors, fmt.Sprintf("observation set exceeds the %d-row import limit", MaxSleepImportRows))
+		document.errors = append(document.errors, fmt.Sprintf("The file has more than %d nights, the most ZeitBoard imports at once.", MaxSleepImportRows))
 		return
 	}
 
@@ -207,7 +206,7 @@ func parseSleepImportJSON(contents string, document *sleepImportDocument) {
 		row := SleepImportRow{RowNumber: index + 1, Status: SleepImportStatusReady, Errors: []string{}}
 		var value sleepImportJSONObservation
 		if err := decodeSingleJSON(raw, &value); err != nil {
-			row.Errors = append(row.Errors, "invalid observation object: "+err.Error())
+			row.Errors = append(row.Errors, "This night could not be read: "+err.Error())
 		} else {
 			row.Observation = SleepObservationRecord{
 				ObservationID: value.ObservationID,
@@ -218,7 +217,7 @@ func parseSleepImportJSON(contents string, document *sleepImportDocument) {
 				Provenance:    value.Provenance,
 			}
 			if value.Sleep == nil {
-				row.Errors = append(row.Errors, "sleep is required; activity_interval rows are not accepted by the local sleep importer")
+				row.Errors = append(row.Errors, "This row is not a sleep. Only sleep can be imported here.")
 			} else {
 				row.Observation.Sleep = *value.Sleep
 			}
@@ -236,11 +235,11 @@ func parseSleepImportCSV(contents string, document *sleepImportDocument) {
 	reader.FieldsPerRecord = -1
 	header, err := reader.Read()
 	if errors.Is(err, io.EOF) {
-		document.errors = append(document.errors, "CSV has no header row")
+		document.errors = append(document.errors, "The file has no header row.")
 		return
 	}
 	if err != nil {
-		document.errors = append(document.errors, "invalid CSV header: "+err.Error())
+		document.errors = append(document.errors, "The header row could not be read: "+err.Error())
 		return
 	}
 	columns, headerErrors := sleepImportColumnMap(header)
@@ -259,12 +258,12 @@ func parseSleepImportCSV(contents string, document *sleepImportDocument) {
 		row := SleepImportRow{RowNumber: rowNumber, Status: SleepImportStatusReady, Errors: []string{}}
 		if readErr != nil {
 			row.Status = SleepImportStatusInvalid
-			row.Errors = append(row.Errors, "invalid CSV row: "+readErr.Error())
+			row.Errors = append(row.Errors, "This row could not be read: "+readErr.Error())
 			document.rows = append(document.rows, row)
 			break
 		}
 		if len(record) != len(header) {
-			row.Errors = append(row.Errors, fmt.Sprintf("expected %d columns; found %d", len(header), len(record)))
+			row.Errors = append(row.Errors, fmt.Sprintf("This row has %d columns, and the header has %d.", len(record), len(header)))
 		} else {
 			row.Observation, row.Errors = sleepObservationFromCSV(record, columns)
 		}
@@ -272,7 +271,7 @@ func parseSleepImportCSV(contents string, document *sleepImportDocument) {
 			row.Status = SleepImportStatusInvalid
 		}
 		if len(document.rows) >= MaxSleepImportRows {
-			document.errors = append(document.errors, fmt.Sprintf("CSV exceeds the %d-row import limit", MaxSleepImportRows))
+			document.errors = append(document.errors, fmt.Sprintf("The file has more than %d rows, the most ZeitBoard imports at once.", MaxSleepImportRows))
 			document.rows = nil
 			return
 		}
@@ -290,26 +289,26 @@ func sleepImportColumnMap(header []string) (map[string]int, []string) {
 	for index, raw := range header {
 		name := strings.TrimSpace(raw)
 		if name == "" {
-			problems = append(problems, fmt.Sprintf("CSV column %d has an empty name", index+1))
+			problems = append(problems, fmt.Sprintf("Column %d has no name.", index+1))
 			continue
 		}
 		if name != raw {
-			problems = append(problems, fmt.Sprintf("CSV column %d must not have surrounding whitespace", index+1))
+			problems = append(problems, fmt.Sprintf("Column %d has spaces around its name.", index+1))
 			continue
 		}
 		if _, exists := columns[name]; exists {
-			problems = append(problems, fmt.Sprintf("CSV header repeats %q", name))
+			problems = append(problems, fmt.Sprintf("The header names %q twice.", name))
 			continue
 		}
 		if _, exists := allowed[name]; !exists {
-			problems = append(problems, fmt.Sprintf("CSV header contains unsupported column %q", name))
+			problems = append(problems, fmt.Sprintf("ZeitBoard does not know the column %q.", name))
 			continue
 		}
 		columns[name] = index
 	}
 	for _, required := range sleepImportCSVColumns {
 		if _, exists := columns[required]; !exists {
-			problems = append(problems, fmt.Sprintf("CSV header is missing %q", required))
+			problems = append(problems, fmt.Sprintf("The header is missing %q.", required))
 		}
 	}
 	return columns, problems
@@ -322,13 +321,13 @@ func sleepObservationFromCSV(record []string, columns map[string]int) (SleepObse
 	recorded, recordedErr := time.Parse(time.RFC3339, value("recorded_at"))
 	var problems []string
 	if startErr != nil {
-		problems = append(problems, "start_at must be an RFC 3339 timestamp with an offset")
+		problems = append(problems, "start_at has to be a full time, like 2026-12-22T01:30:00-05:00.")
 	}
 	if endErr != nil {
-		problems = append(problems, "end_at must be an RFC 3339 timestamp with an offset")
+		problems = append(problems, "end_at has to be a full time, like 2026-12-22T09:30:00-05:00.")
 	}
 	if recordedErr != nil {
-		problems = append(problems, "recorded_at must be an RFC 3339 timestamp with an offset")
+		problems = append(problems, "recorded_at has to be a full time, like 2026-12-22T09:30:00-05:00.")
 	}
 	recordValue := SleepObservationRecord{
 		ObservationID: value("observation_id"),
@@ -356,18 +355,18 @@ func validateImportedSleepObservation(record SleepObservationRecord) []string {
 		problems = append(problems, err.Error())
 	}
 	if record.Provenance.AcquisitionMethod != ProvenanceAcquisitionFileImport {
-		problems = append(problems, "provenance.acquisition_method must be file_import")
+		problems = append(problems, "acquisition_method has to be file_import.")
 	}
 	sourceRecordID := record.Provenance.SourceRecordID
 	if strings.TrimSpace(sourceRecordID) == "" {
-		problems = append(problems, "provenance.source_record_id is required for deduplication")
+		problems = append(problems, "Every night needs a source_record_id of its own, so that importing it twice adds it once.")
 	} else if sourceRecordID != strings.TrimSpace(sourceRecordID) {
-		problems = append(problems, "provenance.source_record_id must not have surrounding whitespace")
+		problems = append(problems, "source_record_id has spaces around it.")
 	} else if len([]byte(sourceRecordID)) > 128 {
-		problems = append(problems, "provenance.source_record_id exceeds 128 bytes")
+		problems = append(problems, "source_record_id is longer than 128 characters.")
 	}
 	if record.Sleep.Classification == SleepClassificationUnknown {
-		problems = append(problems, "sleep.classification must be principal or nap for estimator input; unknown is not silently treated as principal")
+		problems = append(problems, "Say whether each sleep is \"principal\", the main sleep, or \"nap\".")
 	}
 	return uniqueStrings(problems)
 }
@@ -385,12 +384,12 @@ func (s *Store) classifySleepImport(ctx context.Context, queryer sleepImportQuer
 			row := &report.Rows[index]
 			if row.Status != SleepImportStatusInvalid {
 				row.Status = SleepImportStatusInvalid
-				row.StatusDetail = "Blocked by a file-level error"
+				row.StatusDetail = "Not read, because of the problem with the file"
 			}
 		}
 		report.TotalRows = len(report.Rows)
 		report.InvalidRows = countSleepImportRows(report.Rows, SleepImportStatusInvalid)
-		report.Message = "The import file is invalid; no data will be written."
+		report.Message = "This file could not be read, so nothing is imported."
 		return report, nil
 	}
 
@@ -411,35 +410,35 @@ func (s *Store) classifySleepImport(ctx context.Context, queryer sleepImportQuer
 			previous := &report.Rows[previousIndex]
 			if sameImportedSleepPayload(previous.Observation, observation) {
 				row.Status = SleepImportStatusDuplicate
-				row.StatusDetail = fmt.Sprintf("Exact duplicate of row %d", previous.RowNumber)
+				row.StatusDetail = fmt.Sprintf("The same as row %d", previous.RowNumber)
 			} else {
-				markSleepImportConflict(previous, fmt.Sprintf("source_record_id also appears with different data on row %d", row.RowNumber))
-				markSleepImportConflict(row, fmt.Sprintf("source_record_id conflicts with row %d", previous.RowNumber))
+				markSleepImportConflict(previous, fmt.Sprintf("Row %d has the same source_record_id with different times.", row.RowNumber))
+				markSleepImportConflict(row, fmt.Sprintf("Row %d has the same source_record_id with different times.", previous.RowNumber))
 			}
 			continue
 		}
 		if previousIndex, exists := batchByObservation[observation.ObservationID]; exists {
 			previous := &report.Rows[previousIndex]
-			markSleepImportConflict(previous, fmt.Sprintf("observation_id also appears on row %d", row.RowNumber))
-			markSleepImportConflict(row, fmt.Sprintf("observation_id conflicts with row %d", previous.RowNumber))
+			markSleepImportConflict(previous, fmt.Sprintf("Row %d has the same observation_id.", row.RowNumber))
+			markSleepImportConflict(row, fmt.Sprintf("Row %d has the same observation_id.", previous.RowNumber))
 			continue
 		}
 		if existing, exists := existingBySource[sourceID]; exists {
 			if sameImportedSleepPayload(existing, observation) {
 				row.Status = SleepImportStatusDuplicate
-				row.StatusDetail = "Already imported as " + existing.ObservationID
+				row.StatusDetail = "Already imported"
 			} else {
-				markSleepImportConflict(row, "source_record_id already belongs to different imported data")
+				markSleepImportConflict(row, "A night with this source_record_id is already imported, with different times.")
 			}
 			continue
 		}
-		if existing, exists := existingByObservation[observation.ObservationID]; exists {
-			markSleepImportConflict(row, fmt.Sprintf("observation_id already belongs to source record %q", existing.Provenance.SourceRecordID))
+		if _, exists := existingByObservation[observation.ObservationID]; exists {
+			markSleepImportConflict(row, "Another night already has this observation_id.")
 			continue
 		}
 		batchBySource[sourceID] = index
 		batchByObservation[observation.ObservationID] = index
-		row.StatusDetail = "Ready to append"
+		row.StatusDetail = "Ready to import"
 	}
 
 	report.TotalRows = len(report.Rows)
@@ -449,18 +448,18 @@ func (s *Store) classifySleepImport(ctx context.Context, queryer sleepImportQuer
 	report.CanImport = report.ReadyRows > 0 && report.InvalidRows == 0
 	switch {
 	case report.InvalidRows > 0:
-		report.Message = fmt.Sprintf("Fix %d invalid %s; no data will be written.", report.InvalidRows, pluralImport(report.InvalidRows, "row", "rows"))
+		report.Message = fmt.Sprintf("%d %s fixing before anything is imported.", report.InvalidRows, pluralImport(report.InvalidRows, "row needs", "rows need"))
 	case report.ReadyRows == 0 && report.DuplicateRows > 0:
-		report.Message = fmt.Sprintf("All %d %s already imported; no changes are needed.", report.DuplicateRows, pluralImport(report.DuplicateRows, "row is", "rows are"))
+		report.Message = fmt.Sprintf("Nothing new here. All %d %s already imported.", report.DuplicateRows, pluralImport(report.DuplicateRows, "row is", "rows are"))
 	case report.ReadyRows == 0:
-		report.Message = "The file contains no sleep observations."
+		report.Message = "There is no sleep in this file."
 	default:
 		report.Message = fmt.Sprintf(
-			"%d %s ready to append; %d exact %s already present.",
+			"%d %s ready to import. %d %s already here.",
 			report.ReadyRows,
-			pluralImport(report.ReadyRows, "row is", "rows are"),
+			pluralImport(report.ReadyRows, "is", "are"),
 			report.DuplicateRows,
-			pluralImport(report.DuplicateRows, "duplicate is", "duplicates are"),
+			pluralImport(report.DuplicateRows, "is", "are"),
 		)
 	}
 	return report, nil
@@ -496,7 +495,7 @@ func loadExistingSleepImports(
 			return nil
 		}
 		if existing, exists := bySource[record.Provenance.SourceRecordID]; exists && existing.ObservationID != record.ObservationID {
-			return errors.New("local store contains repeated imported source_record_id values; suppress or erase the duplicate before importing")
+			return errors.New("Two nights already here came from the same record in a file. Delete one of them before importing.")
 		}
 		bySource[record.Provenance.SourceRecordID] = record
 		return nil
@@ -665,7 +664,7 @@ func sameImportedSleepPayload(left, right SleepObservationRecord) bool {
 
 func markSleepImportConflict(row *SleepImportRow, problem string) {
 	row.Status = SleepImportStatusInvalid
-	row.StatusDetail = "Conflicting identifier"
+	row.StatusDetail = "Clashes with another record"
 	row.Errors = uniqueStrings(append(row.Errors, problem))
 }
 

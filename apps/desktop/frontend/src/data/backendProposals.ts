@@ -160,7 +160,7 @@ export async function loadBackendProposals(
       ? {
           ...offline,
           status: "error",
-          message: "The desktop review service is unavailable. Restart the app to retry.",
+          message: "This list could not be read. Restart ZeitBoard to try again.",
         }
       : offline;
   try {
@@ -172,7 +172,7 @@ export async function loadBackendProposals(
   return {
     ...emptyReviewSummary,
     status: "error",
-    message: "Could not reach ZeitBoard's server.",
+    message: "Your server could not be reached.",
     proposals: [],
     pagination: terminalReviewPage(),
   };
@@ -185,7 +185,7 @@ export async function loadBackendProposalPage(
   const unavailable: BackendProposalsData = {
     ...emptyReviewSummary,
     status: "error",
-    message: "Could not load older synced proposals.",
+    message: "Older suggestions could not be loaded.",
     proposals: [],
     pagination: terminalReviewPage(),
   };
@@ -210,7 +210,7 @@ export async function decideBackendProposal(
       ? {
           ...offline,
           status: "error",
-          message: "The desktop review service is unavailable. Restart the app to retry.",
+          message: "This list could not be read. Restart ZeitBoard to try again.",
         }
       : offline;
   try {
@@ -223,7 +223,7 @@ export async function decideBackendProposal(
   return {
     ...emptyReviewSummary,
     status: "error",
-    message: "Could not confirm the decision. Refresh the queue before retrying.",
+    message: "ZeitBoard could not tell whether your answer was recorded. Reload the list to see.",
     proposals: [],
     pagination: terminalReviewPage(),
   };

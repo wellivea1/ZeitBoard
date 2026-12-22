@@ -54,7 +54,7 @@ data class ServerCertificate(
                 emptyList()
             }
             require(certificates.isNotEmpty()) { "That file holds no certificate." }
-            require(certificates.size <= MAX_CERTIFICATES) { "That file holds more certificates than a server's chain." }
+            require(certificates.size <= MAX_CERTIFICATES) { "That file holds too many certificates. Choose the one for your server." }
             val first = certificates.first()
             return ServerCertificate(
                 pem = certificates.joinToString("") { pem(it) },

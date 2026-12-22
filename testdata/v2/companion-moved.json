@@ -1,0 +1,47 @@
+{
+  "algorithm_version": "theil-sen-sleep-start/v3",
+  "confidence": {
+    "level": "low",
+    "reasons": [
+      "Your last sleep began about 10 hours later than your rhythm. It is too soon to say whether your rhythm moved with it, so these times allow for both."
+    ]
+  },
+  "contains_synthetic_data": true,
+  "forecasts": [
+    {
+      "predicted_sleep_window": {
+        "end_at": "2026-09-03T23:00:00Z",
+        "start_at": "2026-09-03T03:00:00Z",
+        "zone_id": "UTC"
+      },
+      "predicted_waking_window": {
+        "end_at": "2026-09-04T15:00:00Z",
+        "start_at": "2026-09-03T12:00:00Z",
+        "zone_id": "UTC"
+      }
+    }
+  ],
+  "freshness": {
+    "explanation": "Based on recent synced sleep.",
+    "reason": "",
+    "state": "current"
+  },
+  "generated_at": "2026-09-02T12:00:00Z",
+  "note": "Your last sleep began about 10 hours later than your rhythm. It is too soon to say whether your rhythm moved with it, so these times allow for both.",
+  "provenance": "self_hosted_synced_sleep",
+  "schema_version": "v2",
+  "sleep": [
+    {
+      "classification": "principal",
+      "corrected": true,
+      "end_at": "2026-09-02T10:00:00Z",
+      "row_id": "sleep_synthetic",
+      "start_at": "2026-09-02T02:02:00Z",
+      "zone_id": "UTC"
+    }
+  ],
+  "source_cursor": 2,
+  "status": "estimated",
+  "valid_until": "2026-09-02T12:15:00Z",
+  "waking_until": "2026-09-03T15:00:00Z"
+}

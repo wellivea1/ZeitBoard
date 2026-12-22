@@ -6,7 +6,7 @@ import { LogScreen } from "./LogScreen";
 const marker = {
   markerId: "marker_screen_01",
   kind: "travel",
-  kindLabel: "Travel / time-zone context",
+  kindLabel: "Travel or a new time zone",
   startAt: "2026-07-22T13:00:00Z",
   endAt: "2026-07-22T15:00:00Z",
   zoneId: "America/New_York",
@@ -48,14 +48,14 @@ describe("LogScreen marker ownership", () => {
     expect(await screen.findByText("Private travel context")).toBeVisible();
     expect(getMarkers).toHaveBeenCalledTimes(1);
 
-    fireEvent.change(screen.getByLabelText("Context type"), { target: { value: "illness" } });
+    fireEvent.change(screen.getByLabelText("What it was"), { target: { value: "illness" } });
     fireEvent.change(screen.getByLabelText("Started"), {
       target: { value: "2026-07-23T08:00" },
     });
     fireEvent.change(screen.getByLabelText("Time zone"), {
       target: { value: "America/New_York" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Add marker" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
 
     await waitFor(() => expect(addMarker).toHaveBeenCalledTimes(1));
     expect(getMarkers).toHaveBeenCalledTimes(1);
@@ -71,7 +71,7 @@ describe("LogScreen marker ownership", () => {
     render(<LogScreen tab="context" onSelect={() => {}} />);
     const context = screen.getByRole("tabpanel");
     expect(context).toHaveTextContent("Reading your records…");
-    expect(context).not.toHaveTextContent("Desktop service unavailable");
+    expect(context).not.toHaveTextContent("Preview");
 
     answer(structuredClone(markerResponse));
     expect(await screen.findByText("Private travel context")).toBeVisible();
@@ -88,7 +88,7 @@ describe("LogScreen marker ownership", () => {
       },
     };
     render(<LogScreen tab="context" onSelect={() => {}} />);
-    expect(await screen.findByText("Desktop service unavailable")).toBeVisible();
+    expect(await screen.findByText("Preview")).toBeVisible();
     expect(screen.getByText("The marker store could not be opened.")).toBeVisible();
   });
 });

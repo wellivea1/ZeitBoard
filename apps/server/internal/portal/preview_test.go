@@ -16,7 +16,7 @@ func TestPreviewIsThePageWithoutADocumentOrALiveLink(t *testing.T) {
 		t.Fatalf("render: %v", err)
 	}
 	page := BuildView(snapshot, now)
-	for _, want := range []string{`class="masthead"`, page.Headline, "Fig. 1", "Likely waking windows", "Ask for a time", page.Qualifier} {
+	for _, want := range []string{`class="masthead"`, page.Headline, "Fig. 1", "When they are likely awake", "Ask for a time", page.Qualifier} {
 		if !strings.Contains(preview.HTML, want) {
 			t.Errorf("preview lacks %q", want)
 		}
@@ -65,7 +65,7 @@ func TestPreviewOfADeadLinkIsTheUnavailablePage(t *testing.T) {
 		if !strings.Contains(preview.HTML, "This link is no longer available.") {
 			t.Errorf("%s link does not preview as unavailable", name)
 		}
-		if strings.Contains(preview.HTML, "Likely waking windows") {
+		if strings.Contains(preview.HTML, "When they are likely awake") {
 			t.Errorf("%s link previews availability its recipient can no longer see", name)
 		}
 	}

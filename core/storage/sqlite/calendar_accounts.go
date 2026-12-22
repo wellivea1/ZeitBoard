@@ -19,7 +19,7 @@ import (
 
 // ErrCalendarAccountNotFound reports an account that is not, or no longer,
 // signed in.
-var ErrCalendarAccountNotFound = errors.New("calendar account is not signed in")
+var ErrCalendarAccountNotFound = errors.New("That account is no longer signed in.")
 
 // CalendarAccount is a signed-in account.
 type CalendarAccount struct {

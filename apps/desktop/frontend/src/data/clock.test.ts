@@ -62,7 +62,7 @@ describe("the clock setting", () => {
     );
     expect(sent).toEqual([{ preference: "24", baseRevision: 2 }]);
     expect(saved.clock).toBe("24");
-    await expect(saveClockSetting("12", 0, {})).rejects.toThrow(/desktop app/);
+    await expect(saveClockSetting("12", 0, {})).rejects.toThrow(/ZeitBoard app, not in a preview/);
   });
 });
 

@@ -24,7 +24,22 @@ const now = at(24, 10, 40);
 describe("relative days", () => {
   it("names the evening tonight and the morning today", () => {
     expect(relativeDay(at(24, 23, 30), now)).toBe("Tonight");
-    expect(relativeDay(at(24, 15), now)).toBe("Today");
+    expect(relativeDay(at(24, 17, 15), now)).toBe("Today");
+  });
+
+  it("keeps the small hours with the night before them", () => {
+    // Said at 10:40 AM, "12:15 AM tomorrow" could be either of two nights.
+    expect(relativeDay(at(25, 0, 15), now)).toBe("Tonight");
+    expect(relativeDay(at(25, 5), now)).toBe("Tomorrow");
+    expect(relativeDay(at(26, 0, 15), now)).toBe("Saturday");
+    // Already past midnight, tonight is the night under way.
+    const awake = at(25, 1, 30);
+    expect(relativeDay(at(25, 3), awake)).toBe("Tonight");
+    expect(relativeDay(at(25, 9), awake)).toBe("Today");
+    expect(relativeDay(at(25, 23), awake)).toBe("Today");
+    expect(relativeDay(at(26, 1), awake)).toBe("Tomorrow");
+    // This morning's small hours are behind it.
+    expect(relativeDay(at(24, 2), now)).toBe("Today");
   });
 
   it("says tomorrow, then weekdays, then dates", () => {

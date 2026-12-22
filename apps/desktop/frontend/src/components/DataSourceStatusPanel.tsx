@@ -38,13 +38,9 @@ function SourceRow({ detail, icon, name, state = "off", status }: SourceRowProps
 function sleepDetail(summary: SleepSourceSummary) {
   const changed = [
     summary.corrected > 0 ? `${summary.corrected} corrected` : "",
-    summary.suppressed > 0 ? `${summary.suppressed} excluded` : "",
+    summary.suppressed > 0 ? `${summary.suppressed} left out` : "",
   ].filter(Boolean);
-  return [
-    `${summary.total} ${summary.total === 1 ? "record" : "records"}`,
-    summary.provenance,
-    ...changed,
-  ].join(" · ");
+  return [`${summary.total} ${summary.total === 1 ? "record" : "records"}`, ...changed].join(" · ");
 }
 
 const syncStates: Record<
@@ -52,7 +48,7 @@ const syncStates: Record<
   { label: string; state: SourceRowProps["state"] }
 > = {
   connected: { label: "Connected", state: "available" },
-  error: { label: "Error", state: "error" },
+  error: { label: "Needs attention", state: "error" },
   off: { label: "Off", state: "off" },
 };
 
@@ -70,7 +66,7 @@ function SyncRow({ status }: { status: BackendSyncStatus }) {
           `Your own server · ${status.pushedCount} sent, ${status.pulledCount} received · ${lastSync}`
         ) : (
           <>
-            Everything stays on this device. <a href="#/settings/sync">Set up sync</a>
+            Everything stays on this computer. <a href="#/settings/sync">Set up sync</a>
           </>
         )
       }
@@ -183,7 +179,7 @@ function OverlapNote({ count }: { count: number }) {
       {count === 1
         ? "1 night has more than one record."
         : `${count} nights have more than one record.`}{" "}
-      <a href="#/rhythm/sources">See how the estimator combines them</a>
+      <a href="#/rhythm/sources">See how they are combined</a>
     </p>
   );
 }
@@ -227,7 +223,7 @@ export function DataSourceStatusPanel({
           summaries.map((summary) => (
             <SourceRow
               key={`${summary.source}-${summary.provenance}`}
-              icon={summary.source === "Manual sleep log" ? "clock" : "sources"}
+              icon={summary.source === "Logged by you" ? "clock" : "sources"}
               name={summary.source}
               detail={sleepDetail(summary)}
               status="Available"

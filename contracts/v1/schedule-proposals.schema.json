@@ -44,7 +44,7 @@
           "task_id": {"$ref": "common.schema.json#/$defs/identifier"},
           "reason": {
             "type": "string",
-            "enum": ["no_available_interval", "outside_forecast_horizon", "estimate_unavailable", "invalid_constraints"]
+            "enum": ["no_available_interval", "outside_forecast_horizon", "estimate_unavailable", "invalid_constraints", "days_full"]
           }
         }
       }

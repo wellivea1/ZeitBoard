@@ -245,6 +245,32 @@ Test-Case 'pins.psd1 is structurally valid (https + one integrity source each)' 
     Assert-Equal 0 $problems.Count
 }
 
+Test-Case 'Go is one version in go.work, every module, CI and the installer' {
+    $root = (Get-ZbPaths).RepoRoot
+    $pinned = (Get-ZbPins).Go.Version -replace '^go', ''
+    $modules = @('go.work', 'core\go.mod', 'tools\go.mod', 'apps\desktop\go.mod', 'apps\server\go.mod')
+    foreach ($file in $modules) {
+        $line = Get-Content -LiteralPath (Join-Path $root $file) | Where-Object { $_ -match '^go ' } | Select-Object -First 1
+        Assert-Equal "go $pinned" $line
+    }
+    $ci = [IO.File]::ReadAllText((Join-Path $root '.github\workflows\ci.yml'))
+    $versions = @([regex]::Matches($ci, 'go-version:\s*"([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
+    Assert-True ($versions.Count -gt 0) 'CI must name its Go version'
+    foreach ($version in $versions) { Assert-Equal $pinned $version }
+    $install = [IO.File]::ReadAllText((Join-Path $root 'scripts\installer\install.ps1'))
+    Assert-True ($install.Contains("Go toolchain ($pinned)")) 'install.ps1 must name the version it installs'
+}
+
+Test-Case 'a Go older than the pinned patch is not accepted' {
+    Assert-True (Test-ZbGoVersion -Reported 'go version go1.26.12 windows/amd64' -Pinned 'go1.26.12') 'the pin itself'
+    Assert-True (Test-ZbGoVersion -Reported 'go version go1.26.20 windows/amd64' -Pinned 'go1.26.12') 'a later patch'
+    Assert-True (-not (Test-ZbGoVersion -Reported 'go version go1.26.4 windows/amd64' -Pinned 'go1.26.12')) 'an earlier patch'
+    Assert-True (-not (Test-ZbGoVersion -Reported 'go version go1.26 windows/amd64' -Pinned 'go1.26.12')) 'the first 1.26'
+    Assert-True (-not (Test-ZbGoVersion -Reported 'go version go1.27.5 windows/amd64' -Pinned 'go1.26.12')) 'another minor version'
+    Assert-True (-not (Test-ZbGoVersion -Reported 'go: go.work requires go >= 1.26.12 (running go 1.26.4; GOTOOLCHAIN=local)' -Pinned 'go1.26.12')) 'a refusal to switch'
+    Assert-True (-not (Test-ZbGoVersion -Reported '' -Pinned 'go1.26.12')) 'no answer'
+}
+
 Test-Case 'Test-ZbPins rejects short or placeholder-like literal checksums' {
     $invalid = @{
         Tool = @{

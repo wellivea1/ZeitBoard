@@ -1,4 +1,4 @@
-import { findWailsMethod, type WailsRoot } from "./wailsBridge";
+import { findWailsMethod, needsApp, unreadableAnswer, type WailsRoot } from "./wailsBridge";
 
 /** Reading Windows' own log of sleep, wake, shutdown and start (ADR-0060). */
 export interface PowerLogReading {
@@ -36,10 +36,10 @@ export function activityState(status: ActivityCollection | null | undefined): Ac
 }
 
 export const activityStateLabels: Record<ActivityState, string> = {
-  unavailable: "Unavailable",
+  unavailable: "Not possible here",
   off: "Off",
-  stopped: "Stopped",
-  running: "Running",
+  stopped: "It has stopped",
+  running: "On",
 };
 
 const noPowerLog: PowerLogReading = {
@@ -67,13 +67,12 @@ function powerLog(value: unknown): PowerLogReading {
 
 async function invoke(name: string, input?: unknown, root: WailsRoot = globalThis as WailsRoot) {
   const method = findWailsMethod(root, [name]);
-  if (!method) throw new Error("Open the ZeitBoard desktop app to manage activity collection.");
+  if (!method) throw new Error(needsApp);
   return method(input);
 }
 
 function collection(value: unknown): ActivityCollection {
-  if (typeof value !== "object" || value === null)
-    throw new Error("Activity status is unavailable.");
+  if (typeof value !== "object" || value === null) throw new Error(needsApp);
   const v = value as Record<string, unknown>;
   if (
     typeof v.enabled !== "boolean" ||
@@ -85,7 +84,7 @@ function collection(value: unknown): ActivityCollection {
     v.recordCount < 0 ||
     typeof v.lastError !== "string"
   )
-    throw new Error("Activity status is invalid. Refresh to try again.");
+    throw new Error(unreadableAnswer);
   return { ...(v as unknown as ActivityCollection), powerLog: powerLog(v.powerLog) };
 }
 
@@ -107,12 +106,11 @@ export async function deleteActivityData(confirmation: string) {
 
 export async function saveActivityDataExport(): Promise<string> {
   const value = await invoke("SaveActivityDataExport");
-  if (typeof value !== "object" || value === null)
-    throw new Error("Activity export status is unavailable.");
+  if (typeof value !== "object" || value === null) throw new Error(needsApp);
   const v = value as Record<string, unknown>;
-  if (v.saved === false) return "Export canceled.";
+  if (v.saved === false) return "Nothing was exported.";
   if (v.saved !== true || typeof v.fileName !== "string" || typeof v.recordCount !== "number") {
-    throw new Error("Activity export status is invalid.");
+    throw new Error(unreadableAnswer);
   }
-  return `Exported ${v.recordCount} activity records to ${v.fileName}.`;
+  return `Saved to ${v.fileName}.`;
 }

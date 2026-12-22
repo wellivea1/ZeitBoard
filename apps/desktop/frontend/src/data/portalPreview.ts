@@ -126,7 +126,7 @@ export async function loadPortalPreview(
   if (!method) {
     return {
       status: "off",
-      message: "Previews need the ZeitBoard desktop app.",
+      message: "Previews need the ZeitBoard app.",
       html: "",
       stylesheet: "",
     };

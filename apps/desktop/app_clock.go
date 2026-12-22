@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	"non24.app/core/civilfmt"
+	"non24.app/core/sharedsetting"
 	"non24.app/desktop/platform/regional"
 )
 
@@ -126,9 +127,9 @@ func (a *App) startClock() {
 // read: Windows' own, or elsewhere ZeitBoard's default.
 func clockUnreadable(goos string) string {
 	if goos == "windows" {
-		return "The stored clock could not be read, so Windows' own is in use."
+		return "The clock you chose could not be read, so Windows' own is in use."
 	}
-	return "The stored clock could not be read, so ZeitBoard's default is in use."
+	return "The clock you chose could not be read, so ZeitBoard's own is in use."
 }
 
 // GetClockSetting says which clock times are written on, and why.
@@ -150,11 +151,18 @@ func (a *App) SaveClockSetting(input ClockSettingInput) (ClockSettingDTO, error)
 	if input.BaseRevision != a.regionalRevision {
 		return a.clockSettingLocked(true), nil
 	}
+	// Kept for the owner's other devices first (ADR-0074).
+	if state.Clock != a.regional.Clock {
+		if err := a.recordSharedSetting(a.applicationContext(), sharedsetting.Clock, sharedsetting.Word(state.Clock)); err != nil {
+			a.regionalErr = "Your choice of clock could not be saved, so the previous one is still in use."
+			return a.clockSettingLocked(false), errors.New("Your choice of clock could not be saved.")
+		}
+	}
 	next := a.regionalRevision + 1
 	if a.configDir != "" {
 		if err := regionalStore(filepath.Join(a.configDir, regionalFileName)).write(state, next); err != nil {
-			a.regionalErr = "The clock could not be stored, so the previous one is still in use."
-			return a.clockSettingLocked(false), errors.New("the clock could not be stored")
+			a.regionalErr = "Your choice of clock could not be saved, so the previous one is still in use."
+			return a.clockSettingLocked(false), errors.New("Your choice of clock could not be saved.")
 		}
 	}
 	a.regional = state

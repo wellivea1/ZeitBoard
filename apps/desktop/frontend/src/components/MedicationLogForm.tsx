@@ -53,10 +53,10 @@ export function MedicationLogForm({
   };
 
   return (
-    <section className="medication-log-section" aria-label="Log a medication event">
+    <section className="medication-log-section" aria-label="Record a dose with its time">
       {active.length === 0 ? (
         <p className="medication-log-unavailable">
-          Add or reactivate a medication label to log an event.
+          Add a medication first, or bring one back from the archive.
         </p>
       ) : (
         <form className="medication-log-form" onSubmit={submit}>
@@ -75,7 +75,7 @@ export function MedicationLogForm({
             </select>
           </label>
           <label>
-            <span>Event time</span>
+            <span>When</span>
             <input
               type="datetime-local"
               value={doseLocal}
@@ -92,7 +92,7 @@ export function MedicationLogForm({
             />
           </label>
           <fieldset className="medication-status-field">
-            <legend>Status</legend>
+            <legend>What happened</legend>
             <label>
               <input
                 type="radio"
@@ -117,12 +117,11 @@ export function MedicationLogForm({
             </label>
           </fieldset>
           <label className="medication-log-note">
-            <span>Private note</span>
+            <span>Note (optional)</span>
             <input
               value={note}
               maxLength={500}
               disabled={!available || busy}
-              placeholder="Optional factual note"
               onChange={(event) => setNote(event.target.value)}
             />
           </label>
@@ -133,14 +132,14 @@ export function MedicationLogForm({
               disabled={!available || busy}
               onChange={(event) => setScheduled(event.target.checked)}
             />
-            <span>Corresponds to a schedule recorded elsewhere</span>
+            <span>This was a scheduled dose</span>
           </label>
           <button
             className="button primary compact medication-log-submit"
             type="submit"
             disabled={!available || busy || !selectedMedicationId}
           >
-            {busy ? "Recording…" : `Record ${status}`}
+            {busy ? "Recording…" : `Record as ${status}`}
           </button>
         </form>
       )}

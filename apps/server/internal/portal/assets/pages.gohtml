@@ -9,6 +9,7 @@
 <title>{{.Title}}</title>
 <link rel="stylesheet" href="/p/assets/portal.css">
 {{if .Live}}<script src="/p/assets/portal.js" defer></script>{{end}}
+{{if .OwnZone}}<script src="/p/assets/request-form.js" defer></script>{{end}}
 </head>
 <body{{if .Live}} data-live="{{.Live}}"{{if .RefreshAt}} data-refresh-at="{{.RefreshAt}}"{{end}}{{end}}>
 {{template "open" .}}
@@ -41,8 +42,16 @@
 {{define "dashboard-content"}}
 {{with .View}}
 <section class="now" aria-labelledby="state-title">
+{{if .Reported}}
+  <p class="kicker">What they say</p>
+  <h1 class="lead" id="state-title">{{.Reported.Headline}}</h1>
+  <p class="lead-detail">{{.Reported.Detail}}</p>
+  <p class="kicker">What the forecast says</p>
+  <p class="lead-detail">{{.Headline}}. {{.Detail}}</p>
+{{else}}
   <h1 class="lead" id="state-title">{{.Headline}}</h1>
   <p class="lead-detail">{{.Detail}}</p>
+{{end}}
   <p class="meta{{if .Stale}} is-stale{{end}}">{{.Freshness}}</p>
 </section>
 
@@ -64,13 +73,13 @@
     </div>
     {{end}}
   </div>
-  <p class="legend" aria-hidden="true"><span><span class="key"></span>Likely awake</span><span><span class="key key-now"></span>Now</span>{{if .FigureBeyond}}<span><span class="key key-beyond"></span>Beyond the estimate</span>{{end}}</p>
+  <p class="legend" aria-hidden="true"><span><span class="key"></span>Likely awake</span><span><span class="key key-now"></span>Now</span>{{if .FigureBeyond}}<span><span class="key key-beyond"></span>Not known yet</span>{{end}}</p>
 </figure>
 {{end}}
 
 {{if .Windows}}
 <section class="windows" aria-labelledby="windows-title">
-  <h2 class="section-title" id="windows-title">Likely waking windows</h2>
+  <h2 class="section-title" id="windows-title">When they are likely awake</h2>
   <ul>
     {{range .Windows}}
     <li><span class="day-name">{{.DayLabel}}{{if .Current}}<span class="now-word">now</span>{{end}}</span><span class="range">{{.RangeLabel}}</span></li>
@@ -97,10 +106,18 @@
 {{end}}
 {{end}}
 
+{{with .OwnRequest}}
+<section class="ask own-request" aria-labelledby="own-title">
+  <h2 class="section-title" id="own-title">Your request</h2>
+  <p><strong>{{.StatusLabel}}.</strong> {{if .DecidedLabel}}{{.DecidedLabel}}.{{else}}You asked for {{.WindowLabel}}.{{end}}</p>
+  <a class="button" href="{{.Path}}">See your request</a>
+</section>
+{{end}}
+
 {{if .CanRequest}}
 <section class="ask" aria-labelledby="ask-title">
   <h2 class="section-title" id="ask-title">Need a specific time?</h2>
-  <p>You can ask for a window that suits you. They decide, and you will see the answer.</p>
+  <p>You can ask for a time that suits you. They decide, and you see the answer here.</p>
   {{if .Preview}}<span class="button">Ask for a time</span>{{else}}<a class="button" href="{{.RequestsPath}}">Ask for a time</a>{{end}}
 </section>
 {{end}}
@@ -116,12 +133,25 @@
 {{define "request-form"}}{{template "head" .}}
 <section class="now">
   <h1 class="lead">Ask for a time</h1>
-  <p class="lead-detail">Give the earliest and latest you could meet. They will pick a time inside that window, or decline.</p>
+  <p class="lead-detail">Give the earliest and latest you could meet. They pick a time between the two, or decline.</p>
 </section>
+
+{{if .View.Windows}}
+<section class="windows" aria-labelledby="form-windows-title">
+  <h2 class="section-title" id="form-windows-title">When they are likely awake</h2>
+  <ul>
+    {{range .View.Windows}}
+    <li><span class="day-name">{{.DayLabel}}</span><span class="range">{{.RangeLabel}}</span></li>
+    {{end}}
+  </ul>
+  <p class="zone">Times shown in {{.View.ZoneLabel}}. A time inside these is likelier to suit them.</p>
+</section>
+{{end}}
 {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
 <form method="post" action="{{.FormAction}}">
   <input type="hidden" name="csrf" value="{{.CSRFToken}}">
-  <input type="hidden" name="zone_id" value="{{.View.ZoneIDInput}}">
+  <input type="hidden" name="zone_id" value="{{.View.ZoneIDInput}}"{{if .OwnZone}} data-own-zone{{end}}>
+  {{if .OwnZone}}<p class="zone" id="form-zone">Times are in UTC.</p>{{end}}
   <label for="window_start">Earliest</label>
   <input id="window_start" name="window_start" type="datetime-local" min="{{.MinLocal}}" required>
   <label for="window_end">Latest</label>
@@ -137,7 +167,7 @@
 
 <aside class="sheet fineprint">
   <p><strong>How accurate is this?</strong> {{.View.Qualifier}}</p>
-  <p>You can ask for any date. Times far ahead cannot be checked against an estimate, and you will be told when that is the case.</p>
+  <p>You can ask for any date. Times far ahead cannot be checked against the forecast, and you are told when that is so.</p>
   <p>{{.View.Notice}}</p>
 </aside>
 {{template "foot" .}}{{end}}
@@ -157,9 +187,9 @@
 
 <section class="entry" aria-labelledby="code-title">
   <h2 class="section-title" id="code-title">Keep this code</h2>
-  <p class="detail">It is the only way to check this request from another browser. It is shown once.</p>
+  <p class="detail">This browser remembers your request: open the same link to see the answer. The code opens it from another browser, at the address of the next page. It is shown only now.</p>
   <p class="code">{{.RecoveryCode}}</p>
-  <a class="button" href="{{.ContinueURL}}">Check this request</a>
+  <a class="button" href="{{.ContinueURL}}">See your request</a>
 </section>
 {{template "foot" .}}{{end}}
 
@@ -229,7 +259,7 @@
 
 {{define "passcode"}}{{template "head" .}}
 <section class="now">
-  <h1 class="lead">This availability link needs a passcode</h1>
+  <h1 class="lead">This link needs a passcode</h1>
   <p class="lead-detail">Enter the passcode you were given along with this link.</p>
 </section>
 {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}

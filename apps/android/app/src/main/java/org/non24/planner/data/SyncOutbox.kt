@@ -82,6 +82,12 @@ interface SyncOutboxStore {
     fun activateScope(scope: String)
     /** Records not yet accepted, oldest first, bounded by [limit]. */
     fun pending(limit: Int): List<OutboxRecord>
+
+    /** Every record of [kind] not yet accepted, oldest first. */
+    fun waiting(kind: String): List<OutboxRecord> = emptyList()
+
+    /** Takes back records not yet accepted, as if never queued. */
+    fun withdraw(recordIds: List<String>) {}
     fun prepareBatch(limit: Int, knownSources: Map<String, SourceSyncRevision>): List<OutboxRecord> = pending(limit)
     /** After a complete pull, recover accepted local records absent from the restored server. */
     fun reconcileAccepted() {}
@@ -102,6 +108,12 @@ interface SyncOutboxStore {
 
     /** Observation id to latest durably queued or uploaded source revision. */
     fun knownSources(): Map<String, SourceSyncRevision>
+
+    /**
+     * The sources this phone read from its own Health Connect and synced, and
+     * the provider's last word on each (ADR-0072). Only these can be found gone.
+     */
+    fun ownSources(): Map<String, OwnSource> = emptyMap()
 
     fun pendingCount(): Int
 

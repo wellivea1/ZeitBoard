@@ -10,7 +10,7 @@ import { useRhythmMarkers } from "../state/rhythmMarkers";
 import { useLoaded } from "../state/useLoaded";
 import type { RhythmTab } from "../types";
 import { ActogramPanel, DriftPanel } from "../components/RhythmVisuals";
-import { estimateSourceLabel, explainRefusal, inEstimatorWords } from "../data/estimateStatus";
+import { estimateSourceLabel, explainRefusal } from "../data/estimateStatus";
 import { loadRhythm, type RhythmData, type RhythmSource } from "../data/rhythm";
 import { loadSleepSources, sleepSourcesUnavailable } from "../data/sleepEntries";
 import { sleepDataChangedEvent } from "../data/sleepDataEvents";
@@ -45,7 +45,7 @@ function SourcesPanel() {
             <p className="section-kicker">Corrections</p>
             <h2 id="correction-title">
               {correctedCount > 0
-                ? `${correctedCount} corrected ${correctedCount === 1 ? "entry" : "entries"}`
+                ? `${correctedCount} corrected ${correctedCount === 1 ? "night" : "nights"}`
                 : "No corrections yet"}
             </h2>
           </div>
@@ -57,13 +57,13 @@ function SourcesPanel() {
           <>
             <dl className="correction-diff">
               <div>
-                <dt>Source interval</dt>
+                <dt>As first recorded</dt>
                 <dd>
                   {corrected.startLabel} to {corrected.endLabel}
                 </dd>
               </div>
               <div>
-                <dt>Effective interval</dt>
+                <dt>As it counts now</dt>
                 <dd>
                   {corrected.effectiveStartLabel} to {corrected.effectiveEndLabel}
                 </dd>
@@ -85,7 +85,7 @@ function SourcesPanel() {
         <div className="panel-heading">
           <div>
             <p className="section-kicker">Sources</p>
-            <h2 id="local-sources-title">What the estimator sees</h2>
+            <h2 id="local-sources-title">What the forecast uses</h2>
           </div>
         </div>
         {data.status === "unavailable" ? (
@@ -95,20 +95,19 @@ function SourcesPanel() {
             {sources.map((source) => (
               <article className="conflict-row" key={`${source.source}-${source.provenance}`}>
                 <div>
-                  <p className="section-kicker">{source.provenance}</p>
                   <h3>{source.source}</h3>
                   <p>
-                    {source.total} {source.total === 1 ? "entry" : "entries"}
+                    {source.total} {source.total === 1 ? "record" : "records"}
                     {source.corrected > 0 && `, ${source.corrected} corrected`}
-                    {source.suppressed > 0 && `, ${source.suppressed} excluded from estimates`}
+                    {source.suppressed > 0 && `, ${source.suppressed} left out`}
                   </p>
                 </div>
                 <small>
                   {/* Not "all feed the estimate": the estimate reads only the
                       21 latest main sleeps. */}
                   {source.suppressed > 0
-                    ? "Excluded entries stay stored but do not feed the estimate"
-                    : "None excluded from the estimate"}
+                    ? "Nights you left out are kept, but not used"
+                    : "None left out"}
                 </small>
               </article>
             ))}
@@ -118,10 +117,9 @@ function SourcesPanel() {
         )}
         {suppressedCount + correctedCount > 0 && (
           <p className="diff-note">
-            Every change is kept: {correctedCount} correction{correctedCount === 1 ? "" : "s"}
-            {suppressedCount > 0 &&
-              `, ${suppressedCount} exclusion${suppressedCount === 1 ? "" : "s"}`}
-            , each recorded without altering the original.
+            You corrected {correctedCount}
+            {suppressedCount > 0 && ` and left out ${suppressedCount}`}. What was first recorded is
+            kept.
           </p>
         )}
         <SleepOverlapList overlaps={data.overlaps} count={data.overlapCount} />
@@ -132,18 +130,18 @@ function SourcesPanel() {
   );
 }
 
-// No chart: say why in plain words and offer the one step most likely to help.
-function NoChartPanel({ rhythm }: { rhythm: RhythmData }) {
+// No forecast: say why in plain words and offer the one step most likely to help.
+function NoForecastPanel({ rhythm }: { rhythm: RhythmData }) {
   if (rhythm.status === "unavailable") {
     return (
       <section
         className="panel empty-state rhythm-empty-state"
         aria-labelledby="rhythm-empty-title"
       >
-        <h2 id="rhythm-empty-title">Rhythm unavailable</h2>
+        <h2 id="rhythm-empty-title">No forecast just now</h2>
         <p>
           {rhythm.message ??
-            "The desktop service could not load your rhythm. It retries by itself."}
+            "Your rhythm could not be worked out just now. This is tried again by itself."}
         </p>
         <a className="button primary" href="#/data-sources">
           Check Data Sources
@@ -151,15 +149,13 @@ function NoChartPanel({ rhythm }: { rhythm: RhythmData }) {
       </section>
     );
   }
-  const explanation = rhythm.refusal
-    ? explainRefusal(rhythm.refusal)
-    : explainRefusal({ code: "insufficient_data", message: "" });
+  const explanation = explainRefusal(
+    rhythm.refusal ?? { code: "insufficient_data", message: rhythm.message ?? "" },
+  );
   return (
     <section className="panel empty-state rhythm-empty-state" aria-labelledby="rhythm-empty-title">
-      <h2 id="rhythm-empty-title">{explanation.sentence}</h2>
-      {rhythm.refusal && explanation.sentence !== rhythm.refusal.message && (
-        <p>{inEstimatorWords(rhythm.refusal.message)}</p>
-      )}
+      <h2 id="rhythm-empty-title">No forecast just now</h2>
+      <p>{explanation.sentence}</p>
       <p>{explanation.next.body}</p>
       {explanation.next.link && (
         <a className="button primary" href={explanation.next.link.href}>
@@ -173,15 +169,11 @@ function NoChartPanel({ rhythm }: { rhythm: RhythmData }) {
 function contextLine(rhythm: RhythmData, mode: RhythmSource): string | undefined {
   const hasRhythm = rhythm.status === "estimated";
   if (rhythm.status === "unavailable") {
-    return "Your records could not be read. Saved observations have not been changed; this retries by itself.";
+    return "Your records could not be read just now. Nothing saved has changed, and this is tried again by itself.";
   }
-  if (mode === "synced") {
-    return hasRhythm
-      ? "Computed by your synced server's estimate."
-      : "The synced server is waiting for enough sleep data before drawing rhythm charts.";
-  }
+  if (mode === "synced" && hasRhythm) return "Worked out on your own server.";
   if (mode === "fixture") {
-    return "Sample data: a read-only preview of imported, estimated and incomplete records.";
+    return "Sample data from June 2026, to show what this page looks like.";
   }
   return undefined;
 }
@@ -207,7 +199,13 @@ export function RhythmScreen({
   const hasRhythm = rhythm?.status === "estimated";
   const context = rhythm && mode ? contextLine(rhythm, mode) : undefined;
   const chart = (draw: (rhythm: RhythmData) => ReactNode) =>
-    !rhythm ? <Loading /> : hasRhythm ? draw(rhythm) : <NoChartPanel rhythm={rhythm} />;
+    !rhythm ? <Loading /> : hasRhythm ? draw(rhythm) : <NoForecastPanel rhythm={rhythm} />;
+  const drawActogram = (ready: RhythmData) => (
+    <ActogramPanel
+      actogram={ready.actogram}
+      markers={mode === "fixture" ? [] : (markers.data?.markers ?? [])}
+    />
+  );
 
   return (
     <>
@@ -235,12 +233,9 @@ export function RhythmScreen({
         />
 
         <ScreenTabPanel name="rhythm" id="actogram" active={tab}>
-          {chart((ready) => (
-            <ActogramPanel
-              actogram={ready.actogram}
-              markers={mode === "fixture" ? [] : (markers.data?.markers ?? [])}
-            />
-          ))}
+          {chart(drawActogram)}
+          {/* Without a forecast the recorded nights are still the owner's. */}
+          {rhythm && !hasRhythm && rhythm.actogram.observedRows.length > 0 && drawActogram(rhythm)}
         </ScreenTabPanel>
 
         <ScreenTabPanel name="rhythm" id="drift" active={tab}>

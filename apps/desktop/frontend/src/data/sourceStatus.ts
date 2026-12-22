@@ -89,8 +89,8 @@ function quiet(status: SourceStatus, now: Date) {
 
 function heldWords(held: number) {
   return held === 1
-    ? "1 night is held on the phone: its time zone differs from home."
-    : `${held} nights are held on the phone: their time zone differs from home.`;
+    ? "1 night stays on the phone, because Health Connect did not say which time zone it was in."
+    : `${held} nights stay on the phone, because Health Connect did not say which time zone they were in.`;
 }
 
 export interface SourceStatusWording {
@@ -109,7 +109,7 @@ export function sourceStatusWording(status: SourceStatus, now = new Date()): Sou
     case "permission_missing":
       return {
         name,
-        label: "Permission off",
+        label: "Not allowed",
         state: "error",
         detail: `The phone has not been allowed to read sleep since ${sinceMoment(status.since, now)}. Allow it in ZeitBoard on the phone.`,
       };
@@ -123,9 +123,9 @@ export function sourceStatusWording(status: SourceStatus, now = new Date()): Sou
     case "read_failed":
       return {
         name,
-        label: "Read failed",
+        label: "Could not be read",
         state: "error",
-        detail: `The last read, ${at(status.reportedAt)}, failed. ${
+        detail: `The last read, ${at(status.reportedAt)}, did not finish. ${
           status.backgroundReads ? "The phone tries again within the hour." : opened
         }`,
       };
@@ -166,7 +166,7 @@ export function sourceNote(statuses: SourceStatus[], now = new Date()): string |
     case "unavailable":
       return `Health Connect has not been available on the phone since ${sinceMoment(status.since, now)}.`;
     case "read_failed":
-      return `The phone's last Health Connect read, ${at(status.reportedAt)}, failed.`;
+      return `The phone could not read Health Connect ${at(status.reportedAt)}.`;
     case "read": {
       if (quiet(status, now)) {
         const note = `The phone last read Health Connect ${at(status.reportedAt)}.`;

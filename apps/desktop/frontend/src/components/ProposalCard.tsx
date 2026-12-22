@@ -12,14 +12,14 @@ import { blockWording } from "../utils/relativeTime";
 // surface. The reasons say what the planner actually guaranteed.
 
 const originLabels: Record<ProposalOrigin, string> = {
-  scheduler: "Planner suggestion",
-  assistant: "Assistant proposal",
-  sync_conflict: "Sync conflict",
+  scheduler: "Suggested time",
+  assistant: "Suggested by your assistant",
+  sync_conflict: "Two versions",
 };
 
-const kindLabels: Record<ChangeProposal["kind"], string> = {
-  Place: "new time",
-  Move: "moves an existing block",
+// A new time needs no more saying; the other two do.
+const kindLabels: Partial<Record<ChangeProposal["kind"], string>> = {
+  Move: "moves a time you accepted",
   Reminder: "reminder",
 };
 
@@ -30,7 +30,7 @@ export function ProposalCard({ proposal }: { proposal: ChangeProposal }) {
     <article className="proposal-card" data-origin={proposal.origin}>
       <div className="proposal-heading">
         <p>
-          {originLabels[proposal.origin]} · {kindLabels[proposal.kind]}
+          {[originLabels[proposal.origin], kindLabels[proposal.kind]].filter(Boolean).join(" · ")}
         </p>
         <h3>{proposal.title}</h3>
       </div>
@@ -42,7 +42,7 @@ export function ProposalCard({ proposal }: { proposal: ChangeProposal }) {
       {proposal.reasonLabels.length > 0 && (
         <p className="proposal-reasons">{proposal.reasonLabels.join(" · ")}</p>
       )}
-      <p className="proposal-meta">{proposal.expiresLabel}</p>
+
       <div className="approval-actions">
         <button
           className="button primary"
@@ -51,7 +51,7 @@ export function ProposalCard({ proposal }: { proposal: ChangeProposal }) {
           aria-label={decisionLabel("approved", proposal.title)}
           onClick={() => decide(proposal.id, "approved")}
         >
-          {busyProposalId === proposal.id ? "Recording…" : decisionButton("approved")}
+          {busyProposalId === proposal.id ? "Saving…" : decisionButton("approved")}
         </button>
         <button
           className="button secondary"

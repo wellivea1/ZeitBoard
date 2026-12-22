@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asSentence, findWailsMethod } from "./wailsBridge";
+import { findWailsMethod, ownerSentence } from "./wailsBridge";
 
 describe("Wails bridge lookup", () => {
   it("finds a nested method and preserves its service binding", async () => {
@@ -74,24 +74,19 @@ describe("Wails bridge lookup", () => {
       new Error("Your calendar did not accept this sign-in."),
     );
     await expect(findWailsMethod(root, ["Throw"])?.()).rejects.toBe(refusal);
-    // Go's lowercase clause reads as a sentence.
-    await expect(findWailsMethod(root, ["Clause"])?.()).rejects.toEqual(
-      new Error("Wake time must be after sleep start."),
-    );
+    // A clause written for a log is not shown: the caller says its own words.
+    const clause = await findWailsMethod(root, ["Clause"])?.().catch((reason: unknown) => reason);
+    expect(clause).not.toBeInstanceOf(Error);
+    expect(clause).toEqual({ detail: "wake time must be after sleep start" });
   });
 
-  it("makes a sentence of a clause, and leaves a sentence alone", () => {
-    expect(asSentence("backend sync is off")).toBe("Backend sync is off.");
-    expect(asSentence("ZeitBoard is quitting; sync has stopped.")).toBe(
-      "ZeitBoard is quitting; sync has stopped.",
+  it("shows only what was written for the owner", () => {
+    const changed = "That task changed meanwhile. Open it again before you save.";
+    expect(ownerSentence(`save task: ${changed}`)).toBe(changed);
+    expect(ownerSentence("calendar.example.test could not be reached.")).toBe(
+      "calendar.example.test could not be reached.",
     );
-    expect(asSentence("message is too long (2000 characters max)")).toBe(
-      "Message is too long (2000 characters max).",
-    );
-    expect(asSentence("  ")).toBe("");
-    expect(asSentence("oauth2.googleapis.com could not be reached")).toBe(
-      "oauth2.googleapis.com could not be reached.",
-    );
-    expect(asSentence("e.g. this, said first")).toBe("E.g. this, said first.");
+    expect(ownerSentence("task revision conflict")).toBeUndefined();
+    expect(ownerSentence("  ")).toBeUndefined();
   });
 });

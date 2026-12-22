@@ -13,8 +13,13 @@ data class SyncedTask(
     val id: String, val title: String, val durationMinutes: Int, val status: String, val revision: Long,
     val earliestStart: Instant?, val deadline: Instant?, val preferredAfterWakeMinutes: Int?,
     val minimumConfidence: String? = null,
+    val openHours: OpenHours? = null,
 )
-data class SyncedSleep(val id: String, val start: Instant, val end: Instant, val zoneId: String, val corrected: Boolean)
+data class SyncedSleep(
+    val id: String, val start: Instant, val end: Instant, val zoneId: String, val corrected: Boolean,
+    /** Health Connect no longer has it (ADR-0072); it is kept and left out unless the owner corrected it. */
+    val removed: Boolean = false,
+)
 data class ServerForecast(val sleep: TimeWindow, val waking: TimeWindow, val zoneId: String)
 data class CompanionProjection(
     val cursor: Long, val generatedAt: Instant, val validUntil: Instant, val algorithm: String,
@@ -22,6 +27,15 @@ data class CompanionProjection(
     val confidence: Confidence?, val confidenceReasons: List<String>,
     val forecasts: List<ServerForecast>, val sleep: List<SyncedSleep>,
     val containsSyntheticData: Boolean = false,
+    /**
+     * Where the waking stretch under way stops being the likely state: the
+     * latest time the next sleep is likely to begin. The forecasts hold no
+     * window for the hours before the next sleep, so this is what makes the
+     * start of that sleep a range rather than a sharp edge.
+     */
+    val wakingUntil: Instant? = null,
+    /** What the owner should know about this forecast, in the server's words, shown as it is. */
+    val note: String? = null,
 ) {
     fun isCurrentSnapshot(now: Instant): Boolean = now.isBefore(validUntil) && !generatedAt.isAfter(now.plusSeconds(60))
     fun estimate(now: Instant): EstimateSnapshot? {
@@ -40,7 +54,7 @@ data class CompanionProjection(
 data class SyncedPlacement(val placementId: String, val taskId: String, val start: Instant, val end: Instant)
 
 /** A plan the dial draws: an accepted time and its task's title. */
-data class SyncedPlan(val title: String, val start: Instant, val end: Instant)
+data class SyncedPlan(val title: String, val start: Instant, val end: Instant, val taskId: String = "")
 
 data class CompanionState(
     val projection: CompanionProjection? = null,
@@ -53,7 +67,19 @@ data class CompanionState(
     val totalSleepSourceCount: Int = sleepSources.size,
     /** Active medications from the owner's computer, for dose logging (ADR-0048). */
     val medications: List<CompanionMedication> = emptyList(),
+    /** The newest status the owner reported, on any device (ADR-0070). The screen reads it against the clock. */
+    val reportedStatus: CompanionStatus? = null,
+    /** Sleeps recorded by taps on this phone that the server has not given back yet, newest first (ADR-0080). */
+    val tappedSleeps: List<TappedSleep> = emptyList(),
 )
+
+internal fun parsePayload(text: String): JsonObject = Json.parseToJsonElement(text).jsonObject
+
+/** The tasks with this phone's own [ticks] over them, so a tap shows at once. */
+internal fun List<SyncedTask>.withTicks(ticks: List<SyncedTask>): List<SyncedTask> {
+    val newest = ticks.groupBy { it.id }.mapValues { (_, revisions) -> revisions.maxBy { it.revision } }
+    return map { task -> newest[task.id]?.takeIf { it.revision > task.revision } ?: task }
+}
 
 internal fun JsonObject.integer(key: String): Long =
     (get(key) as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull ?: error("Invalid integer field.")
@@ -114,6 +140,9 @@ internal fun validatePulledPayload(id: String, kind: String, payload: JsonObject
         "medication_correction" -> validateSyncedDoseCorrection(id, payload)
         "context_marker" -> validateSyncedMarker(id, payload)
         SourceReporting.KIND -> validateSyncedSourceReport(id, payload)
+        StatusReporting.KIND -> validateSyncedStatus(id, payload)
+        "event" -> validateSyncedEvent(id, payload)
+        SharedChoices.KIND -> parseSharedChoice(id, payload)
         "tombstone" -> {
             payload.exactKeys(setOf("record_id"), setOf("record_kind"))
             require(payload.string("record_id") == id)
@@ -127,6 +156,7 @@ internal fun validatePulledPayload(id: String, kind: String, payload: JsonObject
 internal val SYNC_RECORD_KINDS = setOf(
     "observation", "correction", "task", "placement",
     "medication", "medication_event", "medication_correction", "context_marker", SourceReporting.KIND,
+    StatusReporting.KIND, "event", SharedChoices.KIND,
 )
 
 /** A source report a phone sent (ADR-0054): a read states its window and held count, nothing else does. */
@@ -165,13 +195,13 @@ internal fun parseSyncedPlacement(recordId: String, payload: JsonObject): Synced
 /** Accepted times of tasks still open, each titled from its task's latest revision, earliest first. */
 internal fun plansFrom(placements: List<SyncedPlacement>, tasks: List<SyncedTask>): List<SyncedPlan> {
     val open = tasks.filter { it.status == "open" }.associateBy { it.id }
-    return placements.mapNotNull { placement -> open[placement.taskId]?.let { SyncedPlan(it.title, placement.start, placement.end) } }
+    return placements.mapNotNull { placement -> open[placement.taskId]?.let { SyncedPlan(it.title, placement.start, placement.end, it.id) } }
         .sortedBy { it.start }
 }
 
 internal fun parseSyncedTask(recordId: String, payload: JsonObject): SyncedTask {
     payload.exactKeys(setOf("task_id", "revision", "title", "duration_minutes", "status", "created_at", "updated_at"),
-        setOf("earliest_start_at", "latest_finish_at", "preferred_after_wake_minutes", "minimum_confidence"))
+        setOf("earliest_start_at", "latest_finish_at", "preferred_after_wake_minutes", "minimum_confidence", "open_hours"))
     val id = payload.string("task_id")
     val revision = payload.integer("revision")
     require(validSyncId(id) && revision >= 1 && recordId == "${id}_r$revision")
@@ -188,12 +218,13 @@ internal fun parseSyncedTask(recordId: String, payload: JsonObject): SyncedTask 
         require(it in setOf("low", "medium", "high"))
     } else null
     val afterWake = if (payload.containsKey("preferred_after_wake_minutes")) payload.integer("preferred_after_wake_minutes").also { require(it in 0..1440) }.toInt() else null
-    return SyncedTask(id, title, duration.toInt(), status, revision, earliest, deadline, afterWake, minimumConfidence)
+    val openHours = payload["open_hours"]?.let { parseOpenHours(it.jsonObject) }
+    return SyncedTask(id, title, duration.toInt(), status, revision, earliest, deadline, afterWake, minimumConfidence, openHours)
 }
 
 internal fun parseCompanion(json: JsonObject): CompanionProjection {
     json.exactKeys(setOf("schema_version", "source_cursor", "generated_at", "valid_until", "algorithm_version", "provenance",
-        "status", "freshness", "forecasts", "sleep", "contains_synthetic_data"), setOf("refusal", "confidence"))
+        "status", "freshness", "forecasts", "sleep", "contains_synthetic_data"), setOf("refusal", "confidence", "waking_until", "note"))
     require(json.string("schema_version") == "v2" && json.string("provenance") == "self_hosted_synced_sleep")
     val generated = json.instant("generated_at")
     val expires = json.instant("valid_until")
@@ -231,14 +262,17 @@ internal fun parseCompanion(json: JsonObject): CompanionProjection {
     }.orEmpty()
     val refusal = json["refusal"]?.jsonObject?.let {
         it.exactKeys(setOf("code", "message"))
-        require(it.string("code") in setOf("insufficient_data", "ambiguous_cycle_index", "conflicting_observations", "unsupported_input", "correction_review_required", "history_limit"))
+        require(it.string("code") in setOf("insufficient_data", "ambiguous_cycle_index", "unsettled_rhythm", "conflicting_observations", "unsupported_input",
+            "correction_review_required", "history_limit"))
         it.boundedString("message", 240)
     }
     val level = confidence?.string("level")?.let {
         when (it) { "low" -> Confidence.LOW; "medium" -> Confidence.MODERATE; "high" -> Confidence.HIGH; else -> error("Unsupported confidence.") }
     }
     require(if (status == "estimated") level != null && forecasts.isNotEmpty() && !json.containsKey("refusal")
-        else level == null && forecasts.isEmpty() && json.containsKey("refusal"))
+        else level == null && forecasts.isEmpty() && json.containsKey("refusal") && !json.containsKey("waking_until") && !json.containsKey("note"))
+    val note = if (json.containsKey("note")) json.boundedString("note", 240) else null
+    val wakingUntil = if (json.containsKey("waking_until")) json.instant("waking_until").also { require(it.isAfter(generated)) } else null
     return CompanionProjection(
         json.integer("source_cursor").also { require(it >= 0) }, generated, expires, json.boundedString("algorithm_version", 64),
         status, refusal, freshness, fresh.boundedString("explanation", 400),
@@ -253,5 +287,7 @@ internal fun parseCompanion(json: JsonObject): CompanionProjection {
                 obj.getValue("corrected").jsonPrimitive.boolean)
         },
         json.getValue("contains_synthetic_data").jsonPrimitive.boolean,
+        wakingUntil,
+        note,
     )
 }

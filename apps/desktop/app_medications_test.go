@@ -67,7 +67,7 @@ func TestMedicationLoggingUsesRealSleepContextAndAppendOnlyCorrections(t *testin
 	if len(history) != 1 || history[0].MedicationLabel != "Private test label" || history[0].Status != storage.MedicationEventTaken {
 		t.Fatalf("logged event = %#v", history)
 	}
-	if !strings.Contains(history[0].WakeRelation, "after recorded wake") || history[0].SleepRelationKind != "predicted" {
+	if !strings.Contains(history[0].WakeRelation, "after waking") || history[0].SleepRelationKind != "predicted" {
 		t.Fatalf("rhythm context = %#v", history[0])
 	}
 	// The quick taps read the newest dose from the medication itself.
@@ -170,7 +170,7 @@ func TestMedicationLoggingRemainsUsableWithoutAnEstimate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if dose := doseHistory(t, app)[0]; logged.EstimateStatus != "empty" || dose.WakeRelation != "No prior recorded wake" || dose.SleepRelationKind != "unavailable" {
+	if dose := doseHistory(t, app)[0]; logged.EstimateStatus != "empty" || dose.WakeRelation != "No waking recorded before it" || dose.SleepRelationKind != "unavailable" {
 		t.Fatalf("no-estimate medications = %#v", logged)
 	}
 	if !strings.Contains(logged.InteractionDisclaimer, "does not check medication interactions") {
@@ -233,7 +233,7 @@ func TestMedicationScheduleUpdateProjectsExplicitRulesAndRealHorizon(t *testing.
 	if medication.Schedule.CivilTimes[0] != "08:00" || medication.Schedule.CivilTimes[1] != "20:00" {
 		t.Fatalf("schedule times were not canonical: %#v", medication.Schedule.CivilTimes)
 	}
-	if medication.ClinicianRule != "Clinician instruction entered by the user" || !strings.Contains(medication.ClinicianRuleAttribution, "entered verbatim by you") {
+	if medication.ClinicianRule != "Clinician instruction entered by the user" || !strings.Contains(medication.ClinicianRuleAttribution, "as you entered them") {
 		t.Fatalf("clinician rule attribution = %#v", medication)
 	}
 	forecast := medication.Schedule.Forecast
@@ -303,10 +303,10 @@ func TestMedicationScheduleForecastUsesNeutralCoveredAndUnknownStates(t *testing
 		t.Fatalf("forecast = %#v", forecast)
 	}
 	wantContext := []string{
-		"Inside a current predicted sleep window",
-		"Not inside a current predicted sleep window",
-		"Inside a current predicted sleep window",
-		"Outside the current forecast horizon",
+		"You are likely to be asleep",
+		"Outside your likely sleep",
+		"You are likely to be asleep",
+		"After the forecast ends",
 	}
 	for index, want := range wantContext {
 		if forecast.Occurrences[index].Context != want {
@@ -319,7 +319,7 @@ func TestMedicationScheduleForecastUsesNeutralCoveredAndUnknownStates(t *testing
 		}
 	}
 	gapOnly := medicationForecastMessage(medicationcore.CollisionForecast{Status: medicationcore.ForecastUnavailable}, 0, 1)
-	if gapOnly != "No occurrence is generated for the reported nonexistent civil time; scheduled times remain unchanged." {
+	if gapOnly != "The clocks go forward and skip the only time set. Your set times are unchanged." {
 		t.Fatalf("gap-only forecast message = %q", gapOnly)
 	}
 }
@@ -509,5 +509,26 @@ func TestRemindersSayTheyAreUnavailableBeforeAnyIsOn(t *testing.T) {
 	status, message := app.medicationReminderStatus(nil)
 	if status != "disabled" || !strings.Contains(message, "notifications are unavailable") {
 		t.Fatalf("with no notifications, status = %q, %q", status, message)
+	}
+}
+
+// The list wrote "21:00" beside a button that said "Usually at 9:00 PM".
+func TestSetTimesAreWrittenOnTheClockTheOwnerChose(t *testing.T) {
+	app := newTestApp(t)
+	schedule := storage.MedicationSchedule{Kind: storage.MedicationScheduleFixedClock, ZoneID: "America/New_York", CivilTimes: []string{"09:00", "21:30"}}
+	for preference, want := range map[string]string{
+		clock12: "9:00 AM, 9:30 PM, New York time",
+		clock24: "09:00, 21:30, New York time",
+	} {
+		current, err := app.GetClockSetting()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := app.SaveClockSetting(ClockSettingInput{Preference: preference, BaseRevision: current.Revision}); err != nil {
+			t.Fatal(err)
+		}
+		if got := medicationScheduleSummary(schedule); got != want {
+			t.Errorf("on the %s-hour clock the times read %q, want %q", preference, got, want)
+		}
 	}
 }

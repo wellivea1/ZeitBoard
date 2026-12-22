@@ -1,4 +1,4 @@
-import { findWailsMethod, type WailsRoot } from "./wailsBridge";
+import { findWailsMethod, needsApp, unreadableAnswer, type WailsRoot } from "./wailsBridge";
 
 export interface StartupSettings {
   available: boolean;
@@ -11,14 +11,12 @@ export interface StartupSettings {
 
 async function call(name: string, input?: unknown) {
   const method = findWailsMethod(globalThis as WailsRoot, [name]);
-  if (!method)
-    throw new Error("Open the ZeitBoard desktop app to manage startup and background work.");
+  if (!method) throw new Error(needsApp);
   return method(input);
 }
 
 function status(value: unknown): StartupSettings {
-  if (typeof value !== "object" || value === null)
-    throw new Error("Startup status is unavailable.");
+  if (typeof value !== "object" || value === null) throw new Error(needsApp);
   const row = value as Record<string, unknown>;
   if (
     ["available", "registered", "matchesCurrent", "startHidden", "trayAvailable"].some(
@@ -26,7 +24,7 @@ function status(value: unknown): StartupSettings {
     ) ||
     typeof row.message !== "string"
   ) {
-    throw new Error("Startup status is invalid. Refresh to try again.");
+    throw new Error(unreadableAnswer);
   }
   return row as unknown as StartupSettings;
 }

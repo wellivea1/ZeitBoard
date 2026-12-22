@@ -2,14 +2,18 @@ package scheduling
 
 import (
 	"errors"
-	"fmt"
 	"sort"
 	"time"
 
 	"non24.app/core/domain"
 )
 
-var ErrNoReliableWindow = errors.New("no reliable scheduling window")
+var (
+	ErrNoReliableWindow = errors.New("no reliable scheduling window")
+	// ErrDaysFull is a task that would fit in days that already hold as much
+	// planned time as the owner wants in one.
+	ErrDaysFull = errors.New("the days ahead already hold as much as is wanted in one")
+)
 
 // Explanation codes are the v1 schedule-proposals vocabulary. The scheduler
 // emits only codes it actually enforced, so a proposal never claims a guarantee
@@ -29,6 +33,9 @@ const (
 	ReasonOutsideForecastHorizon UnplacedReason = "outside_forecast_horizon"
 	ReasonEstimateUnavailable    UnplacedReason = "estimate_unavailable"
 	ReasonInvalidConstraints     UnplacedReason = "invalid_constraints"
+	// ReasonDaysFull is a task that fits, in days that already hold as much
+	// as the owner wants planned in one.
+	ReasonDaysFull UnplacedReason = "days_full"
 )
 
 // ClassifyUnplaced maps a Propose error to its contract reason code.
@@ -38,6 +45,8 @@ func ClassifyUnplaced(err error) UnplacedReason {
 		return ""
 	case errors.Is(err, ErrNoReliableWindow):
 		return ReasonNoAvailableInterval
+	case errors.Is(err, ErrDaysFull):
+		return ReasonDaysFull
 	default:
 		return ReasonInvalidConstraints
 	}
@@ -67,6 +76,18 @@ type Request struct {
 	// if it were the only one, and a plan of three tasks could put all three
 	// at the same minute.
 	Reserved []domain.TimeRange
+
+	// Break is left free on each side of anything busy. A plan of seven tasks
+	// used to run from morning to night with nothing between them.
+	Break time.Duration
+	// DayLimit is the most time one waking stretch may hold of tasks, this one
+	// included, and Planned the time tasks already have. Zero is no limit. A
+	// task longer than the limit still fits in a stretch that holds no other.
+	DayLimit time.Duration
+	Planned  []domain.TimeRange
+	// Step, when set, starts the task on a round time where one fits: 9:45,
+	// not 9:44.
+	Step time.Duration
 }
 
 type Scheduler struct{}
@@ -82,7 +103,12 @@ func (Scheduler) Propose(request Request) (Proposal, error) {
 		busy = append(busy, domain.CalendarEvent{Interval: reserved})
 	}
 	busyIntervals := mergeEventIntervals(busy)
+	for i := range busyIntervals {
+		busyIntervals[i].start = busyIntervals[i].start.Add(-request.Break)
+		busyIntervals[i].end = busyIntervals[i].end.Add(request.Break)
+	}
 	var candidates []candidate
+	full := false
 	for _, availability := range request.Availability {
 		if availability.Kind != domain.AvailabilityPredictedWake && availability.Kind != domain.AvailabilityFunctional && availability.Kind != domain.AvailabilityFree {
 			continue
@@ -92,17 +118,26 @@ func (Scheduler) Propose(request Request) (Proposal, error) {
 		}
 		ranges := []domain.TimeRange{availability.Interval}
 		ranges = applyHardBounds(ranges, request)
-		if constraint.BusinessHours {
-			ranges = intersectBusinessHours(ranges, constraint)
+		if constraint.OpenHours != nil {
+			ranges = withinOpenHours(ranges, *constraint.OpenHours)
 		}
 		ranges = subtractBusyIntervals(ranges, busyIntervals)
+		dayFull := isDayFull(availability.Interval, request)
 		for _, interval := range ranges {
-			if interval.Duration() >= request.Task.EstimatedDuration {
-				candidates = append(candidates, candidate{interval: interval, availability: availability})
+			if interval.Duration() < request.Task.EstimatedDuration {
+				continue
 			}
+			if dayFull {
+				full = true
+				break
+			}
+			candidates = append(candidates, candidate{interval: startOnStep(interval, request), availability: availability})
 		}
 	}
 	if len(candidates) == 0 {
+		if full {
+			return Proposal{}, ErrDaysFull
+		}
 		return Proposal{}, ErrNoReliableWindow
 	}
 	sort.Slice(candidates, func(i, j int) bool {
@@ -115,7 +150,7 @@ func (Scheduler) Propose(request Request) (Proposal, error) {
 		Window:           domain.TimeRange{Start: selected.interval.Start, End: end},
 		EstimateID:       selected.availability.EstimateID,
 		Confidence:       selected.availability.Confidence,
-		Explanation:      fmt.Sprintf("Earliest deterministic fit in a %s window after applying fixed events and task constraints.", selected.availability.Kind),
+		Explanation:      "The earliest free time that fits while you are likely to be awake.",
 		ExplanationCodes: explanationCodes(selected, request),
 		NeedsApproval:    constraint.RequiresApproval || !constraint.AllowAutomaticMovement,
 		CreatedAt:        time.Now().UTC(),
@@ -154,10 +189,55 @@ func windowOverlapsEvent(window domain.TimeRange, events []domain.CalendarEvent)
 }
 
 func hasExplicitBounds(constraint domain.TaskConstraint, wake *domain.WakeAnchor) bool {
-	if constraint.BusinessHours || constraint.Deadline != nil || constraint.EarliestStart != nil || constraint.LatestFinish != nil {
+	if constraint.OpenHours != nil || constraint.Deadline != nil || constraint.EarliestStart != nil || constraint.LatestFinish != nil {
 		return true
 	}
 	return constraint.PreferredAfterWake != nil && wake != nil
+}
+
+// isDayFull reports whether a waking stretch already holds so much planned time
+// that this task would take it past the limit.
+func isDayFull(stretch domain.TimeRange, request Request) bool {
+	if request.DayLimit <= 0 {
+		return false
+	}
+	var held time.Duration
+	for _, planned := range request.Planned {
+		start := maxInstant(planned.Start.UTC, stretch.Start.UTC)
+		end := planned.End.UTC
+		if stretch.End.UTC.Before(end) {
+			end = stretch.End.UTC
+		}
+		if end.After(start) {
+			held += end.Sub(start)
+		}
+	}
+	return held > 0 && held+request.Task.EstimatedDuration > request.DayLimit
+}
+
+// startOnStep moves a start up to the next round time, when the task still fits
+// after it.
+func startOnStep(interval domain.TimeRange, request Request) domain.TimeRange {
+	if request.Step <= 0 {
+		return interval
+	}
+	location, err := time.LoadLocation(interval.Start.ZoneID)
+	if err != nil {
+		return interval
+	}
+	// Rounded on the clock on the wall, which is not a whole number of hours
+	// from UTC everywhere.
+	_, offset := interval.Start.UTC.In(location).Zone()
+	shift := time.Duration(offset) * time.Second
+	rounded := interval.Start.UTC.Add(shift + request.Step - 1).Truncate(request.Step).Add(-shift)
+	if rounded.Add(request.Task.EstimatedDuration).After(interval.End.UTC) {
+		return interval
+	}
+	start, err := domain.NewZonedInstant(rounded, interval.Start.ZoneID)
+	if err != nil {
+		return interval
+	}
+	return domain.TimeRange{Start: start, End: interval.End}
 }
 
 type candidate struct {
@@ -204,41 +284,19 @@ func applyHardBounds(ranges []domain.TimeRange, request Request) []domain.TimeRa
 	return result
 }
 
-func intersectBusinessHours(ranges []domain.TimeRange, constraint domain.TaskConstraint) []domain.TimeRange {
-	startClock := constraint.BusinessStartLocal
-	endClock := constraint.BusinessEndLocal
-	if startClock == "" {
-		startClock = "09:00"
-	}
-	if endClock == "" {
-		endClock = "17:00"
-	}
-	startParsed, startErr := time.Parse("15:04", startClock)
-	endParsed, endErr := time.Parse("15:04", endClock)
-	if startErr != nil || endErr != nil {
-		return nil
-	}
+// withinOpenHours keeps the parts of each range that fall in the task's open
+// hours. A place is closed on a day it does not list, and at the weekend.
+func withinOpenHours(ranges []domain.TimeRange, hours domain.OpenHours) []domain.TimeRange {
 	var result []domain.TimeRange
 	for _, interval := range ranges {
-		location, err := time.LoadLocation(interval.Start.ZoneID)
+		open, err := hours.Between(interval.Start.UTC, interval.End.UTC)
 		if err != nil {
-			continue
+			return nil
 		}
-		localStart := interval.Start.UTC.In(location)
-		localEnd := interval.End.UTC.In(location)
-		day := time.Date(localStart.Year(), localStart.Month(), localStart.Day(), 0, 0, 0, 0, location)
-		lastDay := time.Date(localEnd.Year(), localEnd.Month(), localEnd.Day(), 0, 0, 0, 0, location)
-		for !day.After(lastDay) {
-			businessStart := time.Date(day.Year(), day.Month(), day.Day(), startParsed.Hour(), startParsed.Minute(), 0, 0, location)
-			businessEnd := time.Date(day.Year(), day.Month(), day.Day(), endParsed.Hour(), endParsed.Minute(), 0, 0, location)
-			start := maxInstant(interval.Start.UTC, businessStart.UTC())
-			end := minInstant(interval.End.UTC, businessEnd.UTC())
-			if end.After(start) {
-				startInstant, _ := domain.NewZonedInstant(start, interval.Start.ZoneID)
-				endInstant, _ := domain.NewZonedInstant(end, interval.Start.ZoneID)
-				result = append(result, domain.TimeRange{Start: startInstant, End: endInstant})
-			}
-			day = day.AddDate(0, 0, 1)
+		for _, stretch := range open {
+			start, _ := domain.NewZonedInstant(stretch.Start.UTC, interval.Start.ZoneID)
+			end, _ := domain.NewZonedInstant(stretch.End.UTC, interval.Start.ZoneID)
+			result = append(result, domain.TimeRange{Start: start, End: end})
 		}
 	}
 	return result
@@ -324,13 +382,6 @@ func subtractBusyIntervals(ranges []domain.TimeRange, busy []busyInterval) []dom
 
 func maxInstant(left, right time.Time) time.Time {
 	if right.After(left) {
-		return right
-	}
-	return left
-}
-
-func minInstant(left, right time.Time) time.Time {
-	if right.Before(left) {
 		return right
 	}
 	return left

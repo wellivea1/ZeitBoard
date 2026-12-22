@@ -83,7 +83,7 @@ describe("loadReachingHours", () => {
     const envelope = await loadReachingHours({});
     expect(envelope).toEqual(reachingHoursUnavailable);
     expect(envelope.state.contacts).toEqual([]);
-    expect(envelope.message).toMatch(/desktop app/i);
+    expect(envelope.message).toMatch(/ZeitBoard app/);
   });
 
   it("says when the stored list could not be read", async () => {
@@ -110,7 +110,9 @@ describe("saveReachingHours", () => {
   });
 
   it("fails rather than pretending a save landed", async () => {
-    await expect(saveReachingHours({ contacts: [] }, 0, {})).rejects.toThrow(/desktop app/);
+    await expect(saveReachingHours({ contacts: [] }, 0, {})).rejects.toThrow(
+      /ZeitBoard app, not in a preview/,
+    );
   });
 
   it("fails when the answer cannot be trusted", async () => {

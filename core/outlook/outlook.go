@@ -124,18 +124,7 @@ type OfficeHours struct {
 }
 
 // DayHours is when a schedule is open on one weekday.
-type DayHours struct {
-	// Day is the weekday the window opens. A window that crosses midnight
-	// belongs to the day it opened.
-	Day time.Weekday
-
-	// StartLocal and EndLocal are "HH:MM" in the schedule's zone. EndLocal at
-	// or before StartLocal means the window crosses midnight and closes on the
-	// following day; equal times mean the whole 24 hours, which is how a
-	// service that never closes is expressed.
-	StartLocal string
-	EndLocal   string
-}
+type DayHours = domain.OpenDay
 
 // Uniform is the same hours on each of the given days, the commonest shape of
 // a schedule.
@@ -348,7 +337,7 @@ func Build(in Input) (Outlook, error) {
 		view.Status = StatusRefused
 		view.Refusal = &Refusal{
 			Code:    "insufficient_data",
-			Message: "There is no rhythm estimate to project forward yet.",
+			Message: "There is no forecast yet.",
 		}
 		return view, nil
 	}
@@ -655,81 +644,21 @@ func officeWindows(schedules []OfficeHours, segments []Segment, now, end time.Ti
 	return windows, nil
 }
 
-// scheduleWindows walks the civil calendar day by day and intersects each of
-// one schedule's open stretches with the timeline.
+// scheduleWindows intersects each of one schedule's open stretches with the
+// timeline.
 func scheduleWindows(hours OfficeHours, awake, uncertain []span, now, end time.Time, zoneID string) ([]OfficeWindow, error) {
 	if hours.ZoneID == "" {
 		hours.ZoneID = zoneID
 	}
-	location, err := time.LoadLocation(hours.ZoneID)
-	if err != nil {
-		return nil, fmt.Errorf("office hours zone %q: %w", hours.ZoneID, err)
-	}
 	// A day without hours is closed. Nothing here substitutes a working week
 	// the person never chose, which is the assumption the setting undoes.
-	type opening struct{ start, end clock }
-	open := make(map[time.Weekday]opening, len(hours.Open))
-	for _, day := range hours.Open {
-		if _, twice := open[day.Day]; twice {
-			return nil, fmt.Errorf("office hours list %s twice", day.Day)
-		}
-		start, err := parseClock(day.StartLocal)
-		if err != nil {
-			return nil, err
-		}
-		closing, err := parseClock(day.EndLocal)
-		if err != nil {
-			return nil, err
-		}
-		open[day.Day] = opening{start, closing}
+	open, err := domain.OpenHours{ZoneID: hours.ZoneID, Days: hours.Open}.Between(now, end)
+	if err != nil {
+		return nil, err
 	}
-
-	windows := make([]OfficeWindow, 0, 4)
-	localStart := now.In(location)
-	// Start a civil day early. A window that crosses midnight belongs to the
-	// day it opened, so one that opened last night and is still open now would
-	// otherwise be missed — and "they are reachable right now" is the most
-	// useful thing this view says. Yesterday's ordinary daytime window closes
-	// before now and drops out below.
-	day := time.Date(localStart.Year(), localStart.Month(), localStart.Day(), 0, 0, 0, 0, location).
-		AddDate(0, 0, -1)
-	lastLocal := end.In(location)
-	last := time.Date(lastLocal.Year(), lastLocal.Month(), lastLocal.Day(), 0, 0, 0, 0, location)
-
-	for !day.After(last) {
-		today, isOpen := open[day.Weekday()]
-		if !isOpen {
-			day = day.AddDate(0, 0, 1)
-			continue
-		}
-		startClock, endClock := today.start, today.end
-		// Constructed in the location so a daylight-saving transition shifts
-		// the office day with the civil clock, which is what an office does.
-		openAt := time.Date(day.Year(), day.Month(), day.Day(), startClock.hour, startClock.minute, 0, 0, location).UTC()
-		// A close at or before the open is the next day's clock time: 22:00 to
-		// 06:00 is a night, and 00:00 to 00:00 is a service that never shuts.
-		// Adding a day to the civil date rather than 24 hours to the instant
-		// keeps a daylight-saving transition inside the window honest.
-		closeDay := day
-		if !afterClock(endClock, startClock) {
-			closeDay = day.AddDate(0, 0, 1)
-		}
-		closeAt := time.Date(closeDay.Year(), closeDay.Month(), closeDay.Day(), endClock.hour, endClock.minute, 0, 0, location).UTC()
-		if openAt.Before(now) {
-			openAt = now
-		}
-		if closeAt.After(end) {
-			closeAt = end
-		}
-		if !closeAt.After(openAt) {
-			day = day.AddDate(0, 0, 1)
-			continue
-		}
-		interval, rangeErr := newRange(openAt, closeAt, hours.ZoneID)
-		if rangeErr != nil {
-			day = day.AddDate(0, 0, 1)
-			continue
-		}
+	windows := make([]OfficeWindow, 0, len(open))
+	for _, interval := range open {
+		openAt, closeAt := interval.Start.UTC, interval.End.UTC
 		window := OfficeWindow{
 			HoursID:   hours.ID,
 			Interval:  interval,
@@ -739,27 +668,8 @@ func scheduleWindows(hours OfficeHours, awake, uncertain []span, now, end time.T
 		window.ReachableFor = totalDuration(window.Reachable)
 		window.PossibleFor = totalDuration(window.Possible)
 		windows = append(windows, window)
-		day = day.AddDate(0, 0, 1)
 	}
 	return windows, nil
-}
-
-type clock struct {
-	hour   int
-	minute int
-}
-
-// afterClock reports whether a is strictly later in the day than b.
-func afterClock(a, b clock) bool {
-	return a.hour*60+a.minute > b.hour*60+b.minute
-}
-
-func parseClock(value string) (clock, error) {
-	parsed, err := time.Parse("15:04", value)
-	if err != nil {
-		return clock{}, fmt.Errorf("office hours clock %q: %w", value, err)
-	}
-	return clock{hour: parsed.Hour(), minute: parsed.Minute()}, nil
 }
 
 func spansWithPresence(segments []Segment, presence Presence) []span {
@@ -859,6 +769,68 @@ func overlapDuration(spans []span, from, to time.Time) time.Duration {
 	return total
 }
 
+// ConfidentWaking is the time from now to end that is inside a predicted
+// waking window and outside every predicted sleep window and every recorded
+// sleep: the stretches this package calls awake.
+//
+// The estimator's windows are envelopes, and a sleep envelope overlaps the
+// waking ones on both sides of it. Whoever plans or shares from the waking
+// envelopes alone therefore treats the hours where the model cannot say as
+// waking time. Every reader that needs "awake" takes it from here, so the
+// planner, the outlook and a shared link cannot disagree about those hours.
+func ConfidentWaking(estimate domain.PhaseEstimate, recorded []domain.TimeRange, now, end time.Time) []domain.AvailabilityWindow {
+	if !end.After(now) {
+		return nil
+	}
+	return awakeAvailability(estimate, Timeline(estimate, recorded, now, end))
+}
+
+// Timeline reads an estimate as stretches of likely waking, likely sleep and
+// neither, from now to the end given, by the one definition every surface
+// shares. Recorded sleep in that time is shown as recorded.
+func Timeline(estimate domain.PhaseEstimate, recorded []domain.TimeRange, now, end time.Time) []Segment {
+	now, end = now.UTC(), end.UTC()
+	if !end.After(now) {
+		return nil
+	}
+	zoneID := estimate.AsOf.ZoneID
+	if zoneID == "" {
+		zoneID = "UTC"
+	}
+	return buildSegments(Input{Estimate: estimate, RecordedSleep: recorded}, now, end, zoneID)
+}
+
+// ForecastEnd is where the estimate's last window closes: the furthest a
+// reader can look.
+func ForecastEnd(estimate domain.PhaseEstimate) time.Time {
+	var end time.Time
+	for _, windows := range [][]domain.AvailabilityWindow{estimate.PredictedSleepWindows, estimate.PredictedWakingWindows} {
+		for _, window := range windows {
+			if window.Interval.End.UTC.After(end) {
+				end = window.Interval.End.UTC
+			}
+		}
+	}
+	return end
+}
+
+func awakeAvailability(estimate domain.PhaseEstimate, segments []Segment) []domain.AvailabilityWindow {
+	availability := make([]domain.AvailabilityWindow, 0, len(segments))
+	for _, segment := range segments {
+		if segment.Presence != PresenceAwake {
+			continue
+		}
+		availability = append(availability, domain.AvailabilityWindow{
+			ID:         domain.AvailabilityWindowID(fmt.Sprintf("outlook-awake-%d", len(availability)+1)),
+			Kind:       domain.AvailabilityPredictedWake,
+			Interval:   segment.Interval,
+			Confidence: estimate.Confidence,
+			EstimateID: estimate.ID,
+		})
+	}
+	return availability
+}
+
 // opportunities places tasks using the shared scheduler.
 //
 // Availability is the *confident* awake time, not the full predicted waking
@@ -874,19 +846,7 @@ func opportunities(in Input, segments []Segment, now time.Time) []Opportunity {
 		return []Opportunity{}
 	}
 
-	availability := make([]domain.AvailabilityWindow, 0, len(segments))
-	for _, segment := range segments {
-		if segment.Presence != PresenceAwake {
-			continue
-		}
-		availability = append(availability, domain.AvailabilityWindow{
-			ID:         domain.AvailabilityWindowID(fmt.Sprintf("outlook-awake-%d", len(availability)+1)),
-			Kind:       domain.AvailabilityPredictedWake,
-			Interval:   segment.Interval,
-			Confidence: in.Estimate.Confidence,
-			EstimateID: in.Estimate.ID,
-		})
-	}
+	availability := awakeAvailability(in.Estimate, segments)
 
 	scheduler := scheduling.Scheduler{}
 	result := make([]Opportunity, 0, limit)

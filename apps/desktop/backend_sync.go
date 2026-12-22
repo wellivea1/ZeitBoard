@@ -14,7 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"non24.app/core/agentactions"
 	"non24.app/core/estimation"
 	"non24.app/core/platform/privatefile"
 	"non24.app/core/recompute"
@@ -52,7 +51,7 @@ var newBackendHTTPClient = func(trust backendTrust) *http.Client {
 	transport.TLSClientConfig = tlsConfig
 	return &http.Client{Timeout: backendRequestTimeout, Transport: transport,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return errors.New("backend redirects are not supported; use the final HTTPS address")
+			return errors.New("That address leads somewhere else. Enter your server's own address.")
 		},
 	}
 }
@@ -221,7 +220,7 @@ func (a *App) GetBackendSyncStatus() (BackendSyncStatusDTO, error) {
 	defer a.backendConfigMu.RUnlock()
 	cfg, err := a.loadBackendSyncConfig()
 	if err != nil {
-		return BackendSyncStatusDTO{}, errors.New("Saved backend settings could not be read. Sync is unavailable.")
+		return BackendSyncStatusDTO{}, errors.New("The connection to your server could not be read, so nothing is synced.")
 	}
 	return a.backendSyncStatusCounts(cfg, syncCounts{}), nil
 }
@@ -240,7 +239,7 @@ func (a *App) ConfigureBackendSync(input BackendSyncInput) (BackendSyncStatusDTO
 		}
 	}()
 	if a.closing.Load() {
-		return BackendSyncStatusDTO{}, errors.New("ZeitBoard is quitting; reopen it to configure sync.")
+		return BackendSyncStatusDTO{}, errors.New("ZeitBoard is closing. Open it again to change this.")
 	}
 	a.backendConfigMu.Lock()
 	defer a.backendConfigMu.Unlock()
@@ -257,7 +256,7 @@ func (a *App) ConfigureBackendSync(input BackendSyncInput) (BackendSyncStatusDTO
 	}
 	previous, _, err := store.LoadSyncConnection(a.applicationContext())
 	if err != nil {
-		return BackendSyncStatusDTO{}, errors.New("Saved backend settings could not be read.")
+		return BackendSyncStatusDTO{}, errors.New("The connection to your server could not be read.")
 	}
 	certificate := strings.TrimSpace(input.ServerCertificate)
 	if certificate != "" {
@@ -278,14 +277,14 @@ func (a *App) ConfigureBackendSync(input BackendSyncInput) (BackendSyncStatusDTO
 		Label:            label,
 	}, &response)
 	if err != nil {
-		return a.backendSyncStatusCounts(previous, syncCounts{}), errors.New(sanitizeBackendError(err))
+		return a.backendSyncStatusCounts(previous, syncCounts{}), errors.New(serverErrorWords(err))
 	}
 	if response.SchemaVersion != "v1" || response.DeviceID == "" || response.Token == "" {
-		return a.backendSyncStatusCounts(previous, syncCounts{}), errors.New("Backend enrollment returned an invalid device credential; the previous connection was retained.")
+		return a.backendSyncStatusCounts(previous, syncCounts{}), errors.New("Your server's answer could not be used. The earlier connection is unchanged.")
 	}
 	cfg.DeviceID = response.DeviceID
 	if err := store.SaveSyncEnrollment(a.applicationContext(), cfg, response.Token); err != nil {
-		return a.backendSyncStatusCounts(previous, syncCounts{}), errors.New("Could not save the new enrollment; the previous connection was retained.")
+		return a.backendSyncStatusCounts(previous, syncCounts{}), errors.New("The new connection could not be saved. The earlier one is unchanged.")
 	}
 	configured = true
 	return a.backendSyncStatusCounts(cfg, syncCounts{}), nil
@@ -310,7 +309,7 @@ func (a *App) SyncNow() (BackendSyncStatusDTO, error) {
 	a.backendSyncMu.Lock()
 	defer a.backendSyncMu.Unlock()
 	if a.closing.Load() {
-		return BackendSyncStatusDTO{}, errors.New("ZeitBoard is quitting; sync has stopped.")
+		return BackendSyncStatusDTO{}, errors.New("ZeitBoard is closing.")
 	}
 	return a.syncNowLocked(a.applicationContext())
 }
@@ -325,7 +324,7 @@ func (a *App) syncNowLocked(parent context.Context) (BackendSyncStatusDTO, error
 	cfg, token, err := a.requireBackendSync()
 	if err != nil {
 		if cfg.Enabled {
-			cfg.LastError = sanitizeBackendError(err)
+			cfg.LastError = serverErrorWords(err)
 			a.backendConfigMu.Lock()
 			_ = a.saveBackendSyncConfig(cfg)
 			a.backendConfigMu.Unlock()
@@ -334,12 +333,14 @@ func (a *App) syncNowLocked(parent context.Context) (BackendSyncStatusDTO, error
 	}
 	counts, syncErr := a.syncRecords(ctx, cfg, token)
 	if counts.pulled > 0 || counts.tombstonesApplied > 0 {
+		// A choice made on another device is followed here (ADR-0074).
+		_, _ = a.followSharedSettings(ctx)
 		a.announce("zeitboard:sync-applied")
 	}
 	a.backendConfigMu.Lock()
 	defer a.backendConfigMu.Unlock()
 	if syncErr != nil {
-		cfg.LastError = sanitizeBackendError(syncErr)
+		cfg.LastError = serverErrorWords(syncErr)
 		_ = a.saveBackendSyncConfig(cfg)
 		return a.backendSyncStatusCounts(cfg, counts), nil
 	}
@@ -384,7 +385,8 @@ func (a *App) syncRecords(ctx context.Context, cfg backendSyncConfig, token stri
 		return counts, err
 	}
 	for _, push := range []func(context.Context, *storage.Store, desktopBackendClient) (int, error){
-		a.pushSleepRecords, a.pushTaskRecords, a.pushPlacementRecords, a.pushMedicationRecords, a.pushMarkerRecords,
+		a.pushSleepRecords, a.pushTaskRecords, a.pushPlacementRecords, a.pushOwnerEventRecords, a.pushMedicationRecords, a.pushMarkerRecords, a.pushStatusRecords,
+		a.pushSettingRecords,
 	} {
 		pushed, err := push(ctx, store, client)
 		counts.pushed += pushed
@@ -405,7 +407,7 @@ func (a *App) syncRecords(ctx context.Context, cfg backendSyncConfig, token stri
 		var deferred int
 		deferred, err = store.DeferredSyncRecordCount(ctx)
 		if err == nil && deferred > 0 {
-			err = errors.New("Some downloaded records are waiting for the records they belong to. They are saved on this computer; sync will retry.")
+			err = errors.New("Part of what was downloaded waits for the rest of it. The next sync tries again.")
 		}
 	}
 	return counts, err
@@ -431,6 +433,40 @@ func (a *App) pushPlacementRecords(ctx context.Context, store *storage.Store, cl
 		})
 }
 
+// pushOwnerEventRecords sends the owner's events (ADR-0068) one revision a
+// request. One that meets another computer's revision of the same number is
+// left for the pull that follows, which keeps the later edit, rather than
+// stopping the sync.
+func (a *App) pushOwnerEventRecords(ctx context.Context, store *storage.Store, client desktopBackendClient) (int, error) {
+	records, err := store.PendingOwnerEventSyncRecords(ctx, storage.MaxOwnerEventSyncPageSize)
+	if err != nil {
+		return 0, err
+	}
+	pushed := 0
+	for _, record := range records {
+		var response syncPushResponse
+		request := syncPushRequest{SchemaVersion: "v1", Records: []syncPushRecord{{
+			RecordID: record.RecordID, Kind: storage.SyncKindOwnerEvent, CreatedAt: record.CreatedAt.UTC(), Payload: record.Payload,
+		}}}
+		err := client.postJSON(ctx, "/v1/sync/push", request, &response)
+		var refused backendHTTPError
+		if errors.As(err, &refused) && refused.StatusCode == http.StatusConflict {
+			continue
+		}
+		if err != nil {
+			return pushed, err
+		}
+		if err := validateSyncAcknowledgment(response, 1); err != nil {
+			return pushed, err
+		}
+		if err := store.MarkOwnerEventSyncRecordsPushed(ctx, []storage.OwnerEventSyncRecord{record}, time.Now().UTC()); err != nil {
+			return pushed, err
+		}
+		pushed++
+	}
+	return pushed, nil
+}
+
 // pushErasures propagates local hard-deletes of any kind, including uncertain
 // uploads, to the backend, which hard-deletes the synced copies and mints
 // tombstones so every other device erases too (ADR-0017).
@@ -449,7 +485,7 @@ func (a *App) pushErasures(ctx context.Context, store *storage.Store, client des
 			return confirmed, err
 		}
 		if response.SchemaVersion != "v1" || response.Cursor < 0 || response.Erased < 0 || response.Tombstones < 0 {
-			return confirmed, errors.New("server returned an invalid erasure acknowledgment; deletion markers were retained")
+			return confirmed, errServerUnreadable
 		}
 		if err := store.ClearSyncErasures(ctx, batch); err != nil {
 			return confirmed, err
@@ -475,6 +511,15 @@ func (a *App) pushMarkerRecords(ctx context.Context, store *storage.Store, clien
 		store.PendingMarkerSyncRecords, store.MarkMarkerSyncRecordsPushed,
 		func(record storage.MarkerSyncRecord) syncPushRecord {
 			return syncPushRecord{RecordID: record.RecordID, Kind: storage.SyncKindContextMarker, CreatedAt: record.CreatedAt.UTC(), Payload: record.Payload}
+		})
+}
+
+// pushStatusRecords sends the statuses the owner reported here (ADR-0070).
+func (a *App) pushStatusRecords(ctx context.Context, store *storage.Store, client desktopBackendClient) (int, error) {
+	return pushPendingSyncRecords(ctx, client, storage.MaxStatusSyncPageSize,
+		store.PendingStatusSyncRecords, store.MarkStatusSyncRecordsPushed,
+		func(record storage.StatusSyncRecord) syncPushRecord {
+			return syncPushRecord{RecordID: record.RecordID, Kind: storage.SyncKindStatus, CreatedAt: record.CreatedAt.UTC(), Payload: record.Payload}
 		})
 }
 
@@ -531,7 +576,7 @@ func pushPendingSyncRecords[T any](ctx context.Context, client desktopBackendCli
 
 func validateSyncAcknowledgment(response syncPushResponse, batchLength int) error {
 	if response.SchemaVersion != "v1" || response.Cursor < 0 || response.Accepted < 0 || response.Accepted > batchLength {
-		return errors.New("server returned an invalid sync acknowledgment; pending records were retained")
+		return errServerUnreadable
 	}
 	return nil
 }
@@ -559,7 +604,7 @@ func nextSyncPushBatchLength(records []syncPushRecord) (int, error) {
 	return limit, nil
 }
 
-var errSyncMorePages = errors.New("More records are waiting. Sync will continue on the next attempt.")
+var errSyncMorePages = errors.New("There is more to sync. It continues by itself.")
 
 func (a *App) pullRecords(ctx context.Context, store *storage.Store, client desktopBackendClient) (int, int, int, error) {
 	total := storage.SyncPullPageResult{}
@@ -587,12 +632,12 @@ func (a *App) pullPage(ctx context.Context, store *storage.Store, client desktop
 	if err := client.getJSON(ctx, fmt.Sprintf("/v1/sync/pull?since=%d", cursor), &response); err != nil {
 		var httpErr backendHTTPError
 		if errors.As(err, &httpErr) && httpErr.StatusCode == http.StatusConflict {
-			err = errors.New("The server history changed after a restore. Re-enroll in Settings to download it again; saved local records will be reconciled.")
+			err = errServerRestored
 		}
 		return storage.SyncPullPageResult{}, false, err
 	}
 	if response.SchemaVersion != "v1" {
-		return storage.SyncPullPageResult{}, false, errors.New("server returned an unsupported sync version; no records were applied")
+		return storage.SyncPullPageResult{}, false, errServerUnreadable
 	}
 	if err := validatePullEnvelopePage(response, cursor); err != nil {
 		return storage.SyncPullPageResult{}, false, err
@@ -633,6 +678,9 @@ func decodePulledRecord(record syncEnvelope) (storage.SyncPullRecord, error) {
 	case "placement":
 		// This computer authored it; pulling it back confirms the upload.
 		return storage.SyncPullPlacement{PlacementID: record.RecordID}, nil
+	case storage.SyncKindOwnerEvent:
+		var value storage.SyncPullOwnerEvent
+		return value, decode(&value.Event)
 	case storage.SyncKindMedication:
 		var value storage.SyncPullMedication
 		return value, decode(&value.Medication)
@@ -648,6 +696,12 @@ func decodePulledRecord(record syncEnvelope) (storage.SyncPullRecord, error) {
 	case storage.SyncKindSourceReport:
 		value := storage.SyncPullSourceReport{DeviceID: record.DeviceID}
 		return value, decode(&value.Report)
+	case storage.SyncKindStatus:
+		var value storage.SyncPullStatus
+		return value, decode(&value.Report)
+	case storage.SyncKindSetting:
+		var value storage.SyncPullSetting
+		return value, decode(&value.Record)
 	case "tombstone":
 		var payload syncTombstonePayload
 		if err := decode(&payload); err != nil {
@@ -692,34 +746,17 @@ func (a *App) serverRhythm(ctx context.Context, now time.Time) (estimation.Rhyth
 		projection.EstimateSource = "synced"
 		return projection, true
 	}
-	message := "The synced server estimate is waiting for enough sleep data."
+	// The server says why it gives no forecast. The nights are the same ones
+	// recorded here, and are drawn from here.
+	state, stateErr := a.localEstimate(ctx, now)
+	if stateErr != nil {
+		return estimation.RhythmProjection{}, false
+	}
+	message := ""
 	if response.Refusal != nil {
 		message = response.Refusal.Message
 	}
-	localNow := now.In(locationOrUTC(localZoneID()))
-	return estimation.RhythmProjection{
-		FixtureMode:     false,
-		EstimateSource:  "synced",
-		Status:          fallbackStatus(response.Status),
-		Refusal:         response.Refusal,
-		ActogramSummary: message,
-		ObservedRows:    []estimation.RhythmBand{},
-		ForecastRows:    []estimation.RhythmBand{},
-		Now: estimation.RhythmNow{
-			Label:     "now",
-			Day:       localNow.Format("Jan 2"),
-			CivilDate: localNow.Format("2006-01-02"),
-			ZoneID:    localZoneID(),
-			Hour:      localClockHour(localNow),
-		},
-		DriftTitle:      "Sleep-onset drift",
-		SlopeLabel:      "Not enough data",
-		DriftConfidence: "Low",
-		DriftSummary:    message,
-		YMinHour:        0,
-		YMaxHour:        24,
-		DriftPoints:     []estimation.RhythmDriftPoint{},
-	}, true
+	return rhythmWithoutEstimate(state, "synced", fallbackStatus(response.Status), response.Refusal, message, now), true
 }
 
 func overviewDTOFromServer(response serverOverviewResponse, now time.Time) OverviewDTO {
@@ -733,16 +770,16 @@ func overviewDTOFromServer(response serverOverviewResponse, now time.Time) Overv
 			PredictedNextSleepWindow: response.PredictedNextSleepWindow,
 			DriftEstimate:            response.DriftEstimate,
 			Confidence:               response.Confidence,
-			ConfidenceReasons:        nonEmptyStrings(response.ConfidenceReasons, "Synced server estimate"),
+			ConfidenceReasons:        nonEmptyStrings(response.ConfidenceReasons, "Forecast from your server"),
 			NextUsefulTaskWindow:     response.NextUsefulTaskWindow,
 			SharingStatus:            response.SharingStatus,
 			MedicationEvents:         response.MedicationEvents,
 			FixtureMode:              false,
 			Disclaimer:               nonEmpty(response.Disclaimer, disclaimer),
-			UpdatedLabel:             "Synced - server estimate just now",
+			UpdatedLabel:             "Forecast from your server, just now",
 		}
 	}
-	message := "The synced server estimate is waiting for enough sleep data."
+	message := nightsNeeded
 	if response.Refusal != nil && response.Refusal.Message != "" {
 		message = response.Refusal.Message
 	}
@@ -751,14 +788,14 @@ func overviewDTOFromServer(response serverOverviewResponse, now time.Time) Overv
 		Status:                   status,
 		Empty:                    status == "empty",
 		Refusal:                  response.Refusal,
-		CurrentEstimatedState:    "Synced server estimate unavailable",
+		CurrentEstimatedState:    "No forecast yet",
 		TimeSinceWake:            "Not available",
-		PredictedNextSleepWindow: "Not enough synced data",
-		DriftEstimate:            "Not enough synced data",
+		PredictedNextSleepWindow: "No forecast yet",
+		DriftEstimate:            "No forecast yet",
 		Confidence:               "low",
 		ConfidenceReasons:        []string{message},
-		NextUsefulTaskWindow:     "No reliable proposal",
-		SharingStatus:            "Server projection only; trusted sharing remains default-deny.",
+		NextUsefulTaskWindow:     "No suggested time",
+		SharingStatus:            "Not shared with anyone",
 		MedicationEvents:         []MedicationEventDTO{},
 		FixtureMode:              false,
 		Disclaimer:               nonEmpty(response.Disclaimer, disclaimer),
@@ -884,7 +921,7 @@ func (a *App) getBackendProposalPage(cursor string) (BackendProposalsDTO, error)
 		if !cfg.Enabled {
 			return BackendProposalsDTO{Status: "off", Proposals: []BackendProposalDTO{}}, nil
 		}
-		return BackendProposalsDTO{Status: "error", Message: sanitizeBackendError(err), Proposals: []BackendProposalDTO{}}, nil
+		return BackendProposalsDTO{Status: "error", Message: serverErrorWords(err), Proposals: []BackendProposalDTO{}}, nil
 	}
 	return a.fetchBackendProposals(a.applicationContext(), cfg, token, cursor), nil
 }
@@ -902,7 +939,7 @@ func (a *App) DecideBackendProposal(input BackendProposalDecisionInput) (Backend
 	}
 	cfg, token, err := a.requireBackendSync()
 	if err != nil {
-		return BackendProposalsDTO{Status: "error", Message: sanitizeBackendError(err), Proposals: []BackendProposalDTO{}}, nil
+		return BackendProposalsDTO{Status: "error", Message: serverErrorWords(err), Proposals: []BackendProposalDTO{}}, nil
 	}
 	ctx := a.applicationContext()
 	client := a.newDesktopBackendClient(cfg, token)
@@ -911,7 +948,7 @@ func (a *App) DecideBackendProposal(input BackendProposalDecisionInput) (Backend
 		item, err := a.acceptance(ctx, client, input.ProposalID)
 		if err != nil {
 			result := a.fetchBackendProposals(ctx, cfg, token, "")
-			result.DecisionNote = "Not approved. " + acceptanceProblem(err)
+			result.DecisionNote = "Not accepted. " + acceptanceProblem(err)
 			return result, nil
 		}
 		accepted = &item
@@ -919,14 +956,14 @@ func (a *App) DecideBackendProposal(input BackendProposalDecisionInput) (Backend
 	payload := map[string]string{"decision": input.Decision, "token": input.Token}
 	var decided map[string]json.RawMessage
 	if err := client.postJSON(ctx, "/v1/proposals/"+url.PathEscape(input.ProposalID)+"/decision", payload, &decided); err != nil {
-		return a.backendDecisionFailed(ctx, cfg, token, sanitizeBackendError(err)), nil
+		return a.backendDecisionFailed(ctx, cfg, token, serverErrorWords(err)), nil
 	}
 	unwritten := a.writeAcceptedTime(ctx, accepted)
 	result := a.fetchBackendProposals(ctx, cfg, token, "")
 	result.DecisionRecorded, result.DecisionNote = true, unwritten
 	if result.Status != "ok" {
 		result.Status = "error"
-		result.Message = "Decision recorded. The queue could not be refreshed; refresh it before another decision."
+		result.Message = "Your answer is recorded, but the list could not be reloaded. Reload it before you answer another."
 	}
 	return result, nil
 }
@@ -951,10 +988,10 @@ func (a *App) writeAcceptedTime(ctx context.Context, accepted *storage.ProposalD
 		_, err = store.DecideProposals(ctx, []storage.ProposalDecisionItem{*accepted})
 	}
 	if errors.Is(err, storage.ErrStaleProposal) || errors.Is(err, storage.ErrProposalAlreadyDecided) {
-		return "Approved, but the time was not written here: the task, calendar or sleep records changed meanwhile. Ask the assistant for another time."
+		return "Accepted, but the time was not added here, because your tasks, calendar or sleep changed meanwhile. Ask the assistant for another time."
 	}
 	if err != nil {
-		return "Approved, but the time could not be written here. Ask the assistant for another time."
+		return "Accepted, but the time could not be added here. Ask the assistant for another time."
 	}
 	a.calendarWriter.nudge()
 	return ""
@@ -969,7 +1006,7 @@ func acceptanceProblem(err error) string {
 	case errors.Is(err, storage.ErrStaleProposal):
 		return "Your records changed while it was checked. Try again."
 	default:
-		return sanitizeBackendError(err)
+		return serverErrorWords(err)
 	}
 }
 
@@ -986,7 +1023,7 @@ func (a *App) fetchBackendProposals(ctx context.Context, cfg backendSyncConfig, 
 	var response backendProposalListResponse
 	if err := client.getJSON(ctx, path, &response); err != nil {
 		a.recordBackendSyncError(cfg, err)
-		return BackendProposalsDTO{Status: "error", Message: sanitizeBackendError(err), Proposals: []BackendProposalDTO{}}
+		return BackendProposalsDTO{Status: "error", Message: serverErrorWords(err), Proposals: []BackendProposalDTO{}}
 	}
 	titles, _ := a.localTaskTitles(ctx)
 	undone := a.undoneHere(ctx)
@@ -1024,11 +1061,11 @@ func backendProposalDTO(record backendProposalRecord, titles map[string]string) 
 		ProposalID:    record.ProposalID,
 		Action:        record.ActionID,
 		Status:        record.Status,
-		Title:         backendProposalTitle(record.ActionID, ""),
-		Window:        "Window unavailable",
+		Title:         suggestionTitle(""),
+		Window:        "No time given",
 		Confidence:    "Low",
 		ReasonLabels:  []string{},
-		CreatedLabel:  "Proposed " + displayClock().Format(record.CreatedAt.Local(), "Jan 2, 3:04 PM"),
+		CreatedLabel:  "Suggested " + displayClock().Format(record.CreatedAt.Local(), "Jan 2, 3:04 PM"),
 		ExpiresLabel:  "expires " + displayClock().Format(record.ExpiresAt.Local(), "Jan 2, 3:04 PM"),
 		DecisionToken: record.DecisionToken,
 	}
@@ -1041,22 +1078,21 @@ func backendProposalDTO(record backendProposalRecord, titles map[string]string) 
 		return dto
 	}
 	item := payload.ScheduleProposals.Proposals[0]
-	dto.Title = backendProposalTitle(record.ActionID, titles[item.TaskID])
+	dto.Title = suggestionTitle(titles[item.TaskID])
 	dto.Window = civilWindow(item.StartAt, item.EndAt, item.ZoneID)
 	dto.Confidence = titleConfidence(item.Confidence.Level)
 	dto.ReasonLabels = reasonLabels(item.ExplanationCodes)
 	return dto
 }
 
-// backendProposalTitle names a proposal by its action and the task's title.
-// A task this computer does not hold is left unnamed: its id means nothing to
-// the owner.
-func backendProposalTitle(action, title string) string {
-	verb := agentactions.CardTitle(action)
-	if title == "" {
-		return verb
+// suggestionTitle names a suggested time by its task, as the planner's own
+// suggestions are named. A task this computer does not hold is left unnamed:
+// its id means nothing to the owner.
+func suggestionTitle(task string) string {
+	if task == "" {
+		return "A task that is not on this computer"
 	}
-	return verb + " “" + title + "”"
+	return task
 }
 
 func civilWindow(start, end time.Time, zoneID string) string {
@@ -1082,7 +1118,7 @@ func titleConfidence(level string) string {
 
 // errBackendSyncOff is sync turned off, as against a connection that cannot
 // be read.
-var errBackendSyncOff = errors.New("backend sync is off")
+var errBackendSyncOff = errors.New("This computer is not connected to your server.")
 
 func (a *App) requireBackendSync() (backendSyncConfig, string, error) {
 	a.backendConfigMu.RLock()
@@ -1099,7 +1135,7 @@ func (a *App) requireBackendSync() (backendSyncConfig, string, error) {
 		return cfg, "", errBackendSyncOff
 	}
 	if cfg.DeviceID == "" {
-		return cfg, "", errors.New("backend device is not enrolled")
+		return cfg, "", errors.New("This computer is not connected to your server. Connect it under Settings › Sync.")
 	}
 	baseURL, err := normalizeBackendURL(cfg.BackendURL)
 	if err != nil {
@@ -1109,7 +1145,7 @@ func (a *App) requireBackendSync() (backendSyncConfig, string, error) {
 		return cfg, "", err
 	}
 	if token == "" {
-		return cfg, "", errors.New("backend device token is not stored")
+		return cfg, "", errors.New("This computer is not connected to your server. Connect it under Settings › Sync.")
 	}
 	return cfg, token, nil
 }
@@ -1276,7 +1312,7 @@ func (c desktopBackendClient) postJSON(ctx context.Context, path string, payload
 
 func (c desktopBackendClient) doJSON(ctx context.Context, method, path string, payload []byte, target any) error {
 	if c.baseURL == "" {
-		return errors.New("backend URL is not configured")
+		return errors.New("This computer is not connected to your server. Connect it under Settings › Sync.")
 	}
 	if c.passive && c.outage.active(c.now()) {
 		return errBackendUnreachable
@@ -1302,7 +1338,7 @@ func (c desktopBackendClient) doJSON(ctx context.Context, method, path string, p
 			return ctx.Err()
 		}
 		c.outage.start(c.now())
-		return errBackendUnreachable
+		return unanswered(err)
 	}
 	defer resp.Body.Close()
 	// Any answer, even an error status, means the server is there.
@@ -1313,7 +1349,7 @@ func (c desktopBackendClient) doJSON(ctx context.Context, method, path string, p
 		return err
 	}
 	if len(data) > responseLimit {
-		return errors.New("backend response exceeded the supported size")
+		return errServerUnreadable
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return backendHTTPError{StatusCode: resp.StatusCode, Message: sanitizeHTTPBody(data)}
@@ -1324,11 +1360,11 @@ func (c desktopBackendClient) doJSON(ctx context.Context, method, path string, p
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(target); err != nil {
-		return errors.New("backend returned an invalid JSON response")
+		return errServerUnreadable
 	}
 	var extra any
 	if err := dec.Decode(&extra); err != io.EOF {
-		return errors.New("backend returned more than one JSON value")
+		return errServerUnreadable
 	}
 	return nil
 }
@@ -1337,10 +1373,10 @@ func normalizeBackendURL(raw string) (string, error) {
 	value := strings.TrimRight(strings.TrimSpace(raw), "/")
 	parsed, err := url.Parse(value)
 	if err != nil || parsed.Scheme != "https" || parsed.Host == "" {
-		return "", errors.New("backend URL must be an https URL")
+		return "", errors.New("Your server's address has to start with https://.")
 	}
 	if parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
-		return "", errors.New("backend URL must not contain credentials, a query or a fragment")
+		return "", errors.New("Enter only your server's address, with no user name and nothing after a ? or #.")
 	}
 	parsed.Host = strings.ToLower(parsed.Host)
 	value = parsed.String()
@@ -1359,7 +1395,7 @@ func validateBackendTLS(baseURL string, insecureSkipVerify bool) error {
 	case "localhost", "127.0.0.1", "::1":
 		return nil
 	default:
-		return errors.New("self-signed TLS skip verify is only allowed for localhost development")
+		return errors.New("Only a server on this computer can go without a checked certificate. Choose your server's certificate instead.")
 	}
 }
 
@@ -1370,19 +1406,8 @@ func (a *App) recordBackendSyncError(cfg backendSyncConfig, err error) {
 	if loadErr != nil || !current.Enabled || current.DeviceID != cfg.DeviceID || current.BackendURL != cfg.BackendURL {
 		return
 	}
-	current.LastError = sanitizeBackendError(err)
+	current.LastError = serverErrorWords(err)
 	_ = a.saveBackendSyncConfig(current)
-}
-
-func sanitizeBackendError(err error) string {
-	if err == nil {
-		return ""
-	}
-	message := strings.TrimSpace(err.Error())
-	if len(message) > 180 {
-		message = message[:180]
-	}
-	return message
 }
 
 func sanitizeHTTPBody(data []byte) string {

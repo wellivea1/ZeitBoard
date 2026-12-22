@@ -1,4 +1,4 @@
-import { findWailsMethod, type WailsRoot } from "./wailsBridge";
+import { findWailsMethod, needsApp, type WailsRoot } from "./wailsBridge";
 
 // What actually protects the files on this computer, read back from the
 // operating system rather than assumed from how they were created.
@@ -49,8 +49,8 @@ const noEncryption: StorageEncryption = {
 
 export const storageProtectionUnavailable: StorageProtection = {
   state: "unknown",
-  headline: "Open the ZeitBoard desktop app to check local file permissions.",
-  detail: "This browser preview has no local files to inspect.",
+  headline: "ZeitBoard's files are checked in the app, not in a preview.",
+  detail: "A preview keeps no files.",
   files: [],
   encryption: noEncryption,
 };
@@ -143,7 +143,7 @@ export async function setStorageEncryption(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<StorageProtection> {
   const method = findWailsMethod(root, ["SetStorageEncryption"]);
-  if (!method) throw new Error("Encrypting files needs the ZeitBoard desktop app.");
+  if (!method) throw new Error(needsApp);
   const report = normalizeStorageProtection(await method({ encrypt }));
   if (!report) throw new Error("ZeitBoard's files could not be checked.");
   return report;

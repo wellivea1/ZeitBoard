@@ -20,7 +20,7 @@ const backendList = {
       proposalId: "proposal_abc123def456",
       action: "propose_place_task",
       status: "pending",
-      title: 'Place task "taxes"',
+      title: "Taxes",
       window: "Thu Mar 12, 10:00 AM to 11:30 AM EDT",
       confidence: "medium",
       reasonLabels: ["In a predicted waking window"],

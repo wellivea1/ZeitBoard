@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"non24.app/core/civilfmt"
 	"non24.app/core/scheduling"
 	storage "non24.app/core/storage/sqlite"
 )
@@ -50,7 +51,7 @@ func TestEmptyLocalStoreReturnsHonestStates(t *testing.T) {
 	if overview.Status != "empty" || !overview.Empty || overview.FixtureMode {
 		t.Fatalf("unexpected empty overview: %#v", overview)
 	}
-	if !strings.Contains(overview.CurrentEstimatedState, "No sleep entries") {
+	if !strings.Contains(overview.CurrentEstimatedState, "No sleep recorded yet") {
 		t.Fatalf("empty overview should invite first entry: %#v", overview)
 	}
 	if overview.Progress == nil || overview.Progress.Nights != 0 || overview.Progress.Needed != 7 {
@@ -137,10 +138,10 @@ func TestStoredEntriesDriveOverviewRhythmAndProposals(t *testing.T) {
 	if overview.Status != "estimated" || overview.FixtureMode {
 		t.Fatalf("expected local estimated overview: %#v", overview)
 	}
-	if overview.PredictedNextSleepWindow == "" || overview.PredictedNextSleepWindow == "Not enough local data" {
+	if overview.PredictedNextSleepWindow == "" || overview.PredictedNextSleepWindow == "No forecast yet" {
 		t.Fatalf("overview did not expose predicted window: %#v", overview)
 	}
-	if !strings.Contains(overview.DriftEstimate, "observed sleep cycle") {
+	if !strings.Contains(overview.DriftEstimate, " each day") {
 		t.Fatalf("unsafe drift wording: %q", overview.DriftEstimate)
 	}
 	if len(overview.MedicationEvents) != 0 {
@@ -396,13 +397,15 @@ func TestAddSleepEntryValidatesCivilRange(t *testing.T) {
 		ZoneID:         defaultZoneID,
 		Classification: storage.SleepClassificationPrincipal,
 	})
-	if err == nil || !strings.Contains(err.Error(), "after sleep start") {
+	if err == nil || !strings.Contains(err.Error(), "after falling asleep") {
 		t.Fatalf("expected end-after-start validation, got %v", err)
 	}
 }
 
 func newTestApp(t *testing.T) *App {
 	t.Helper()
+	// A test that chose the 24-hour clock does not leave it to the next one.
+	windowClock.Store(uint32(civilfmt.TwelveHour))
 	store, err := storage.Open(filepath.Join(t.TempDir(), "desktop.db"))
 	if err != nil {
 		t.Fatal(err)

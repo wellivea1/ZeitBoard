@@ -137,7 +137,7 @@ export function VisitorRequestsProvider({ children }: { children: ReactNode }) {
         return;
       }
       if (page.pagination.hasMore && page.pagination.nextCursor === current.pagination.nextCursor) {
-        setLoadOlderError("The backend returned a pagination cursor that did not advance.");
+        setLoadOlderError("Older time requests could not be read. Try again.");
         return;
       }
       const byId = new Map(
@@ -169,7 +169,9 @@ export function VisitorRequestsProvider({ children }: { children: ReactNode }) {
         decision === "approved" &&
         (!startAt || !endAt || Date.parse(endAt) <= Date.parse(startAt))
       ) {
-        setDecisionError("Choose valid block times and an occurrence where the clock repeats.");
+        setDecisionError(
+          "Pick a start and an end, and say which where the clock shows a time twice.",
+        );
         return;
       }
       busy.current = true;
@@ -183,7 +185,9 @@ export function VisitorRequestsProvider({ children }: { children: ReactNode }) {
           proposalId: request.proposalId,
           decision,
           token: request.decisionToken!,
-          ...(decision === "approved" ? { startAt, endAt } : {}),
+          ...(decision === "approved"
+            ? { startAt, endAt, who: request.handle ?? request.linkLabel }
+            : {}),
         });
         if (!active.current) return;
         if (result.decisionRecorded && result.status !== "ok") {
@@ -200,20 +204,27 @@ export function VisitorRequestsProvider({ children }: { children: ReactNode }) {
           };
           dataRef.current = retained;
           setData(retained);
-          setDecisionError(result.message ?? "Decision recorded; refresh the queue.");
+          setDecisionError(result.message ?? "Your answer is recorded. Reload the list.");
           if (decision === "approved") notifyCalendarDataChanged();
         } else if (result.status !== "ok") {
-          setDecisionError(result.message ?? "The request decision could not be recorded.");
+          setDecisionError(result.message ?? "Your answer could not be saved. Try again.");
           publish(
             result.status === "off"
-              ? { ...result, status: "error", message: "The request service is unavailable." }
+              ? {
+                  ...result,
+                  status: "error",
+                  message: "Time requests could not be read. Restart ZeitBoard to try again.",
+                }
               : result,
           );
         } else {
           publish(result);
+          if (result.decisionNote) setDecisionError(result.decisionNote);
           setAnnouncement(
             decision === "approved"
-              ? "Accepted. They will see the exact time you chose."
+              ? result.decisionNote
+                ? "Accepted. They will see the time you chose."
+                : "Accepted. They will see the time you chose, and it is in your calendar."
               : "Declined. They are told only that the time did not work.",
           );
           if (decision === "approved") notifyCalendarDataChanged();
@@ -236,7 +247,7 @@ export function VisitorRequestsProvider({ children }: { children: ReactNode }) {
         const result = await run();
         if (!active.current) return false;
         if (result.status !== "ok") {
-          setDecisionError(result.message ?? "That did not reach ZeitBoard's server.");
+          setDecisionError(result.message ?? "That did not reach your server.");
           if (result.requests.length > 0) publish(result);
           return false;
         }

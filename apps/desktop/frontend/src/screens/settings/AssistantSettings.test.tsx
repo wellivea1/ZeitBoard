@@ -44,7 +44,7 @@ it("signs in through the browser, waits for it, and says once that the plan now 
   render(<AssistantSettings syncKey="true device" />);
 
   // What is sent is said before signing in, not behind a fold.
-  expect(await screen.findByText(/sends planning facts only/)).toBeVisible();
+  expect(await screen.findByText(/the facts it needs to plan: the time/)).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Continue with ChatGPT" }));
   expect(connect).toHaveBeenCalledOnce();
   expect(await screen.findByText(/Finish signing in to ChatGPT in your browser/)).toBeVisible();
@@ -84,7 +84,7 @@ it("says why a sign-in did not finish and what ChatGPT left undone", async () =>
   install({
     GetAssistantConnection: async () => ({ ...disconnected, problem: "plan_not_shared" }),
     ConnectChatGPT: async () => {
-      throw "ChatGPT did not share your plan with ZeitBoard, so it was not connected";
+      throw "ChatGPT did not share your plan with ZeitBoard, so it was not connected.";
     },
   });
   render(<AssistantSettings syncKey="true device" />);

@@ -8,7 +8,7 @@ const readyStatus: LocalAgentStatus = {
   mode: "desktop_local",
   running: true,
   endpoint: "http://127.0.0.1:43123/mcp",
-  message: "Local agent ready.",
+  message: "Ready for another assistant to connect.",
   backendProposalsAvailable: false,
   localStoreAvailable: true,
   appearanceStatus: "ready",
@@ -27,9 +27,12 @@ describe("LocalAgentSettings", () => {
     render(<LocalAgentSettings status={readyStatus} error="" />);
 
     expect(screen.getByText("http://127.0.0.1:43123/mcp")).toBeInTheDocument();
-    expect(screen.getByText("Unavailable while backend sync is off")).toBeInTheDocument();
-    expect(screen.getByText("Local agent ready.")).toHaveAttribute("role", "status");
-    expect(screen.getByText(/per-launch bearer credential/i)).toBeInTheDocument();
+    expect(screen.getByText("Only with your own server connected")).toBeInTheDocument();
+    expect(screen.getByText("Ready for another assistant to connect.")).toHaveAttribute(
+      "role",
+      "status",
+    );
+    expect(screen.getByText(/a key that changes every time ZeitBoard starts/)).toBeInTheDocument();
     expect(screen.queryByText(/token/i)).not.toBeInTheDocument();
   });
 
@@ -47,9 +50,9 @@ describe("LocalAgentSettings", () => {
       />,
     );
 
-    expect(screen.getByText("Stopped")).toBeInTheDocument();
-    expect(screen.getByText("Needs repair")).toBeInTheDocument();
-    expect(screen.getByText("Not available")).toBeInTheDocument();
+    expect(screen.getByText("Not running")).toBeInTheDocument();
+    expect(screen.getByText("Not just now")).toBeInTheDocument();
+    expect(screen.getByText("None just now")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Could not read desktop-local agent status.",
     );

@@ -71,9 +71,9 @@ func WithPortal(cfg PortalConfig) Option {
 // sharingDisclosure is required by exposure-gate item 7. It states the
 // measured uncertainty and the residual risk of live sharing in the same
 // breath as the link, so an owner cannot create one without seeing both.
-const sharingDisclosure = "Anyone with this link and passcode can see broad windows when you are likely awake, and can watch those windows change over time. " +
-	"The estimate is often off by about 2 hours and sometimes more. " +
-	"Screenshots and anything a recipient remembers cannot be revoked."
+const sharingDisclosure = "Anyone with this link and its passcode can see roughly when you are likely to be awake, and can watch how that changes over time. " +
+	"The forecast is often off by about 2 hours, and sometimes more. " +
+	"You can revoke the link, but not a screenshot or what someone remembers."
 
 type createPortalProfileRequest struct {
 	Label         string        `json:"label"`
@@ -278,6 +278,60 @@ func profileState(state portal.ProfileState) string {
 	}
 }
 
+type updatePortalGrantsRequest struct {
+	SchemaVersion string `json:"schema_version"`
+	// What the link shows. Whether it takes requests and messages is fixed
+	// when the link is made and is not read here.
+	WakingWindows  bool   `json:"wakingWindows"`
+	SkippedDoses   bool   `json:"skippedDoses"`
+	ReportedStatus string `json:"reportedStatus"`
+}
+
+// handleUpdatePortalGrants changes what an existing link shows. Until this
+// existed, what a link shared was fixed when it was made: to share less, or a
+// little more, the owner had to revoke it, make another and send that round.
+func (s *Server) handleUpdatePortalGrants(w http.ResponseWriter, r *http.Request) {
+	profileID := strings.TrimSpace(r.PathValue("id"))
+	if profileID == "" {
+		writeError(w, http.StatusBadRequest, "share profile id is required")
+		return
+	}
+	var req updatePortalGrantsRequest
+	if err := decodeBody(w, r, maxDeviceBodyBytes, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid share grants request")
+		return
+	}
+	if req.SchemaVersion != syncmodel.SchemaVersion {
+		writeError(w, http.StatusBadRequest, "unsupported schema version")
+		return
+	}
+	if !portal.ValidStatusGrant(req.ReportedStatus) {
+		writeError(w, http.StatusBadRequest, "reportedStatus must be empty, contact, or full")
+		return
+	}
+	err := s.portal.store.UpdateGrants(r.Context(), profileID, portal.Grants{
+		WakingWindows: req.WakingWindows, SkippedDoses: req.SkippedDoses, ReportedStatus: req.ReportedStatus,
+	})
+	if errors.Is(err, portal.ErrProfileNotFound) {
+		writeError(w, http.StatusNotFound, "share profile not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "share grants update failed")
+		return
+	}
+	// Sharing less must not wait: the page is rewritten before this answers,
+	// so what was taken away is gone from the link when the owner is told so.
+	if err := s.portal.recompute.RunNow(r.Context(), recompute.ReasonSharing); err != nil {
+		writeError(w, http.StatusInternalServerError, "share grants update failed")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{
+		"schema_version": syncmodel.SchemaVersion,
+		"status":         "updated",
+	})
+}
+
 func (s *Server) handleRevokePortalProfile(w http.ResponseWriter, r *http.Request) {
 	profileID := strings.TrimSpace(r.PathValue("id"))
 	if profileID == "" {
@@ -354,6 +408,10 @@ type visitorRequestDTO struct {
 	DecisionToken   string    `json:"decisionToken,omitempty"`
 	Disclosure      string    `json:"disclosure"`
 
+	// The block the owner agreed to, on an approved request.
+	DecidedStartAt *time.Time `json:"decidedStartAt,omitempty"`
+	DecidedEndAt   *time.Time `json:"decidedEndAt,omitempty"`
+
 	// The request's thread (P5-c), and whether the owner may add to it: the
 	// link must carry messages and the request must still be open.
 	Messages   []visitorMessageDTO `json:"messages"`
@@ -369,7 +427,7 @@ type visitorMessageDTO struct {
 // approvalDisclosure is required by design section 6: approving reveals the
 // exact block to the visitor. That is necessary coordination information, and
 // the owner must be told it before choosing, not after.
-const approvalDisclosure = "Approving tells them the exact time you pick. Declining tells them only that the time did not work — never why."
+const approvalDisclosure = "If you accept, they see the exact time you pick, and it is added to your calendar. If you decline, they learn only that the time did not work, never why."
 
 type visitorRequestListResponse struct {
 	PendingCount  int                    `json:"pendingCount"`
@@ -439,6 +497,8 @@ func (s *Server) handleListVisitorRequests(w http.ResponseWriter, r *http.Reques
 			ExpiresAt:       record.ExpiresAt,
 			DecisionToken:   record.DecisionToken,
 			Disclosure:      approvalDisclosure,
+			DecidedStartAt:  payload.DecidedStart,
+			DecidedEndAt:    payload.DecidedEnd,
 		})
 	}
 	pagination := proposalListPagination{Limit: limit, HasMore: page.HasMore}

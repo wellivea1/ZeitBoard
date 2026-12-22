@@ -9,28 +9,14 @@ export interface OverviewData {
     message: string;
   };
   state: string;
-  stateDetail: string;
   timeSinceWake: string;
-  nextSleepWindow: {
-    label: string;
-    uncertainty: string;
-  };
-  drift: {
-    label: string;
-    direction: string;
-  };
-  // The estimator's internal confidence. ADR-0022 measured these buckets
-  // inverted on real history (High 0.61 hit rate against Medium 0.81), so the
-  // UI must not present the label as decision-relevant. It is kept because the
-  // reasons behind it are still useful, and surfaced under Details.
-  confidence: {
-    level: ConfidenceLevel;
-    reason: string;
-  };
+  nextSleepWindow: { label: string };
+  drift: { label: string };
 
   // Freshness is the shared core/freshness verdict on whether `state` may be
-  // trusted at all. It is what the user should read instead of a confidence
-  // bucket: how recent the evidence is, and whether a claim is being withheld.
+  // trusted at all. It is shown instead of the estimator's confidence, whose
+  // levels ADR-0022 measured inverted on real history: how recent the evidence
+  // is, and whether a claim is being withheld.
   freshness: {
     state: "current" | "stale" | "withheld";
     reason: string;
@@ -38,20 +24,15 @@ export interface OverviewData {
     ageLabel: string;
     trusted: boolean;
   };
-  usefulTaskWindow: {
-    label: string;
-    detail: string;
-  };
-  sharingStatus: {
-    active: boolean;
-    label: string;
-    detail: string;
-  };
-  updatedLabel: string;
   /**
-   * The way to a first estimate while there is none: the nights the
-   * estimator can use so far and how many it needs. Absent once estimated,
-   * and for a refusal that more nights alone would not resolve.
+   * What to know about this forecast, as every screen says it: that the last
+   * sleeps began far from the rhythm, and what the forecast makes of it.
+   */
+  forecastNote?: string;
+  /**
+   * The way to an estimate while there is none: the nights that count so far
+   * and how many it needs. Absent once estimated, and for a refusal that more
+   * nights alone would not resolve.
    */
   progress?: {
     nights: number;
@@ -70,20 +51,15 @@ export const overviewUnavailable: OverviewData = {
   fixtureMode: false,
   status: "unavailable",
   empty: false,
-  state: "Estimate unavailable",
-  stateDetail: "Your records could not be read",
-  timeSinceWake: "Unavailable",
-  nextSleepWindow: { label: "Unavailable", uncertainty: "" },
-  drift: { label: "Unavailable", direction: "" },
-  confidence: { level: "Low", reason: "The desktop service could not load this view." },
+  state: "No forecast just now",
+  timeSinceWake: "Not known",
+  nextSleepWindow: { label: "Not known" },
+  drift: { label: "Not known" },
   freshness: {
     state: "withheld",
     reason: "service_unavailable",
-    explanation: "No current state is claimed until your records can be read again.",
+    explanation: "Your records could not be read just now.",
     ageLabel: "",
     trusted: false,
   },
-  usefulTaskWindow: { label: "Unavailable", detail: "" },
-  sharingStatus: { active: false, label: "Sharing status unavailable", detail: "" },
-  updatedLabel: "Retrying shortly",
 };

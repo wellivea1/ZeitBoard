@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-var ErrTaskNeedsReview = errors.New("task has conflicting edits; choose a version in Plan before editing or placing it")
-var ErrTaskReviewChanged = errors.New("the task or its downloaded versions changed; refresh and review them again")
+var ErrTaskNeedsReview = errors.New("That task has two versions that disagree. Choose one in Plan first.")
+var ErrTaskReviewChanged = errors.New("The versions changed meanwhile. Look at them again.")
 
 type TaskSyncVersion struct {
 	ChoiceID string     `json:"choice_id"`
@@ -199,7 +199,7 @@ func (s *Store) ResolveTaskSyncConflict(ctx context.Context, taskID, reviewToken
 		}
 	}
 	if !found || int64(revision) >= 9007199254740991 || now.IsZero() {
-		return TaskSyncResolution{}, errors.New("choose a reviewed task version")
+		return TaskSyncResolution{}, errors.New("Choose one of the versions shown.")
 	}
 	chosen.CreatedAt = review.Local.CreatedAt
 	chosen.Revision = revision + 1

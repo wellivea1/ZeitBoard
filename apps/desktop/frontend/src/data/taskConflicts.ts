@@ -1,5 +1,5 @@
 import { normalizeTask, type Task } from "./tasks";
-import { findWailsMethod, type WailsRoot } from "./wailsBridge";
+import { findWailsMethod, needsApp, type WailsRoot } from "./wailsBridge";
 
 export interface TaskConflictVersion {
   choiceId: string;
@@ -81,8 +81,11 @@ export async function resolveTaskConflict(
   root: WailsRoot = globalThis as WailsRoot,
 ): Promise<TaskConflictHistory> {
   const method = findWailsMethod(root, ["ResolveTaskConflict"]);
-  if (!method) throw new Error("Task conflict review requires the desktop app.");
+  if (!method) throw new Error(needsApp);
   const result = normalizeTaskConflictHistory(await method(input));
-  if (!result) throw new Error("Could not confirm the task review. Refresh before retrying.");
+  if (!result)
+    throw new Error(
+      "ZeitBoard could not tell whether your choice was saved. Reload the list to see.",
+    );
   return result;
 }

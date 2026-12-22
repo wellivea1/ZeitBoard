@@ -156,7 +156,7 @@ func TestTemporaryEntrainmentThenRenewedDriftLowersConfidence(t *testing.T) {
 	}
 	foundReason := false
 	for _, reason := range estimate.Confidence.Reasons {
-		if strings.Contains(reason, "slopes differ") {
+		if strings.Contains(reason, "changed speed") {
 			foundReason = true
 		}
 	}

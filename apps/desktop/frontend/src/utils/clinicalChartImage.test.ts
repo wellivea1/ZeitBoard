@@ -49,13 +49,13 @@ describe("the clinical chart as an image", () => {
     expect(markAt(40)).toMatchObject({ stroke: "#7a4d3a" });
 
     const words = texts(layout.shapes).map((shape) => shape.text);
-    expect(words).toContain("Sleep and recorded timing");
+    expect(words).toContain("Sleep, doses and disruptions");
     expect(words).toContain("June 2026");
-    expect(words).toContain("no data");
+    expect(words).toContain("none recorded");
     expect(words).toContain(report.actogram.axisLabels[0]);
     // The report's own boundary travels with the image.
     expect(words.join(" ")).toContain(report.notice.split(" ").slice(0, 4).join(" "));
-    expect(words.join(" ")).toContain(`Generated ${report.generatedLabel} by ZeitBoard.`);
+    expect(words.join(" ")).toContain(`Made on ${report.generatedLabel} with ZeitBoard.`);
     expect(layout.rowsDrawn).toBe(4);
     expect(layout.height).toBeGreaterThan(4 * 18);
   });

@@ -64,7 +64,7 @@ describe("SleepOverlapList", () => {
     expect(screen.getByText("Starts 30 minutes apart, ends 10 minutes apart")).toBeVisible();
     expect(screen.getByText("Logged by you")).toBeVisible();
     expect(screen.getByText("Health Connect")).toBeVisible();
-    expect(screen.getByText("Estimate uses")).toBeVisible();
+    expect(screen.getByText("The forecast uses")).toBeVisible();
 
     // One scale per night: from the earliest start (11 PM) to the latest end
     // (7:10 AM), 490 minutes. The logged night starts at its left edge.
@@ -73,13 +73,13 @@ describe("SleepOverlapList", () => {
     expect(bars[0]!.style.left).toBe("0%");
     expect(parseFloat(bars[1]!.style.left)).toBeCloseTo((30 / 490) * 100);
     expect(parseFloat(bars[2]!.style.width)).toBeCloseTo((470 / 490) * 100);
-    // The estimator's night is told apart without colour.
+    // The night the forecast uses is told apart without colour.
     expect(bars[2]!.closest("li")).toHaveAttribute("data-merged");
     // Only the whole list is counted; a short list says it is the newest.
     expect(screen.queryByText(/The newest/)).toBeNull();
   });
 
-  it("leaves a record out of estimates in one click", async () => {
+  it("leaves a record out of the forecast in one click", async () => {
     const excluded: unknown[] = [];
     (globalThis as { go?: unknown }).go = {
       main: {
@@ -97,13 +97,13 @@ describe("SleepOverlapList", () => {
     render(<SleepOverlapList overlaps={[overlap]} count={1} />);
 
     const worn = screen.getByRole("button", {
-      name: /Exclude 11:30 PM – 7:10 AM .*Health Connect/,
+      name: /Leave out 11:30 PM – 7:10 AM .*Health Connect/,
     });
     fireEvent.click(worn);
 
     const status = await screen.findByRole("status");
     expect(status).toHaveTextContent(
-      "Tue, Jan 13, 11:30 PM – 7:10 AM is left out of estimates. Undo is on its row in the sleep log.",
+      "Tue, Jan 13, 11:30 PM – 7:10 AM is left out of the forecast. Undo is on its row in the sleep log.",
     );
     expect(excluded).toEqual([
       { observationId: "obs_worn", reviewToken: "synthetic-review-token-obs_worn" },

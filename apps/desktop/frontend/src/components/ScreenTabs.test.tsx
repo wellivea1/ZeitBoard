@@ -119,7 +119,7 @@ describe("ScreenTabs", () => {
         onSelect={() => {}}
       />,
     );
-    expect(screen.getByLabelText("3 pending")).toBeVisible();
-    expect(screen.queryByLabelText("0 pending")).toBeNull();
+    expect(screen.getByLabelText("3 waiting")).toBeVisible();
+    expect(screen.queryByLabelText("0 waiting")).toBeNull();
   });
 });

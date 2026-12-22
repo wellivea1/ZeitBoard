@@ -1,4 +1,4 @@
-import { findWailsMethod, type WailsRoot } from "./wailsBridge";
+import { findWailsMethod, needsApp, unreadableAnswer, type WailsRoot } from "./wailsBridge";
 
 export const rhythmMarkersChangedEvent = "zeitboard:rhythm-markers-changed";
 export { deleteWord as rhythmMarkerDeleteConfirmation } from "./deletion";
@@ -55,20 +55,19 @@ const civilDatePattern = /^\d{4}-\d{2}-\d{2}$/;
 const zonePattern = /^(?:UTC|[A-Za-z0-9._+-]+(?:\/[A-Za-z0-9._+-]+)+)$/;
 
 export const rhythmMarkerKindLabels: Record<RhythmMarkerKind, string> = {
-  travel: "Travel / time-zone context",
-  illness: "Illness / health disruption",
-  disruption: "Sleep disruption / awakening",
-  forced_schedule: "Forced schedule / obligation",
+  travel: "Travel or a new time zone",
+  illness: "Illness",
+  disruption: "Broken sleep",
+  forced_schedule: "Had to be up",
 };
 
 export const unavailableRhythmMarkers: RhythmMarkersData = {
   status: "unavailable",
   empty: true,
-  message:
-    "Context markers require the ZeitBoard desktop service. Sample markers are not substituted.",
+  message: "Disruptions are kept in the ZeitBoard app, not in a preview.",
   markers: [],
   fixtureMode: false,
-  updatedLabel: "Desktop service unavailable",
+  updatedLabel: "Preview",
 };
 
 function isRecord(value: unknown): value is UnknownRecord {
@@ -249,7 +248,7 @@ export async function loadRhythmMarkers(
   const method = findWailsMethod(root, ["GetRhythmMarkers"]);
   if (!method) return unavailableRhythmMarkers;
   const result = normalizeRhythmMarkers(await method());
-  if (!result) throw new Error("Rhythm marker service returned an invalid response.");
+  if (!result) throw new Error(unreadableAnswer);
   return result;
 }
 
@@ -259,9 +258,9 @@ async function markerMutation(
   root: WailsRoot,
 ) {
   const method = findWailsMethod(root, [methodName]);
-  if (!method) throw new Error("Rhythm markers require the ZeitBoard desktop service.");
+  if (!method) throw new Error(needsApp);
   const result = normalizeRhythmMarkers(await method(input));
-  if (!result) throw new Error("Rhythm marker service returned an invalid response.");
+  if (!result) throw new Error(unreadableAnswer);
   return result;
 }
 
@@ -320,13 +319,13 @@ export async function exportRhythmMarkers(
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<RhythmMarkerExport> {
   const method = findWailsMethod(root, ["ExportRhythmMarkers"]);
-  if (!method) throw new Error("Rhythm marker export requires the ZeitBoard desktop service.");
+  if (!method) throw new Error(needsApp);
   const value = await method();
   if (
     !isRecord(value) ||
     !hasExactKeys(value, ["fileName", "json", "generatedAt", "generatedLabel", "markerCount"])
   ) {
-    throw new Error("Rhythm marker export returned an invalid response.");
+    throw new Error(unreadableAnswer);
   }
   const fileName = text(value.fileName);
   const json = text(value.json);
@@ -345,7 +344,7 @@ export async function exportRhythmMarkers(
     !generatedLabel ||
     markerCount === undefined
   ) {
-    throw new Error("Rhythm marker export returned an invalid response.");
+    throw new Error(unreadableAnswer);
   }
   try {
     const parsed: unknown = JSON.parse(json);
@@ -361,7 +360,7 @@ export async function exportRhythmMarkers(
       throw new Error();
     }
   } catch {
-    throw new Error("Rhythm marker export JSON did not match the v1 contract and declared count.");
+    throw new Error(unreadableAnswer);
   }
   return { fileName, json, generatedAt, generatedLabel, markerCount };
 }

@@ -71,7 +71,7 @@ describe("medication clinician report adapter", () => {
 
     const missingRedaction = medicationClinicalReportFixture();
     missingRedaction.redactions = missingRedaction.redactions.filter(
-      (item) => item !== "Personal diagnostic information omitted",
+      (item) => item !== "Diagnoses",
     );
     expect(normalizeMedicationClinicalReport(missingRedaction)).toBeUndefined();
 
@@ -124,6 +124,27 @@ describe("medication clinician report adapter", () => {
     expect(normalizeMedicationClinicalReport(mixed)).toBeUndefined();
   });
 
+  // A report made in the afternoon ends on a row that begins that evening.
+  it("accepts an empty row still to come, and no other that is not marked", () => {
+    const report = medicationClinicalReportFixture(3);
+    const last = report.actogram.rows[2]!;
+    last.noData = false;
+    report.summary.noDataRows = 0;
+    report.generatedAt = `${last.civilDate}T14:00:00Z`;
+    expect(normalizeMedicationClinicalReport(report)?.actogram.rows[2]).toMatchObject({
+      noData: false,
+      sleep: [],
+    });
+
+    report.generatedAt = "2026-07-22T14:00:00Z";
+    expect(normalizeMedicationClinicalReport(report)).toBeUndefined();
+
+    const contradicts = medicationClinicalReportFixture(3);
+    contradicts.actogram.rows[0]!.noData = true;
+    contradicts.summary.noDataRows += 1;
+    expect(normalizeMedicationClinicalReport(contradicts)).toBeUndefined();
+  });
+
   it("prints from a frame that runs nothing, and removes the frame once printed", () => {
     const value = medicationClinicalReportExportFixture();
     expect(printMedicationClinicalReport(value)).toBe(true);
@@ -172,7 +193,7 @@ describe("medication clinician report adapter", () => {
   it("fails closed when the service or export payload is incomplete", async () => {
     expect(hasLocalMedicationReportService({})).toBe(false);
     await expect(loadMedicationClinicalReport(medicationClinicalReportInput, {})).rejects.toThrow(
-      /desktop service/,
+      /ZeitBoard app, not in a preview/,
     );
 
     const root = reportRoot();
@@ -182,6 +203,6 @@ describe("medication clinician report adapter", () => {
     });
     await expect(
       exportMedicationClinicalReport(medicationClinicalReportInput, "EXPORT", root),
-    ).rejects.toThrow(/invalid response/);
+    ).rejects.toThrow(/Something went wrong inside ZeitBoard/);
   });
 });

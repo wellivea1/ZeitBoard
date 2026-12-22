@@ -17,7 +17,7 @@ sealed interface DurableLocalDataState {
     data object Ready : DurableLocalDataState
 
     data class Failed(
-        val message: String = "ZeitBoard could not access its saved local data.",
+        val message: String = "ZeitBoard could not open what is saved on this phone.",
     ) : DurableLocalDataState
 }
 

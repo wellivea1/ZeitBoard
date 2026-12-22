@@ -86,7 +86,7 @@ try {
     }
 
     # --- Dependencies ------------------------------------------------------
-    Invoke-ZbStep -Name 'Go toolchain (1.26.0)' -DryRun:$DryRun -ResumeHint $resume -Action { Assert-ZbGo -DryRun:$DryRun }
+    Invoke-ZbStep -Name 'Go toolchain (1.26.12)' -DryRun:$DryRun -ResumeHint $resume -Action { Assert-ZbGo -DryRun:$DryRun }
     Invoke-ZbStep -Name 'Node runtime (v24.16.0)' -DryRun:$DryRun -ResumeHint $resume -Action { Assert-ZbNode -DryRun:$DryRun }
     Invoke-ZbStep -Name 'Wails CLI (v2.12.0)' -DryRun:$DryRun -ResumeHint $resume -Action { Assert-ZbWails -DryRun:$DryRun }
     Invoke-ZbStep -Name 'WebView2 Runtime' -DryRun:$DryRun -ResumeHint $resume -Action {

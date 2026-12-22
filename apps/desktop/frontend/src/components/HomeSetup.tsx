@@ -1,5 +1,5 @@
 import type { OverviewData } from "../data/overview";
-import { explainRefusal, inEstimatorWords, type NextStep as Way } from "../data/estimateStatus";
+import { explainRefusal, type NextStep as Way } from "../data/estimateStatus";
 
 // Home before the first forecast. The estimator needs a week of main sleep, so
 // this page counts the nights so far and lists the ways to add more, each
@@ -23,7 +23,7 @@ const ways: Way[] = [
   },
   {
     title: "Sync from your phone",
-    body: "The Android companion reads Health Connect and sends each night through your own ZeitBoard server.",
+    body: "The Android app can record sleep and read it from your watch. Nights reach this computer through your own server.",
     link: { href: "#/settings/sync", label: "Set up sync" },
   },
 ];
@@ -65,10 +65,10 @@ function WayEntry({ way, index }: { way: Way; index: number }) {
 
 export function HomeSetup({ overview }: { overview: OverviewData }) {
   const { progress, refusal } = overview;
-  // More nights resolve a shortage even when the count is not known (a
-  // synced estimate does not carry it); anything else says what went wrong.
+  // More nights resolve a shortage, so the page counts them. Anything else has
+  // a cause worth saying, and its own sentence carries the count.
   const blocked =
-    overview.status === "refused" && refusal && refusal.code !== "insufficient_data" && !progress
+    overview.status === "refused" && refusal && refusal.code !== "insufficient_data"
       ? explainRefusal(refusal)
       : undefined;
 
@@ -80,13 +80,13 @@ export function HomeSetup({ overview }: { overview: OverviewData }) {
           {blocked ? "Why there is no forecast" : "Nights so far"}
         </h2>
       </header>
-      {progress && <NightsTally nights={progress.nights} needed={progress.needed} />}
-      {blocked && refusal && (
+      {progress && !blocked && <NightsTally nights={progress.nights} needed={progress.needed} />}
+      {blocked && (
         <div className="home-setup-blocked sheet">
           <p>{blocked.sentence}</p>
-          {blocked.sentence !== refusal.message && (
-            <p className="home-setup-detail">{inEstimatorWords(refusal.message)}</p>
-          )}
+          <a className="home-more" href="#/rhythm">
+            See your recorded nights
+          </a>
         </div>
       )}
       <h2 className="section-title">{blocked ? "What would help" : "Ways to add nights"}</h2>

@@ -22,7 +22,7 @@ func TestTheSleepLogIsReadByPage(t *testing.T) {
 	if err != nil || first.Total != sleepLogPageSize+10 || len(first.Entries) != sleepLogPageSize || first.Page != 0 {
 		t.Fatalf("first page = %d entries of %d, page %d, %v", len(first.Entries), first.Total, first.Page, err)
 	}
-	if first.Entries[0].StartLabel == "" || first.Message != "60 local sleep entries stored on this device." {
+	if first.Entries[0].StartLabel == "" || first.Message != "60 records of sleep." {
 		t.Fatalf("first page = %+v", first.Entries[0])
 	}
 	second, err := app.GetSleepLogPage(SleepLogPageInput{Page: 1})
@@ -33,7 +33,10 @@ func TestTheSleepLogIsReadByPage(t *testing.T) {
 	newestOnFirst, _ := time.Parse(time.RFC3339Nano, first.Entries[0].StartLocal)
 	lastOnFirst, _ := time.Parse(time.RFC3339Nano, first.Entries[sleepLogPageSize-1].StartLocal)
 	firstOnSecond, _ := time.Parse(time.RFC3339Nano, second.Entries[0].StartLocal)
-	if !newestOnFirst.After(lastOnFirst) || lastOnFirst.Sub(firstOnSecond) != 25*time.Hour {
+	// The nights are 25 hours apart on the clock, so 24 to 26 where the clocks
+	// change between them; a missing night would be about 50, a repeated one 0.
+	between := lastOnFirst.Sub(firstOnSecond)
+	if !newestOnFirst.After(lastOnFirst) || between < 24*time.Hour || between > 26*time.Hour {
 		t.Fatalf("pages run %s .. %s then %s", newestOnFirst, lastOnFirst, firstOnSecond)
 	}
 	// Past the end, as after deleting the last page's only night: the last page.
@@ -99,7 +102,7 @@ func TestTheLogsSourcesAreCountedWithoutSendingTheLog(t *testing.T) {
 	}
 	// The newest corrected night drives the correction inspector.
 	if sources.LatestCorrected == nil || sources.LatestCorrected.ObservationID != newest.ObservationID ||
-		!strings.Contains(sources.LatestCorrected.History[0].Summary, "classification nap") {
+		!strings.Contains(sources.LatestCorrected.History[0].Summary, "; nap") {
 		t.Fatalf("latest corrected = %+v", sources.LatestCorrected)
 	}
 }
@@ -328,6 +331,24 @@ func TestUndoKeepsTheSourcesOwnRevision(t *testing.T) {
 	}
 	if restored.EffectiveStartLocal != night.EffectiveStartLocal || restored.CanUndo ||
 		restored.History[0].Summary != "Restored the night as recorded" {
-		t.Fatalf("undo went past the provider's revision: starts %s, want %s", restored.EffectiveStartLocal, night.EffectiveStartLocal)
+		t.Fatalf("undo went past the provider's revision: starts %s, want %s; canUndo=%v history=%+v", restored.EffectiveStartLocal, night.EffectiveStartLocal, restored.CanUndo, restored.History)
+	}
+}
+
+// An edit and its undo can carry the same time on a clock that ticks coarsely.
+// The history still lists the undo first, however the edits are handed over.
+func TestHistoryOrdersEditsMadeInTheSameInstant(t *testing.T) {
+	at := time.Date(2026, 11, 12, 9, 0, 0, 0, time.UTC)
+	edit := storage.SleepCorrectionRecord{CorrectionID: "corr_sleep_b", CreatedAt: at}
+	undo := storage.SleepCorrectionRecord{CorrectionID: "corr_sleep_a", CreatedAt: at, SupersedesCorrectionIDs: []string{edit.CorrectionID}}
+	unrelated := storage.SleepCorrectionRecord{CorrectionID: "corr_sleep_c", CreatedAt: at}
+	if !newerCorrection(undo, edit) || newerCorrection(edit, undo) {
+		t.Fatal("an edit that replaces another of the same instant is the later one")
+	}
+	if newerCorrection(edit, unrelated) == newerCorrection(unrelated, edit) {
+		t.Fatal("edits of the same instant that do not replace each other still need one order")
+	}
+	if !newerCorrection(storage.SleepCorrectionRecord{CorrectionID: "x", CreatedAt: at.Add(time.Second)}, undo) {
+		t.Fatal("a later edit comes first")
 	}
 }

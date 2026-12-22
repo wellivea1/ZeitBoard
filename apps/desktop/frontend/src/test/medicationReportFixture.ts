@@ -166,9 +166,9 @@ export function medicationClinicalReportFixture(rowCount = 32): MedicationClinic
       rhythmContextMarkers: 1,
     },
     redactions: [
-      "Personal diagnostic information omitted",
-      "Calendar and location information omitted",
-      "Clinician-entered medication guidance omitted",
+      "Diagnoses",
+      "Calendar and location",
+      "Clinician's instructions",
       "Medication labels, forms, and strength labels replaced with neutral aliases",
       "Medication notes omitted",
       "Private rhythm-context notes omitted",
@@ -238,7 +238,7 @@ export function medicationClinicalReportFixture(rowCount = 32): MedicationClinic
         medicationLabel: "Medication 1",
         civilTime: "Jun 20, 2026, 12:00 AM EDT",
         status: "taken",
-        scheduleContext: "Recorded scheduled event",
+        scheduleContext: "Scheduled",
         wakeContext: "8 hr after recorded wake",
         sleepContext: "2 hr before recorded sleep",
         confidence: "High",
@@ -247,7 +247,7 @@ export function medicationClinicalReportFixture(rowCount = 32): MedicationClinic
         medicationLabel: "Medication 1",
         civilTime: "Jun 21, 2026, 10:48 PM EDT",
         status: "skipped",
-        scheduleContext: "Recorded scheduled event",
+        scheduleContext: "Scheduled",
         wakeContext: "7 hr after recorded wake",
         sleepContext: "1 hr before recorded sleep",
         confidence: "High",
@@ -299,10 +299,6 @@ export function medicationClinicalReportExportFixture(): MedicationClinicalRepor
     generatedLabel: "Jul 22, 2026, 10:00 AM",
     rowCount: 32,
     eventCount: 2,
-    redactions: [
-      "Personal diagnostic information omitted",
-      "Calendar and location information omitted",
-      "Clinician-entered medication guidance omitted",
-    ],
+    redactions: ["Diagnoses", "Calendar and location", "Clinician's instructions"],
   };
 }

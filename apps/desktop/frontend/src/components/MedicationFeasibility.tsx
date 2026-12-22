@@ -7,19 +7,19 @@ import type {
 function forecastStatusLabel(status: MedicationForecastStatus): string {
   switch (status) {
     case "collision":
-      return "Current overlap present";
+      return "Some fall in likely sleep";
     case "no_overlap":
-      return "No current overlap";
+      return "None fall in likely sleep";
     case "not_applicable":
-      return "No timed forecast";
+      return "No set times";
     default:
-      return "Forecast coverage unavailable";
+      return "Nothing to compare with yet";
   }
 }
 
 function reminderLabel(medication: MedicationDefinition): string {
-  if (!medication.active) return "Paused while archived";
-  return medication.schedule?.reminderEnabled ? "Desktop reminder on" : "Desktop reminder off";
+  if (!medication.active) return "No reminders while archived";
+  return medication.schedule?.reminderEnabled ? "Reminders on" : "Reminders off";
 }
 
 export function MedicationFeasibility({
@@ -32,35 +32,37 @@ export function MedicationFeasibility({
   reminderMessage: string;
 }) {
   const scheduled = medications.filter((medication) => medication.schedule !== undefined);
-  const collisions = scheduled.reduce(
-    (total, medication) => total + (medication.schedule?.forecast.collisionCount ?? 0),
-    0,
-  );
+  const total = (count: "collisionCount" | "coveredCount" | "outsideHorizonCount") =>
+    scheduled.reduce((sum, medication) => sum + (medication.schedule?.forecast[count] ?? 0), 0);
 
   return (
     // Occasional reading, so it opens on request. The summary still says
-    // whether any entered time lands in predicted sleep.
+    // whether any set time lands in likely sleep.
     <details className="medication-feasibility" aria-labelledby="medication-feasibility-title">
       <summary>
-        <h2 id="medication-feasibility-title">Schedule feasibility</h2>
+        <h2 id="medication-feasibility-title">Your set times beside your sleep</h2>
         <span>
           {scheduled.length === 0
-            ? "No schedules"
-            : `${scheduled.length} ${scheduled.length === 1 ? "schedule" : "schedules"}, ${
-                collisions === 0 ? "none in predicted sleep" : `${collisions} in predicted sleep`
-              } · next 14 days`}
+            ? "No set times"
+            : total("coveredCount") === 0
+              ? "Nothing to compare with yet"
+              : `${total("collisionCount") || "None"} in likely sleep ${
+                  total("outsideHorizonCount") > 0
+                    ? "as far as the forecast reaches"
+                    : "in the next 14 days"
+                }`}
         </span>
       </summary>
 
       <div className="medication-reminder-state" data-status={reminderStatus}>
-        <strong>Reminder delivery: {reminderStatus}</strong>
+        <strong>Reminders</strong>
         <span>{reminderMessage}</span>
       </div>
 
       {scheduled.length === 0 ? (
         <div className="medication-feasibility-empty">
-          <strong>No medication schedules stored</strong>
-          <p>Use Schedule on a medication to compare the times you entered with predicted sleep.</p>
+          <strong>No medication has set times yet</strong>
+          <p>Use Schedule on a medication to see its times beside your likely sleep.</p>
         </div>
       ) : (
         <div className="medication-feasibility-list">
@@ -93,20 +95,20 @@ export function MedicationFeasibility({
                   <p>{forecast.message}</p>
                   <dl>
                     <div>
-                      <dt>Covered</dt>
+                      <dt>Within the forecast</dt>
                       <dd>{forecast.coveredCount}</dd>
                     </div>
                     <div>
-                      <dt>Inside predicted sleep</dt>
+                      <dt>In likely sleep</dt>
                       <dd>{forecast.collisionCount}</dd>
                     </div>
                     <div>
-                      <dt>Outside horizon</dt>
+                      <dt>After the forecast</dt>
                       <dd>{forecast.outsideHorizonCount}</dd>
                     </div>
                     <div>
-                      <dt>Coverage ends</dt>
-                      <dd>{forecast.coverageLabel ?? "Not available"}</dd>
+                      <dt>Forecast ends</dt>
+                      <dd>{forecast.coverageLabel ?? "Not known"}</dd>
                     </div>
                   </dl>
                 </div>
@@ -115,15 +117,14 @@ export function MedicationFeasibility({
                   <div
                     className="medication-forecast-table-wrap"
                     role="region"
-                    aria-label={`${medication.label} schedule occurrences`}
+                    aria-label={`The next doses of ${medication.label}`}
                     tabIndex={0}
                   >
                     <table className="medication-forecast-table">
                       <thead>
                         <tr>
-                          <th scope="col">Scheduled</th>
-                          <th scope="col">Predicted rhythm</th>
-                          <th scope="col">Confidence</th>
+                          <th scope="col">Set for</th>
+                          <th scope="col">Beside your sleep</th>
                           {clockChange && <th scope="col">Clock change</th>}
                         </tr>
                       </thead>
@@ -137,7 +138,7 @@ export function MedicationFeasibility({
                               <time dateTime={occurrence.at}>{occurrence.civilLabel}</time>
                             </td>
                             <td>{occurrence.context}</td>
-                            <td>{occurrence.confidence}</td>
+
                             {clockChange && <td>{occurrence.dstNote ?? "No clock change"}</td>}
                           </tr>
                         ))}
@@ -147,7 +148,7 @@ export function MedicationFeasibility({
                 )}
 
                 {forecast.gaps.length > 0 && (
-                  <div className="medication-schedule-gaps" aria-label="DST schedule gaps">
+                  <div className="medication-schedule-gaps" aria-label="Times the clocks skip">
                     {forecast.gaps.map((gap) => (
                       <div key={`${gap.civilDate}-${gap.civilTime}`}>
                         <strong>{gap.civilLabel}</strong>

@@ -18,6 +18,7 @@ import {
   type SleepEntry,
   type SleepLogPage,
 } from "../data/sleepEntries";
+import { hasDesktopBridge } from "../data/wailsBridge";
 import { civilMinute, localZone } from "../utils/civilTime";
 import { correctionForm, sleepFormInput, type SleepForm } from "../utils/sleepForm";
 
@@ -105,7 +106,7 @@ export function SleepLogPanel() {
       setStatusMessage("Night saved.");
       setForm(initialSleepForm());
     } catch (error) {
-      setAddError(error instanceof Error ? error.message : "Could not save sleep entry.");
+      setAddError(error instanceof Error ? error.message : "The night could not be saved.");
     } finally {
       setBusy(false);
     }
@@ -140,7 +141,7 @@ export function SleepLogPanel() {
       setStatusMessage("Correction saved. The original stays in its history.");
       setEditingId(null);
     } catch (error) {
-      setEditError(error instanceof Error ? error.message : "Could not append correction.");
+      setEditError(error instanceof Error ? error.message : "The correction could not be saved.");
     } finally {
       setBusy(false);
     }
@@ -155,7 +156,7 @@ export function SleepLogPanel() {
       notifySleepDataChanged();
       setStatusMessage("Edit undone. It stays in the night's history.");
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Could not undo the edit.");
+      setFormError(error instanceof Error ? error.message : "The edit could not be undone.");
     } finally {
       setBusy(false);
     }
@@ -168,9 +169,9 @@ export function SleepLogPanel() {
     try {
       await suppressSleepEntry(entry.observationId, entry.reviewToken);
       notifySleepDataChanged();
-      setStatusMessage("Night excluded from estimates.");
+      setStatusMessage("Night left out of the forecast.");
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Could not suppress entry.");
+      setFormError(error instanceof Error ? error.message : "The night could not be left out.");
     } finally {
       setBusy(false);
     }
@@ -191,7 +192,7 @@ export function SleepLogPanel() {
       setStatusMessage("Night deleted.");
       setDeletingId(null);
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Could not delete the night.");
+      setFormError(error instanceof Error ? error.message : "The night could not be deleted.");
     } finally {
       setBusy(false);
     }
@@ -211,7 +212,7 @@ export function SleepLogPanel() {
       <details className="sleep-add fold" ref={addRef}>
         <summary>Add a past night</summary>
         <form
-          aria-label="Add sleep entry"
+          aria-label="Add a night"
           onSubmit={(event) => {
             event.preventDefault();
             void submitEntry();
@@ -220,7 +221,7 @@ export function SleepLogPanel() {
           <SleepEntryForm
             form={form}
             onChange={setForm}
-            submitLabel="Save sleep entry"
+            submitLabel="Save night"
             disabled={busy || entriesData.status === "unavailable"}
             error={addError}
           />
@@ -247,12 +248,17 @@ export function SleepLogPanel() {
           <Loading />
         ) : entriesData.status === "unavailable" ? (
           <div className="sleep-log-empty">
-            <h2>The sleep log could not be read</h2>
+            {/* The browser preview has no log to fail to read. */}
+            <h2>
+              {hasDesktopBridge()
+                ? "The sleep log could not be read"
+                : "The sleep log opens in the ZeitBoard app"}
+            </h2>
             <p>{entriesData.message} Nothing saved has changed.</p>
           </div>
         ) : total === 0 ? (
           <div className="sleep-log-empty">
-            <h2>No sleep entries yet</h2>
+            <h2>No sleep recorded yet</h2>
             <p>
               Use the buttons above when you go to sleep and wake up, or{" "}
               <button
@@ -272,7 +278,7 @@ export function SleepLogPanel() {
             {entryPageCount > 1 && (
               <nav className="sleep-log-pagination" aria-label="Sleep log pages">
                 <span>
-                  Entries {entryStart + 1}-{entryStart + entriesData.entries.length} of {total}
+                  Nights {entryStart + 1}-{entryStart + entriesData.entries.length} of {total}
                 </span>
                 <button
                   className="button secondary compact"
@@ -280,7 +286,7 @@ export function SleepLogPanel() {
                   disabled={page === 0}
                   onClick={() => setEntryPage(Math.max(0, page - 1))}
                 >
-                  Previous entries
+                  Newer nights
                 </button>
                 <button
                   className="button secondary compact"
@@ -288,7 +294,7 @@ export function SleepLogPanel() {
                   disabled={page >= entryPageCount - 1}
                   onClick={() => setEntryPage(Math.min(entryPageCount - 1, page + 1))}
                 >
-                  Next entries
+                  Older nights
                 </button>
               </nav>
             )}
