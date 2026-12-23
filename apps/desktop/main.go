@@ -1,43 +1,110 @@
 package main
 
 import (
+	"context"
 	"embed"
 	"log"
+	"log/slog"
 	"os"
 
-	"github.com/wailsapp/wails/v2"
-	"github.com/wailsapp/wails/v2/pkg/options"
-	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 //go:embed all:frontend/dist
 var assets embed.FS
 
 func main() {
-	application := NewApp()
-	application.window.startHidden = launchedInBackground(os.Args[1:])
-	dir, err := desktopDataDir()
-	var instanceLock *options.SingleInstanceLock
-	if err == nil {
-		instanceLock = &options.SingleInstanceLock{UniqueId: desktopInstanceID(dir), OnSecondInstanceLaunch: application.onSecondInstance}
-	}
-	err = wails.Run(&options.App{
-		Title:              "ZeitBoard",
-		Width:              1180,
-		Height:             760,
-		MinWidth:           900,
-		MinHeight:          620,
-		StartHidden:        application.window.startHidden,
-		AssetServer:        &assetserver.Options{Assets: assets},
-		BackgroundColour:   &options.RGBA{R: 244, G: 246, B: 248, A: 1},
-		OnStartup:          application.startup,
-		OnDomReady:         application.onDomReady,
-		OnShutdown:         application.shutdown,
-		OnBeforeClose:      application.beforeClose,
-		SingleInstanceLock: instanceLock,
-		Bind:               []interface{}{application},
+	desktop := NewApp()
+	desktop.window.startHidden = launchedInBackground(os.Args[1:])
+
+	app := application.New(application.Options{
+		Name:        "ZeitBoard",
+		Description: "A planner for people whose sleep moves around the clock",
+		Icon:        appIcon,
+		Services:    []application.Service{application.NewService(desktop)},
+		Assets:      application.AssetOptions{Handler: application.AssetFileServerFS(assets), DisableLogging: true},
+		// The toolkit logs every call with what it was given and what it
+		// answered: nights, doses and notes. None of that belongs in a log.
+		Logger: slog.New(slog.DiscardHandler),
+		// Closing the window hides it while there is an icon to bring it back;
+		// beforeClose decides, and quits by itself when there is none.
+		Windows:        application.WindowsOptions{DisableQuitOnLastWindowClosed: true},
+		Linux:          application.LinuxOptions{DisableQuitOnLastWindowClosed: true, ApplicationID: linuxApplicationID},
+		SingleInstance: desktop.singleInstance(),
+		Server:         developmentServer(),
 	})
-	if err != nil {
+	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name:             "main",
+		Title:            "ZeitBoard",
+		Width:            1180,
+		Height:           760,
+		MinWidth:         900,
+		MinHeight:        620,
+		Hidden:           desktop.window.startHidden,
+		BackgroundColour: windowBackground(desktop.appearance.Theme, app.Env.IsDarkMode()),
+		URL:              "/",
+	})
+	desktop.window.mu.Lock()
+	desktop.window.actions = windowActions{
+		show: func(context.Context) { window.UnMinimise(); window.Show(); window.Focus() },
+		hide: func(context.Context) { window.Hide() },
+		quit: func(context.Context) { app.Quit() },
+	}
+	desktop.window.mu.Unlock()
+	window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
+		desktop.onDomReady(desktop.applicationContext())
+	})
+	window.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
+		if desktop.beforeClose(desktop.applicationContext()) {
+			event.Cancel()
+			return
+		}
+		desktop.leave(desktop.applicationContext())
+	})
+	if err := app.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// ServiceStartup and ServiceShutdown are called by the toolkit around the
+// life of the window. Neither can be called from it.
+func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
+	a.startup(ctx)
+	return nil
+}
+
+func (a *App) ServiceShutdown() error {
+	a.shutdown(context.Background())
+	return nil
+}
+
+// singleInstance has a second start bring this window forward instead. Two
+// copies on different data folders are two programs, and may both run.
+func (a *App) singleInstance() *application.SingleInstanceOptions {
+	dir, err := desktopDataDir()
+	if err != nil {
+		return nil
+	}
+	return &application.SingleInstanceOptions{
+		UniqueID:               desktopInstanceID(dir),
+		OnSecondInstanceLaunch: func(data application.SecondInstanceData) { a.onSecondInstance(data.Args) },
+	}
+}
+
+// windowBackground is the page's own colour before the page is there, so that
+// opening ZeitBoard at night is not a white flash.
+func windowBackground(theme string, systemDark bool) application.RGBA {
+	switch theme {
+	case "light":
+		return application.NewRGB(0xF2, 0xEE, 0xE5)
+	case "dark":
+		return application.NewRGB(0x15, 0x16, 0x19)
+	case "black", "amber", "contrast":
+		return application.NewRGB(0, 0, 0)
+	}
+	if systemDark {
+		return application.NewRGB(0x15, 0x16, 0x19)
+	}
+	return application.NewRGB(0xF2, 0xEE, 0xE5)
 }

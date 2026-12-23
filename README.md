@@ -9,7 +9,7 @@ ZeitBoard is a separate project from the neighboring Zeitlog and Zeitdex workspa
 ## Repository layout
 
 ```text
-apps/desktop                Wails v2 desktop application and React UI
+apps/desktop                Desktop application (Go, Wails 3) and its React window
 apps/android                Native Android Compose companion
 apps/trusted-web-prototype  Static synthetic trusted-view prototype
 core                        Go domain, ingest, storage, estimation, and scheduling

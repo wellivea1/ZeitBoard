@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"non24.app/core/version"
 )
 
 const ProtocolVersion = "2025-11-25"
@@ -87,7 +89,7 @@ func (s *Server) handleLine(ctx context.Context, line []byte) (rpcResponse, bool
 			"serverInfo": map[string]any{
 				"name":    "zeitboard-mcp",
 				"title":   "ZeitBoard MCP",
-				"version": "0.1.0",
+				"version": version.Number,
 			},
 			"instructions": "Read ZeitBoard projections and create pending schedule proposals only. No tool can approve or apply a proposal.",
 		}), true

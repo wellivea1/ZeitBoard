@@ -1,0 +1,6 @@
+go 1.26.12
+
+// The tools are a module of their own, with build-time dependencies nothing
+// that ships should see. This file, nearer than the repository's, is what lets
+// "go -C tools run ./cmd/zb" work without setting GOWORK.
+use .

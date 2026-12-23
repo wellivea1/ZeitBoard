@@ -11,8 +11,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/wailsapp/wails/v2/pkg/options"
-	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 	"non24.app/desktop/platform/autostart"
 	"non24.app/desktop/platform/tray"
 )
@@ -36,12 +34,10 @@ type windowActions struct {
 	quit func(context.Context)
 }
 
+// newDesktopWindow has nothing to show or hide until main gives it the window.
 func newDesktopWindow() desktopWindow {
-	return desktopWindow{actions: windowActions{
-		show: func(ctx context.Context) { wailsruntime.WindowUnminimise(ctx); wailsruntime.WindowShow(ctx) },
-		hide: wailsruntime.WindowHide,
-		quit: wailsruntime.Quit,
-	}}
+	nothing := func(context.Context) {}
+	return desktopWindow{actions: windowActions{show: nothing, hide: nothing, quit: nothing}}
 }
 
 func launchedInBackground(args []string) bool {
@@ -98,7 +94,7 @@ func (a *App) setTrayAvailable(available bool) {
 func (a *App) startDesktopTray(ctx context.Context) {
 	err := a.tray.Start(tray.Callbacks{
 		Show:                a.showDesktopWindow,
-		Quit:                func() { a.closing.Store(true); a.window.actions.quit(ctx) },
+		Quit:                func() { a.leave(ctx) },
 		AvailabilityChanged: a.setTrayAvailable,
 	})
 	if err != nil {
@@ -107,6 +103,14 @@ func (a *App) startDesktopTray(ctx context.Context) {
 	} else {
 		a.startMedicationReminderService(ctx)
 	}
+}
+
+// leave ends ZeitBoard. The toolkit's quit returns only once shutdown has, and
+// shutdown waits for the icon's own thread, which is often the one asking. So
+// nobody who asks waits for it.
+func (a *App) leave(ctx context.Context) {
+	a.closing.Store(true)
+	go a.window.actions.quit(ctx)
 }
 
 func (a *App) beforeClose(ctx context.Context) bool {
@@ -140,13 +144,12 @@ func (a *App) QuitApp() {
 	ctx, ready := a.window.ctx, a.window.ready
 	a.window.mu.Unlock()
 	if ready {
-		a.closing.Store(true)
-		a.window.actions.quit(ctx)
+		a.leave(ctx)
 	}
 }
 
-func (a *App) onSecondInstance(data options.SecondInstanceData) {
-	if !launchedInBackground(data.Args) {
+func (a *App) onSecondInstance(args []string) {
+	if !launchedInBackground(args) {
 		a.showDesktopWindow()
 	}
 }

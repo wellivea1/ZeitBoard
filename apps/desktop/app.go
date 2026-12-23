@@ -17,7 +17,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"non24.app/core/civilfmt"
 	"non24.app/core/domain"
 	"non24.app/core/estimation"
@@ -31,6 +30,7 @@ import (
 	storage "non24.app/core/storage/sqlite"
 	"non24.app/desktop/internal/calendaraccounts"
 	"non24.app/desktop/internal/localagent"
+	"non24.app/desktop/internal/shell"
 	"non24.app/desktop/platform/autostart"
 	"non24.app/desktop/platform/tray"
 )
@@ -44,7 +44,7 @@ const (
 	removeConfirm = "REMOVE"
 )
 
-var saveSleepDataDialog = runtime.SaveFileDialog
+var saveSleepDataDialog = shell.SaveFileDialog
 
 type App struct {
 	ctx               context.Context
@@ -538,11 +538,10 @@ func (a *App) SaveSleepDataExport() (SleepDataExportSummaryDTO, error) {
 		Preview:          preview,
 		PreviewTruncated: truncated,
 	}
-	path, err := saveSleepDataDialog(a.applicationContext(), runtime.SaveDialogOptions{
-		Title:                "Export sleep data",
-		DefaultFilename:      payload.fileName,
-		CanCreateDirectories: true,
-		Filters: []runtime.FileFilter{{
+	path, err := saveSleepDataDialog(a.applicationContext(), shell.SaveDialogOptions{
+		Title:           "Export sleep data",
+		DefaultFilename: payload.fileName,
+		Filters: []shell.FileFilter{{
 			DisplayName: "JSON files (*.json)",
 			Pattern:     "*.json",
 		}},

@@ -8,9 +8,10 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
-	"github.com/wailsapp/wails/v2/pkg/options"
 	"non24.app/desktop/platform/autostart"
+	"non24.app/desktop/platform/tray"
 )
 
 func lifecycleApp(t *testing.T) (*App, *atomic.Int32, *atomic.Int32, *atomic.Int32) {
@@ -19,6 +20,16 @@ func lifecycleApp(t *testing.T) (*App, *atomic.Int32, *atomic.Int32, *atomic.Int
 	show, hide, quit := &atomic.Int32{}, &atomic.Int32{}, &atomic.Int32{}
 	a.window.actions = windowActions{show: func(context.Context) { show.Add(1) }, hide: func(context.Context) { hide.Add(1) }, quit: func(context.Context) { quit.Add(1) }}
 	return a, show, hide, quit
+}
+
+// waitFor gives something that happens on its own time a few seconds to happen.
+func waitFor(t *testing.T, what string, happened func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); !happened(); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("%s did not happen", what)
+		}
+	}
 }
 
 func TestHiddenLaunchRecoversWhenTrayUnavailableInEitherStartupOrder(t *testing.T) {
@@ -61,17 +72,47 @@ func TestCloseHidesButExplicitQuitAndTrayLossDoNot(t *testing.T) {
 	}
 	a.setTrayAvailable(true)
 	a.QuitApp()
-	if quit.Load() != 1 || a.beforeClose(context.Background()) || !a.closing.Load() {
+	waitFor(t, "quitting", func() bool { return quit.Load() == 1 })
+	if a.beforeClose(context.Background()) || !a.closing.Load() {
 		t.Fatal("explicit quit was intercepted as hide")
 	}
 }
+
+// The toolkit's quit waits for shutdown, and shutdown for the icon's thread. A
+// quit chosen from the icon's menu runs on that thread, so if it waited for the
+// toolkit, ZeitBoard would hang there for good, as the first trial of Wails 3 did.
+func TestQuittingFromTheIconDoesNotWaitForTheToolkit(t *testing.T) {
+	a, _, _, _ := lifecycleApp(t)
+	icon := &menuTray{}
+	a.tray = icon
+	iconFree, quitDone := make(chan struct{}), make(chan struct{})
+	a.window.actions.quit = func(context.Context) { <-iconFree; close(quitDone) }
+	a.startDesktopTray(context.Background())
+	t.Cleanup(a.stopMedicationReminderService)
+	icon.callbacks.Quit()
+	if !a.closing.Load() {
+		t.Fatal("the quit was not noted")
+	}
+	close(iconFree)
+	select {
+	case <-quitDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the toolkit was never asked to quit")
+	}
+}
+
+type menuTray struct{ callbacks tray.Callbacks }
+
+func (m *menuTray) Start(callbacks tray.Callbacks) error { m.callbacks = callbacks; return nil }
+func (m *menuTray) Notify(string, string) error          { return nil }
+func (m *menuTray) Stop() error                          { return nil }
 
 func TestSecondLaunchReopensExistingWindowWithoutInterruptingBackgroundLaunch(t *testing.T) {
 	a, show, _, _ := lifecycleApp(t)
 	a.window.startHidden = true
 	a.setTrayAvailable(true)
-	a.onSecondInstance(options.SecondInstanceData{Args: []string{"--background"}})
-	a.onSecondInstance(options.SecondInstanceData{Args: []string{}})
+	a.onSecondInstance([]string{"--background"})
+	a.onSecondInstance([]string{})
 	if show.Load() != 0 {
 		t.Fatal("show happened before webview readiness")
 	}
@@ -79,11 +120,11 @@ func TestSecondLaunchReopensExistingWindowWithoutInterruptingBackgroundLaunch(t 
 	if show.Load() != 1 {
 		t.Fatal("manual second launch was dropped")
 	}
-	a.onSecondInstance(options.SecondInstanceData{Args: []string{"--background"}})
+	a.onSecondInstance([]string{"--background"})
 	if show.Load() != 1 {
 		t.Fatal("background launch interrupted the window")
 	}
-	a.onSecondInstance(options.SecondInstanceData{})
+	a.onSecondInstance(nil)
 	if show.Load() != 2 {
 		t.Fatal("manual launch did not reopen")
 	}

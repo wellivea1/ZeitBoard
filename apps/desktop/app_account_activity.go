@@ -7,11 +7,10 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
-
 	"non24.app/core/inference"
 	storage "non24.app/core/storage/sqlite"
 	"non24.app/core/takeout"
+	"non24.app/desktop/internal/shell"
 )
 
 // Activity from a Google export (ADR-0059). The person chooses a Takeout .zip
@@ -20,7 +19,7 @@ import (
 // nights, compared here with recorded ones. They reach nothing else: no
 // estimate, plan, snapshot, link or projection reads them.
 
-var openActivityExportDialog = runtime.OpenFileDialog
+var openActivityExportDialog = shell.OpenFileDialog
 
 type AccountActivityPreviewDTO struct {
 	Canceled  bool   `json:"canceled"`
@@ -73,9 +72,9 @@ func (a *App) PreviewActivityExport() (AccountActivityPreviewDTO, error) {
 		return AccountActivityPreviewDTO{}, err
 	}
 	a.holdActivityExport(nil)
-	path, err := openActivityExportDialog(a.applicationContext(), runtime.OpenDialogOptions{
+	path, err := openActivityExportDialog(a.applicationContext(), shell.OpenDialogOptions{
 		Title: "Import activity from a Google export",
-		Filters: []runtime.FileFilter{
+		Filters: []shell.FileFilter{
 			{DisplayName: "Google Takeout or My Activity (*.zip;*.json)", Pattern: "*.zip;*.json"},
 		},
 	})

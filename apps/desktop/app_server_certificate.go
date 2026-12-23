@@ -6,9 +6,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
-
 	"non24.app/core/tlstrust"
+	"non24.app/desktop/internal/shell"
 )
 
 // The certificate the owner chooses for their own server (ADR-0055). The
@@ -16,7 +15,7 @@ import (
 // server with its own certificate or authority is reached with verification
 // on rather than skipped.
 
-var openServerCertificateDialog = runtime.OpenFileDialog
+var openServerCertificateDialog = shell.OpenFileDialog
 
 // ServerCertificateDTO is a chosen certificate, PEM, with what a person checks
 // it by. A certificate is public, so a status carries it too, and enrolling
@@ -32,9 +31,9 @@ type ServerCertificateDTO struct {
 // ChooseServerCertificate opens a certificate file, PEM or DER, and says what
 // it holds.
 func (a *App) ChooseServerCertificate() (ServerCertificateDTO, error) {
-	path, err := openServerCertificateDialog(a.applicationContext(), runtime.OpenDialogOptions{
+	path, err := openServerCertificateDialog(a.applicationContext(), shell.OpenDialogOptions{
 		Title: "Choose your server's certificate",
-		Filters: []runtime.FileFilter{
+		Filters: []shell.FileFilter{
 			{DisplayName: "Certificates (*.pem, *.crt, *.cer)", Pattern: "*.pem;*.crt;*.cer"},
 		},
 	})

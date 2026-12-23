@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"non24.app/desktop/internal/shell"
 )
 
 func TestSleepImportBindingPreviewsThenCommitsContractData(t *testing.T) {
@@ -93,7 +93,7 @@ func TestNativeSleepImportUsesOneUsePreviewToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	previousDialog := openSleepDataDialog
-	openSleepDataDialog = func(_ context.Context, options runtime.OpenDialogOptions) (string, error) {
+	openSleepDataDialog = func(_ context.Context, options shell.OpenDialogOptions) (string, error) {
 		if options.Title == "" || len(options.Filters) != 3 {
 			t.Fatalf("unexpected open dialog options: %#v", options)
 		}
@@ -132,7 +132,7 @@ func TestNativeSleepImportRejectsFileChangedAfterPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	previousDialog := openSleepDataDialog
-	openSleepDataDialog = func(context.Context, runtime.OpenDialogOptions) (string, error) {
+	openSleepDataDialog = func(context.Context, shell.OpenDialogOptions) (string, error) {
 		return path, nil
 	}
 	t.Cleanup(func() { openSleepDataDialog = previousDialog })
@@ -155,7 +155,7 @@ func TestNativeSleepImportRejectsFileChangedAfterPreview(t *testing.T) {
 func TestNativeSleepImportCancelDoesNotCreateToken(t *testing.T) {
 	app := newTestApp(t)
 	previousDialog := openSleepDataDialog
-	openSleepDataDialog = func(context.Context, runtime.OpenDialogOptions) (string, error) {
+	openSleepDataDialog = func(context.Context, shell.OpenDialogOptions) (string, error) {
 		return "", nil
 	}
 	app.sleepImportMu.Lock()

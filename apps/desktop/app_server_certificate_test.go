@@ -9,16 +9,15 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
-
 	"non24.app/core/tlstrust"
+	"non24.app/desktop/internal/shell"
 )
 
 // chooseFile stubs the open dialog with one answer.
 func chooseFile(t *testing.T, path string) {
 	t.Helper()
 	previous := openServerCertificateDialog
-	openServerCertificateDialog = func(context.Context, runtime.OpenDialogOptions) (string, error) { return path, nil }
+	openServerCertificateDialog = func(context.Context, shell.OpenDialogOptions) (string, error) { return path, nil }
 	t.Cleanup(func() { openServerCertificateDialog = previous })
 }
 

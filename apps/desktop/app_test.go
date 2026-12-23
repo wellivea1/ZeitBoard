@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"non24.app/core/civilfmt"
 	"non24.app/core/scheduling"
 	storage "non24.app/core/storage/sqlite"
+	"non24.app/desktop/internal/shell"
 )
 
 func TestWritePrivateFileAtomicReplacesDestinationAndCleansStage(t *testing.T) {
@@ -339,7 +339,7 @@ func TestSleepExportAndDeleteRequireExplicitErasure(t *testing.T) {
 	}
 	savedPath := filepath.Join(t.TempDir(), "selected-sleep-export.json")
 	previousDialog := saveSleepDataDialog
-	saveSleepDataDialog = func(_ context.Context, options runtime.SaveDialogOptions) (string, error) {
+	saveSleepDataDialog = func(_ context.Context, options shell.SaveDialogOptions) (string, error) {
 		if options.DefaultFilename == "" || len(options.Filters) != 1 || options.Filters[0].Pattern != "*.json" {
 			t.Fatalf("unexpected save dialog options: %#v", options)
 		}

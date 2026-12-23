@@ -10,9 +10,8 @@ import (
 	"path/filepath"
 	"regexp"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
-
 	"non24.app/desktop/internal/localagent"
+	"non24.app/desktop/internal/shell"
 )
 
 const (
@@ -232,7 +231,7 @@ func (a *App) applyAppearanceTool(arguments json.RawMessage) (agentAppearancePro
 	a.appearanceMu.Unlock()
 
 	if a.ctx != nil {
-		runtime.EventsEmit(a.ctx, appearanceCommandEvent, envelope)
+		shell.Announce(a.ctx, appearanceCommandEvent, envelope)
 	}
 	return projectAgentAppearance(state), nil
 }

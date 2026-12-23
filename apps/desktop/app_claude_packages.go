@@ -11,10 +11,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
-
 	"non24.app/core/agentskill"
 	"non24.app/desktop/internal/localagent"
+	"non24.app/desktop/internal/shell"
 )
 
 // ZeitBoard packaged for Claude (ADR-0061). The desktop writes two files where
@@ -25,7 +24,7 @@ import (
 //go:embed build/appicon.png
 var appIcon []byte
 
-var saveClaudePackageDialog = runtime.SaveFileDialog
+var saveClaudePackageDialog = shell.SaveFileDialog
 
 // installedLocalConnector is the bridge the installer puts beside ZeitBoard.
 var installedLocalConnector = func() (string, error) {
@@ -61,7 +60,7 @@ func (a *App) SaveClaudeExtension() (ClaudePackageDTO, error) {
 		return ClaudePackageDTO{}, errors.New("The local connector is not installed beside ZeitBoard. Install ZeitBoard again with its installer, which includes it.")
 	}
 	return a.saveClaudePackage("Save ZeitBoard for Claude Desktop", "ZeitBoard.mcpb",
-		runtime.FileFilter{DisplayName: "Claude Desktop extension (*.mcpb)", Pattern: "*.mcpb"},
+		shell.FileFilter{DisplayName: "Claude Desktop extension (*.mcpb)", Pattern: "*.mcpb"},
 		func(out io.Writer) error { return writeClaudeExtension(out, connector) })
 }
 
@@ -69,12 +68,12 @@ func (a *App) SaveClaudeExtension() (ClaudePackageDTO, error) {
 // settings or to unpack into Claude Code's skills folder.
 func (a *App) SaveClaudeSkill() (ClaudePackageDTO, error) {
 	return a.saveClaudePackage("Save the ZeitBoard skill", "zeitboard-skill.zip",
-		runtime.FileFilter{DisplayName: "Zip files (*.zip)", Pattern: "*.zip"}, writeClaudeSkill)
+		shell.FileFilter{DisplayName: "Zip files (*.zip)", Pattern: "*.zip"}, writeClaudeSkill)
 }
 
-func (a *App) saveClaudePackage(title, name string, filter runtime.FileFilter, write func(io.Writer) error) (ClaudePackageDTO, error) {
-	path, err := saveClaudePackageDialog(a.applicationContext(), runtime.SaveDialogOptions{
-		Title: title, DefaultFilename: name, CanCreateDirectories: true, Filters: []runtime.FileFilter{filter},
+func (a *App) saveClaudePackage(title, name string, filter shell.FileFilter, write func(io.Writer) error) (ClaudePackageDTO, error) {
+	path, err := saveClaudePackageDialog(a.applicationContext(), shell.SaveDialogOptions{
+		Title: title, DefaultFilename: name, Filters: []shell.FileFilter{filter},
 	})
 	if err != nil {
 		return ClaudePackageDTO{}, errors.New("The place to save it could not be chosen.")

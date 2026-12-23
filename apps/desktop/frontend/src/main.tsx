@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import App from "./App";
+import { connectDesktop } from "./data/desktopRuntime";
 import { AppearanceProvider } from "./theme/AppearanceProvider";
 import { loadAndApplyReducedStimulation } from "./theme/reducedStimulation";
 import { loadAndApplyTheme } from "./theme/theme";
@@ -31,10 +32,14 @@ const root = document.getElementById("root");
 
 if (!root) throw new Error("Application root is missing");
 
-createRoot(root).render(
-  <StrictMode>
-    <AppearanceProvider>
-      <App />
-    </AppearanceProvider>
-  </StrictMode>,
-);
+const show = () =>
+  createRoot(root).render(
+    <StrictMode>
+      <AppearanceProvider>
+        <App />
+      </AppearanceProvider>
+    </StrictMode>,
+  );
+
+// The first screen reads the app at once, so the way to it comes first.
+void connectDesktop().then(show, show);

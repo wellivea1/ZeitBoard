@@ -11,11 +11,10 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
-
 	calendarcore "non24.app/core/calendar"
 	storage "non24.app/core/storage/sqlite"
 	"non24.app/desktop/internal/calendaraccounts"
+	"non24.app/desktop/internal/shell"
 )
 
 // Calendars from a Google or Microsoft account (ADR-0064), read through the
@@ -36,7 +35,7 @@ const (
 
 // openSignInPage opens a provider's sign-in page in the owner's browser;
 // tests answer it themselves.
-var openSignInPage = runtime.BrowserOpenURL
+var openSignInPage = shell.OpenBrowser
 
 type CalendarAccountInput struct {
 	Provider     string `json:"provider"`

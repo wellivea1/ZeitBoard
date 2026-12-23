@@ -10,9 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
-
 	"non24.app/desktop/internal/loopback"
+	"non24.app/desktop/internal/shell"
 )
 
 // The assistant on the owner's ChatGPT plan (ADR-0066). The server holds the
@@ -177,7 +176,7 @@ var assistantPages = map[string]string{
 }
 
 // openInBrowser opens a page in the owner's browser; tests see it opened.
-var openInBrowser = runtime.BrowserOpenURL
+var openInBrowser = shell.OpenBrowser
 
 type AssistantPageInput struct {
 	Page string `json:"page"`

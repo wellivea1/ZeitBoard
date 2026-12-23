@@ -9,13 +9,12 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
-
 	"non24.app/core/recompute"
 	storage "non24.app/core/storage/sqlite"
+	"non24.app/desktop/internal/shell"
 )
 
-var openSleepDataDialog = runtime.OpenFileDialog
+var openSleepDataDialog = shell.OpenFileDialog
 
 type SleepImportInput struct {
 	FileName string `json:"fileName"`
@@ -100,9 +99,9 @@ func (a *App) PreviewSleepImportFile() (SleepImportDTO, error) {
 		return SleepImportDTO{}, err
 	}
 	a.clearPendingSleepImports()
-	path, err := openSleepDataDialog(a.applicationContext(), runtime.OpenDialogOptions{
+	path, err := openSleepDataDialog(a.applicationContext(), shell.OpenDialogOptions{
 		Title: "Import sleep",
-		Filters: []runtime.FileFilter{
+		Filters: []shell.FileFilter{
 			{DisplayName: "Sleep files (*.json;*.csv)", Pattern: "*.json;*.csv"},
 			{DisplayName: "JSON files (*.json)", Pattern: "*.json"},
 			{DisplayName: "CSV files (*.csv)", Pattern: "*.csv"},

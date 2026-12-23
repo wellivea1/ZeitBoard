@@ -13,16 +13,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
-
 	"non24.app/core/agentskill"
 	"non24.app/desktop/internal/localagent"
+	"non24.app/desktop/internal/shell"
 )
 
 func saveClaudePackageTo(t *testing.T, path string) {
 	t.Helper()
 	previous := saveClaudePackageDialog
-	saveClaudePackageDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) { return path, nil }
+	saveClaudePackageDialog = func(context.Context, shell.SaveDialogOptions) (string, error) { return path, nil }
 	t.Cleanup(func() { saveClaudePackageDialog = previous })
 }
 
