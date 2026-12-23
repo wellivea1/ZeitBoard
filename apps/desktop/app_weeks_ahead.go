@@ -432,15 +432,11 @@ func weeksAheadReach(view WeeksAheadDTO, estimate domain.PhaseEstimate, basis es
 		reach = "Past " + civilDayWords(view.Days[len(view.Days)-1].CivilDate) + " the forecast cannot say which hours you will be awake."
 	}
 	if basis.MeasuredCycles < 2 {
-		return reach, "There are too few of your nights yet to check the forecast against, so the ranges are cautious. They narrow as you record more."
+		return reach, "The ranges are cautious, and narrow as you record more nights."
 	}
 	either := basis.Either[basis.MeasuredCycles-1]
 	days := int(time.Duration(basis.MeasuredCycles) * estimate.ObservedCycleLength / (24 * time.Hour))
-	rests = fmt.Sprintf("Checked against your own nights: forecasts made %d days ahead were within about %s, %s.", days, hoursInWords(either), basis.Held)
-	if basis.MeasuredCycles < len(basis.Either) {
-		rests += " Past that the ranges are cautious, and narrow as you record more."
-	}
-	return reach, rests
+	return reach, fmt.Sprintf("On your own nights, forecasts made %d days ahead were within about %s, %s.", days, hoursInWords(either), basis.Held)
 }
 
 // hoursInWords is a time to the nearest hour.

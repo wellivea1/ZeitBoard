@@ -64,17 +64,10 @@ export function StatusBar() {
           <strong>{loaded.reportedLabel}</strong>
           <small>
             Set {loaded.saidLabel}, until {loaded.untilLabel}.{" "}
-            {loaded.shared
-              ? "The links you allowed may show it."
-              : "Only your own devices show it."}{" "}
-            {deliveryWords(loaded)}
+            {loaded.shared && "Your share links may show it."} {deliveryWords(loaded)}
           </small>
         </p>
-      ) : (
-        <p className="status-standing">
-          <small>Nothing set. People you share a link with see only the forecast.</small>
-        </p>
-      )}
+      ) : null}
       <div className="status-actions">
         {reportableStatuses.map((item) => (
           <button
@@ -101,7 +94,7 @@ export function StatusBar() {
         )}
       </div>
       <label className="status-lasting">
-        <span>How long the next one lasts</span>
+        <span>Lasts</span>
         <select
           value={minutes}
           disabled={busy}
@@ -121,7 +114,7 @@ export function StatusBar() {
           disabled={busy}
           onChange={(event) => setShareThis(event.target.checked)}
         />
-        <span>Let my share links show the next one</span>
+        <span>Show it on my share links</span>
       </label>
       {error && (
         <p className="form-error" role="alert">

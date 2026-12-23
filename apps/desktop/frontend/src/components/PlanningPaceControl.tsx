@@ -32,7 +32,6 @@ export function PlanningPaceControl() {
         id="planning-pace"
         value={data.pace}
         disabled={busy}
-        aria-describedby="planning-pace-words"
         onChange={(event) => void change(event.target.value as PaceName)}
       >
         {paces.map((pace) => (
@@ -41,7 +40,6 @@ export function PlanningPaceControl() {
           </option>
         ))}
       </select>
-      <span id="planning-pace-words">{paces.find((pace) => pace.name === data.pace)?.words}</span>
       {error && <span role="alert">{error}</span>}
     </div>
   );

@@ -67,7 +67,6 @@ export function AppearanceSettings() {
               </span>
               <span className="appearance-option-copy">
                 <strong>{preset.label}</strong>
-                <small>{preset.hint}</small>
               </span>
             </label>
           ))}
@@ -76,7 +75,7 @@ export function AppearanceSettings() {
       <label className="toggle-row settings-row">
         <span>
           <strong>Reduced stimulation</strong>
-          <small>Less movement, softer colours and less contrast. Works with every look.</small>
+          <small>Less movement, colour and contrast</small>
         </span>
         <input
           type="checkbox"
@@ -88,10 +87,7 @@ export function AppearanceSettings() {
       <label className="toggle-row settings-row">
         <span>
           <strong>A night look that follows your rhythm</strong>
-          <small>
-            Switches before you are likely to sleep and back after you wake, moving with the
-            forecast. It is a display setting, not light therapy.
-          </small>
+          <small>Switches before you are likely to sleep, and back after you wake</small>
         </span>
         <input
           type="checkbox"

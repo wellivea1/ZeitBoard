@@ -1,47 +1,25 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   assistantConnectionChangedEvent,
   loadAssistantStatus,
-  openAssistantPage,
   sendAssistantMessage,
   usesChatGPTPlan,
   type AssistantExchange,
-  type AssistantReason,
   type AssistantReply,
   type AssistantStatus,
 } from "../data/assistant";
-import type { AssistantFigure } from "../data/assistantFigures";
 import type { BackendProposal } from "../data/backendProposals";
-import { reviewIsPending } from "../data/reviewQueue";
-import { usePendingApprovalsCount } from "../state/approvalQueue";
 import { useBackendProposals } from "../state/backendProposals";
-import { AssistantActionCard } from "./AssistantActionCard";
-import { AssistantAdvice } from "./AssistantAdvice";
-import { AssistantAnswer } from "./AssistantAnswer";
+import { AdviceText, adviceTitle } from "./AssistantAdvice";
 import { AssistantComposer } from "./AssistantComposer";
+import { AssistantSuggestion } from "./AssistantSuggestion";
+import { AssistantTranscript, type ChatMessage } from "./AssistantTranscript";
 import { Icon } from "./Icon";
 
-// The §4 assistant rail: chat over the propose-only backend. Action cards are
-// shortcuts to the same one-use-token queue decisions as the Approvals screen;
-// nothing here applies a schedule change directly.
-
-interface ChatMessage {
-  id: number;
-  role: "user" | "assistant";
-  text: string;
-  /** What the ids in an answer are called, and what is drawn under it. */
-  names?: Record<string, string>;
-  figures?: AssistantFigure[];
-  /** The answer and its figures as the model may be reminded of them. */
-  said?: string;
-  shown?: string;
-  refusal?: boolean;
-  /** Why the assistant could not answer, when the owner can act on it. */
-  reason?: AssistantReason;
-  proposals?: BackendProposal[];
-  /** When it was said, for an answer the model gave and may be reminded of. */
-  modelSaidAt?: number;
-}
+// The assistant's panel (ADR-0085): its name, the conversation, and one box to
+// write in. What answers, and what it costs, wait in the box's menu; what is
+// waiting to be decided is in Plan, and beside the answer that suggested it.
+// Nothing here applies a schedule change directly.
 
 /** How much of the conversation goes with a new message, and for how long. */
 const rememberedExchanges = 3;
@@ -69,156 +47,27 @@ function rememberedFrom(messages: ChatMessage[], now: number): AssistantExchange
   return exchanges.slice(-rememberedExchanges);
 }
 
-const examplePrompts = [
-  "When is my next free stretch?",
-  "Which days this week am I awake in office hours?",
-  "When am I likely to fall asleep tonight?",
-];
-
-// The services a server can be set to ask, by their own names. One of the
-// owner's own choosing has no name to give.
-const providerNames: Record<string, string> = {
-  anthropic: "Anthropic",
-  openai: "OpenAI",
-  opencode_zen: "OpenCode Zen",
-  openrouter: "OpenRouter",
-};
-
-function backendLabel(status: AssistantStatus | undefined): { text: string; mode: string } {
-  if (!status?.enabled) return { text: "Offline", mode: "off" };
-  if (usesChatGPTPlan(status)) {
-    if (status.configured) return { text: "ChatGPT plan", mode: "connected" };
-    if (status.problem === "sign_in_ended")
-      return { text: "ChatGPT · sign in again", mode: "connected" };
-    if (status.problem === "model_needed")
-      return { text: "ChatGPT · choose a model", mode: "connected" };
-    return { text: "ChatGPT · not signed in", mode: "connected" };
-  }
-  if (!status.configured) return { text: "Connected · no assistant set up", mode: "connected" };
-  const provider = providerNames[status.provider ?? ""];
-  return { text: provider ? `Using ${provider}` : "Connected", mode: "connected" };
-}
-
-/**
- * What the owner can do about a reply that says why the assistant could not
- * answer. The answer itself already says what happened.
- */
-function ReasonAction({ reason, plan }: { reason: AssistantReason | undefined; plan: boolean }) {
-  const action = reasonAction(reason, plan);
-  return action ? <div className="assistant-reason-actions">{action}</div> : null;
-}
-
-function reasonAction(reason: AssistantReason | undefined, plan: boolean): ReactNode {
-  switch (reason) {
-    case "usage_limit":
-      // A key's limit is the operator's to raise; only the plan's has a page.
-      return plan ? (
-        <button
-          className="button primary compact"
-          type="button"
-          onClick={() => void openAssistantPage("usage")}
-        >
-          Manage usage
-        </button>
-      ) : null;
-    case "sign_in_needed":
-    case "sign_in_ended":
-    case "plan_not_shared":
-      return (
-        <a className="button secondary compact" href="#/settings/sync">
-          Sign in under Settings
-        </a>
-      );
-    case "model_needed":
-    case "model_unavailable":
-      return (
-        <a className="button secondary compact" href="#/settings/sync">
-          Choose a model
-        </a>
-      );
-    case "not_eligible":
-      return (
-        <button
-          className="button ghost compact"
-          type="button"
-          onClick={() => void openAssistantPage("help")}
-        >
-          Learn more
-        </button>
-      );
-    default:
-      return null;
-  }
-}
-
-/** Said once an answer takes long enough to wonder about. */
-const longThoughtMs = 8000;
-
-function Thinking({ level }: { level: string | undefined }) {
-  const [long, setLong] = useState(false);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setLong(true), longThoughtMs);
-    return () => window.clearTimeout(timer);
-  }, []);
+/** What testing found of the models and levels, in place of the chat until it is closed. */
+function Advice({ status, onClose }: { status: AssistantStatus | undefined; onClose: () => void }) {
+  const back = useRef<HTMLButtonElement>(null);
+  useEffect(() => back.current?.focus(), []);
   return (
-    <div className="assistant-message is-assistant">
-      <div className="assistant-bubble assistant-typing" aria-label="The assistant is thinking">
-        <i />
-        <i />
-        <i />
-        {long && <span>Still thinking.{level && " Higher levels take longer."}</span>}
-      </div>
-    </div>
-  );
-}
-
-/** The chat before its first message: what it can do, or what it needs. */
-function ChatEmpty({
-  status,
-  onExample,
-}: {
-  status: AssistantStatus | undefined;
-  onExample: (prompt: string) => void;
-}) {
-  let text: ReactNode;
-  if (!status?.enabled) {
-    text = status?.message ?? "Connect your own server under Settings › Sync to start.";
-  } else if (usesChatGPTPlan(status) && !status.configured) {
-    text = (
-      <>
-        Sign the assistant in to your ChatGPT plan under{" "}
-        <a href="#/settings/sync">Settings › Sync</a>.
-      </>
-    );
-  } else {
-    text =
-      "Ask about your sleep or your plans, or ask it to find a time for something. Nothing changes until you accept it.";
-  }
-  return (
-    <div className="assistant-empty">
-      <p>{text}</p>
-      {/* Examples only where they can be answered. */}
-      {status?.enabled && !(usesChatGPTPlan(status) && !status.configured) && (
-        <div className="assistant-examples">
-          {examplePrompts.map((prompt) => (
-            <button
-              className="task-chip"
-              type="button"
-              key={prompt}
-              onClick={() => onExample(prompt)}
-            >
-              {prompt}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+    <section
+      className="assistant-help"
+      aria-label={adviceTitle}
+      onKeyDown={(event) => event.key === "Escape" && onClose()}
+    >
+      <button type="button" ref={back} onClick={onClose}>
+        Back to the chat
+      </button>
+      <AdviceText model={status?.model} reasoning={status?.reasoning} />
+    </section>
   );
 }
 
 export function AssistantRail({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [status, setStatus] = useState<AssistantStatus>();
-  const [tab, setTab] = useState<"chat" | "queue">("chat");
+  const [helping, setHelping] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -229,7 +78,6 @@ export function AssistantRail({ open, onClose }: { open: boolean; onClose: () =>
     ingest: ingestProposals,
     decide: decideProposal,
   } = useBackendProposals();
-  const transcriptRef = useRef<HTMLDivElement>(null);
   const nextId = useRef(1);
 
   useEffect(() => {
@@ -248,15 +96,6 @@ export function AssistantRail({ open, onClose }: { open: boolean; onClose: () =>
       window.removeEventListener(assistantConnectionChangedEvent, readStatus);
     };
   }, [open, refreshProposals]);
-
-  useEffect(() => {
-    // An answer is read from its beginning, so the question it belongs to goes to
-    // the top, and as much under it as there is room for.
-    const transcript = transcriptRef.current;
-    const asked = transcript?.querySelectorAll<HTMLElement>(".assistant-message.is-user");
-    const last = asked?.[asked.length - 1];
-    if (transcript && last) transcript.scrollTop = last.offsetTop - transcript.offsetTop - 14;
-  }, [messages, busy]);
 
   const appendMessage = (message: Omit<ChatMessage, "id">) => {
     setMessages((existing) => [...existing, { ...message, id: nextId.current++ }]);
@@ -335,10 +174,6 @@ export function AssistantRail({ open, onClose }: { open: boolean; onClose: () =>
     );
   };
 
-  const totalPending = usePendingApprovalsCount();
-  const backend = backendLabel(status);
-  const plan = usesChatGPTPlan(status);
-  const pendingQueue = queue.proposals.filter((proposal) => reviewIsPending(proposal));
   const currentProposal = new Map(
     queue.proposals.map((proposal) => [proposal.proposalId, proposal]),
   );
@@ -348,13 +183,7 @@ export function AssistantRail({ open, onClose }: { open: boolean; onClose: () =>
   return (
     <aside className="assistant-rail" aria-label="Assistant">
       <header className="assistant-header">
-        <strong>Assistant</strong>
-        <span className="assistant-backend" data-mode={backend.mode}>
-          <i aria-hidden="true" /> {backend.text}
-        </span>
-        {plan && status?.configured && (
-          <AssistantAdvice model={status.model} reasoning={status.reasoning} />
-        )}
+        <h2>Assistant</h2>
         <button
           className="icon-button"
           type="button"
@@ -364,92 +193,37 @@ export function AssistantRail({ open, onClose }: { open: boolean; onClose: () =>
           <Icon name="close" />
         </button>
       </header>
-
-      <div className="assistant-tabs" role="tablist" aria-label="Assistant views">
-        {(["chat", "queue"] as const).map((id) => (
-          <button
-            key={id}
-            className={`filter${tab === id ? " active" : ""}`}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            onClick={() => setTab(id)}
-          >
-            {id === "chat" ? "Chat" : "Suggestions"}
-          </button>
-        ))}
-        <a className="assistant-queue-link" href="#/plan/tasks">
-          Decisions{totalPending > 0 && ` ${totalPending}`}
-        </a>
-      </div>
-
-      {tab === "chat" ? (
-        <>
-          <div className="assistant-transcript" ref={transcriptRef} aria-live="polite">
-            {messages.length === 0 && <ChatEmpty status={status} onExample={send} />}
-            {messages.map((message) => (
-              <div className={`assistant-message is-${message.role}`} key={message.id}>
-                <div
-                  className="assistant-bubble"
-                  data-refusal={message.refusal || undefined}
-                  data-reason={message.reason}
-                >
-                  {message.role === "assistant" ? (
-                    <AssistantAnswer
-                      text={message.text}
-                      names={message.names}
-                      figures={message.figures}
-                    />
-                  ) : (
-                    message.text
-                  )}
-                </div>
-                <ReasonAction reason={message.reason} plan={plan} />
-                {message.proposals?.map((proposal) => (
-                  <AssistantActionCard
-                    proposal={currentProposal.get(proposal.proposalId) ?? proposal}
-                    busy={busy || busyProposalId !== null}
-                    note={decisionNotes[proposal.proposalId]}
-                    onDecide={onDecide}
-                    key={proposal.proposalId}
-                  />
-                ))}
-              </div>
-            ))}
-            {busy && <Thinking level={status?.reasoning} />}
-          </div>
-          <AssistantComposer
-            status={status}
-            draft={draft}
-            busy={busy}
-            onDraft={setDraft}
-            onSend={send}
-          />
-          <p className="assistant-disclaimer">It suggests, and you decide. Not medical advice.</p>
-        </>
+      {helping ? (
+        <Advice status={status} onClose={() => setHelping(false)} />
       ) : (
-        <div className="assistant-transcript assistant-queue" role="tabpanel">
-          {queue.status === "off" && (
-            <p className="assistant-empty">Connect your own server to see its suggestions here.</p>
-          )}
-          {queue.status === "error" && (
-            <p className="assistant-empty">
-              {queue.message ?? "Your server could not be reached."}
-            </p>
-          )}
-          {queue.status === "ok" && pendingQueue.length === 0 && (
-            <p className="assistant-empty">Nothing is waiting for you.</p>
-          )}
-          {pendingQueue.map((proposal) => (
-            <AssistantActionCard
-              proposal={proposal}
+        <AssistantTranscript
+          status={status}
+          messages={messages}
+          busy={busy}
+          plan={usesChatGPTPlan(status)}
+          onExample={send}
+          suggestion={(proposal) => (
+            <AssistantSuggestion
+              proposal={currentProposal.get(proposal.proposalId) ?? proposal}
               busy={busy || busyProposalId !== null}
               note={decisionNotes[proposal.proposalId]}
               onDecide={onDecide}
               key={proposal.proposalId}
             />
-          ))}
-        </div>
+          )}
+        />
+      )}
+      {/* Without a server there is nothing to write to, and the chat says so. */}
+      {!helping && status?.enabled !== false && (
+        <AssistantComposer
+          status={status}
+          draft={draft}
+          busy={busy}
+          asked={messages.length > 0}
+          onDraft={setDraft}
+          onSend={send}
+          onHelp={() => setHelping(true)}
+        />
       )}
     </aside>
   );

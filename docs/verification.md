@@ -4508,3 +4508,19 @@ rhythm. The backtest is compared, forecast by forecast, with an estimate asked f
 
 **Not known.** This is one person's history. Whether other rhythms are forecast as well waits for other
 people's nights.
+
+## Fewer words, one menu, and one look for fields, 2026-12-23
+
+The decision is [ADR-0085](decisions/0085-screens-say-only-what-is-needed.md). Every sentence the window
+can show was listed from its source, about 700, with the phone's, and each was read against the rule.
+
+- **Looked at in the running window**, on a made-up profile connected to a throwaway server and a stand-in
+  for ChatGPT: each screen before and after, light and dark, and the panel empty, with its menu open, with
+  its test results, and with day strips, tasks, a drawing and a suggested time in it.
+- **Tests that held an old sentence** were changed one at a time. Those that held what is said before a
+  choice still do, in fewer words.
+- **A fault found on the way.** Once a server was connected, Rhythm lost its now line and said that every
+  disruption was outside the days shown: the server leaves time zones out of the chart it sends, and the
+  window places both by them. The desktop now fills them in from its own nights
+  (`TestAChartFromTheServerIsInItsNightsTimeZones`).
+- **Not checked:** the phone's screens were compiled and tested, and not looked at on a phone.

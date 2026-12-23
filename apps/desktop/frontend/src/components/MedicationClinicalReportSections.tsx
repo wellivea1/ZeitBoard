@@ -222,10 +222,7 @@ export function MedicationReportControls({
       </fieldset>
 
       <div className="medication-report-control-actions">
-        <p>
-          Diagnoses, places and your clinician's instructions are never included. Nothing is sent
-          anywhere.
-        </p>
+        <p>Never included: diagnoses, places and your clinician's instructions.</p>
         <button className="button primary compact" type="submit" disabled={!canGenerate}>
           {loading ? "Making it…" : hasReport ? "Update the preview" : "Make the preview"}
         </button>
@@ -291,10 +288,6 @@ export function MedicationReportPreviewBody({
       <section className="medication-report-export" aria-labelledby="report-export-title">
         <div>
           <h3 id="report-export-title">Print or save it</h3>
-          <p>
-            Print it, or choose Save as PDF in the print window. You can also save it as a web page
-            to print later, or save the chart alone as a picture. Each shows what the preview shows.
-          </p>
         </div>
         {!exportOpen ? (
           <button

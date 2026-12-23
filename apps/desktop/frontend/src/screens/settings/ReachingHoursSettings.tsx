@@ -68,7 +68,7 @@ export function ReachingHoursSettings() {
       setMessage(
         saved.conflict
           ? "The list was changed elsewhere, so that version was kept and your edit was not applied."
-          : "Saved. Home now uses this list.",
+          : "Saved.",
       );
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "The list could not be saved.");
@@ -82,14 +82,7 @@ export function ReachingHoursSettings() {
   return (
     <section className="settings-section reaching-panel">
       <div className="data-control-intro">
-        <p className="section-kicker">Reaching people</p>
-        <h2>When the people you need are available</h2>
-        <p className="settings-copy">
-          These are other people&apos;s hours, not yours: a clinic, a pharmacy, an employer, family
-          in another country. Home draws a row for each one shown, and says how much of their hours
-          you are likely to be awake for. Names stay on this computer: the assistant knows people
-          only by their place in this list.
-        </p>
+        <h2>Other people&apos;s hours</h2>
       </div>
 
       {!loaded ? (
@@ -97,9 +90,7 @@ export function ReachingHoursSettings() {
       ) : (
         <div className="reaching-form">
           {draft.length === 0 ? (
-            <p className="reaching-empty">
-              Nobody is on the list, so Home does not say when anyone is available.
-            </p>
+            <p className="reaching-empty">Nobody yet</p>
           ) : (
             <ol className="reaching-people">
               {draft.map((contact, index) => (

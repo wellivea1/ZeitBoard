@@ -197,8 +197,7 @@ export function TasksScreen({ embedded }: { embedded?: boolean } = {}) {
       <section className="task-workspace" aria-label="Tasks and decisions">
         {available && readError && (
           <p role="alert">
-            Your tasks could not be read again just now. These are the last ones read, and what you
-            were typing is kept. {readError}
+            Your tasks could not be read just now. These are the last ones read. {readError}
           </p>
         )}
         {available && (
@@ -292,9 +291,7 @@ export function TasksScreen({ embedded }: { embedded?: boolean } = {}) {
                   ))}
               </ul>
             ) : (
-              <p className="plan-empty">
-                No tasks yet. Add one above with a name and how long it takes.
-              </p>
+              <p className="plan-empty">No tasks yet.</p>
             )}
           </section>
         )}

@@ -20,22 +20,22 @@ export interface SetupStepWords {
 export const setupStepWords: Record<SetupStepId, SetupStepWords> = {
   phone: {
     title: "Nights from your phone",
-    body: "The Android app has the same two sleep buttons, and can read nights from your watch. They reach this computer through your own server.",
+    body: "The Android app can read them from your watch.",
     link: { href: "#/settings/sync", label: "Set up sync" },
   },
   reaching: {
     title: "Who you need to reach",
-    body: "Home marks when a clinic, a pharmacy or family are available while you are likely awake. It starts from a working week that is only a guess.",
+    body: "Home then shows when they are available while you are awake.",
     link: { href: "#/settings/reaching", label: "Set their hours" },
   },
   calendar: {
     title: "Your calendar",
-    body: "Add a calendar file or a subscription. Its events are drawn against the forecast, and any that fall in likely sleep are marked.",
+    body: "Suggested times then keep clear of your events.",
     link: { href: "#/data-sources", label: "Add a calendar" },
   },
   startup: {
     title: "Start with Windows",
-    body: "ZeitBoard starts when you sign in and stays beside the clock, so reminders and sync carry on with its window closed.",
+    body: "Reminders and sync then carry on with the window closed.",
     link: { href: "#/settings/computer", label: "Start at sign-in" },
   },
 };

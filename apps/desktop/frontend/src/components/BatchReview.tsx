@@ -42,10 +42,7 @@ export function BatchReview({ onClose }: { onClose: () => void }) {
   return (
     <section className="batch-review" aria-labelledby="batch-review-title">
       <h3 id="batch-review-title">Review together</h3>
-      <p>
-        They were planned around each other, so they are accepted or declined together. If anything
-        changes first, none is, and you can look again.
-      </p>
+      <p>These fit around each other, so they are decided together: all of them, or none.</p>
       <ul>
         {local.pending.map((proposal) => {
           const time = blockWording(proposal.startAt, proposal.endAt, proposal.to, now);
@@ -63,9 +60,6 @@ export function BatchReview({ onClose }: { onClose: () => void }) {
                 />
                 <span className="batch-review-title">{proposal.title}</span>
                 <strong>{time}</strong>
-                {proposal.reasonLabels.length > 0 && (
-                  <small>{proposal.reasonLabels.join(" · ")}</small>
-                )}
               </label>
             </li>
           );

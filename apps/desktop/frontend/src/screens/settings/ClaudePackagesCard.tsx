@@ -33,15 +33,10 @@ export function ClaudePackagesCard() {
     <section className="data-control-card" aria-labelledby="claude-packages-title">
       <div>
         <h3 id="claude-packages-title">Use ZeitBoard with Claude</h3>
-        <p>
-          Two files add ZeitBoard to Claude Desktop: an extension that connects the two on this
-          computer, and a skill that tells Claude how to use it. Neither holds your records or a
-          password.
-        </p>
+        <p>The extension connects the two, and the skill tells Claude how to use ZeitBoard.</p>
       </div>
       <p className="settings-copy">
-        Once they are added, what Claude reads from ZeitBoard goes to Anthropic&apos;s cloud, under
-        your Anthropic account. It never includes what is listed above.
+        What Claude reads from ZeitBoard goes to Anthropic, under your Anthropic account.
       </p>
       <div className="claude-package-actions">
         <button

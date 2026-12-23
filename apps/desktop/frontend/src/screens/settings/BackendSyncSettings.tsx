@@ -65,7 +65,7 @@ function CertificateRow({
             </code>
           </>
         ) : (
-          <small>Needed only if your server made its own certificate.</small>
+          <small>Only if your server made its own</small>
         )}
       </span>
       {certificate ? (
@@ -118,25 +118,9 @@ export function BackendSyncSettings({
       <div className="data-control-intro">
         <h2>Your server</h2>
         <p className="settings-copy">
-          Off unless you connect one. Then your sleep, tasks and accepted times, medications and
-          doses, events and disruptions go to your own server, so your phone and other computers
-          have them too. Deleting something deletes it everywhere. What this computer records of its
-          own use stays here.
+          It gives your phone and other computers everything you record here except desktop
+          activity.
         </p>
-        {/* The detail matters for trust, but not on every visit. */}
-        <details className="settings-more fold">
-          <summary>How syncing works</summary>
-          <p className="settings-copy">
-            ZeitBoard syncs when it starts and about once a minute while it runs, also with its
-            window hidden. If a sync is interrupted, the next one carries on from there. Quitting
-            ZeitBoard stops it.
-          </p>
-          <p className="settings-copy">
-            If connecting fails, the earlier connection stays. What you deleted does not come back,
-            even if the server is set back to an earlier state. Connecting to a different server
-            sends it what is on this computer, and leaves the old server's copy where it is.
-          </p>
-        </details>
       </div>
       <div className="data-control-grid">
         <section
@@ -145,7 +129,6 @@ export function BackendSyncSettings({
         >
           <div>
             <h3 id="backend-sync-connect-title">Connect to it</h3>
-            <p>The address and the enrollment secret come from setting up your server.</p>
           </div>
           <form
             className="backend-sync-form"
@@ -170,6 +153,7 @@ export function BackendSyncSettings({
               <input
                 id="backend-sync-secret"
                 type="password"
+                placeholder={status.enabled ? "" : "From setting up your server"}
                 value={form.enrollmentSecret}
                 disabled={busy}
                 onChange={(event) => onFormChange({ enrollmentSecret: event.target.value })}
@@ -194,7 +178,7 @@ export function BackendSyncSettings({
             <label className="toggle-row backend-sync-dev-toggle" htmlFor="backend-sync-insecure">
               <span>
                 <strong>Do not check the certificate</strong>
-                <small>Only for a server on this same computer, while developing.</small>
+                <small>Only for a server on this same computer</small>
               </span>
               <input
                 id="backend-sync-insecure"
@@ -204,6 +188,9 @@ export function BackendSyncSettings({
                 onChange={(event) => onFormChange({ insecureSkipVerify: event.target.checked })}
               />
             </label>
+            {status.enabled && form.backendUrl !== status.backendUrl && (
+              <p>The new server is sent everything here. The old one keeps its copy.</p>
+            )}
             <div className="backend-sync-actions">
               <button className="button primary" type="submit" disabled={busy || !form.backendUrl}>
                 Connect

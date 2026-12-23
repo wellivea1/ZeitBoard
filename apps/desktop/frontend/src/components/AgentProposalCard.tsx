@@ -82,9 +82,7 @@ export function AgentProposalCard({ proposal, now }: { proposal: AgentProposal; 
         <strong>{proposalName(proposal)}</strong>
         <small>{sentence(detail(proposal, now))}</small>
       </p>
-      <p className="proposal-meta">
-        Nothing changes until you accept · {lapseWording(proposal, now)}
-      </p>
+      <p className="proposal-meta">{sentence(lapseWording(proposal, now))}</p>
       <div className="approval-actions">
         <button className="button primary" {...button("approved")}>
           {deciding ? doing(proposal) : decisionButton("approved")}

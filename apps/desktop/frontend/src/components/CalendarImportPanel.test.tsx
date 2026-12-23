@@ -51,7 +51,7 @@ describe("CalendarImportPanel", () => {
     fireEvent.change(screen.getByLabelText("Calendar file (.ics)"), {
       target: { files: [selected] },
     });
-    await waitFor(() => expect(screen.getByText(/stays on this computer/)).toBeVisible());
+    await waitFor(() => expect(screen.getByText("commitments.ics")).toBeVisible());
     expect(screen.getByRole("button", { name: "Import" })).toBeDisabled();
 
     fireEvent.click(screen.getByRole("button", { name: "Preview" }));
@@ -102,8 +102,8 @@ describe("CalendarImportPanel", () => {
     expect(commit).toHaveBeenCalledWith(expect.objectContaining({ password: "commit-secret" }));
   });
 
-  // A calendar by its private address: what is kept, and why, is said beside
-  // the field; a preview comes before subscribing.
+  // A calendar by its private address: where to find it is said beside the
+  // field; a preview comes before subscribing.
   it("subscribes to a calendar by its private address after a preview", async () => {
     const preview = vi.fn(async () => report);
     const subscribe = vi.fn(async () => ({ ...report, imported: true }));
@@ -114,7 +114,7 @@ describe("CalendarImportPanel", () => {
     render(<CalendarImportPanel available onChanged={onChanged} />);
 
     fireEvent.click(screen.getByRole("tab", { name: "Private address" }));
-    expect(screen.getByText(/Anyone holding the address can read the calendar/)).toBeVisible();
+    expect(screen.getByText(/secret address in iCal format/)).toBeVisible();
     const subscribeButton = screen.getByRole("button", { name: "Subscribe" });
     expect(subscribeButton).toBeDisabled();
 

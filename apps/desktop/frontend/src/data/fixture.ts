@@ -244,8 +244,6 @@ export const outlookFixture: OutlookData = {
       needsApproval: true,
     },
   ],
-  awakeLabel: "28 hours 30 minutes",
-  uncertainLabel: "24 hours 6 minutes",
   disclaimer: "ZeitBoard forecasts sleep from the sleep you record. It is not medical advice.",
 };
 

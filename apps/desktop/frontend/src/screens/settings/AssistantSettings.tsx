@@ -84,8 +84,8 @@ function PlanWelcome({ onClose }: { onClose: () => void }) {
       >
         <h2 id="plan-welcome-title">You're using your ChatGPT plan.</h2>
         <p id="plan-welcome-body">
-          The assistant's messages now count against your plan's limits. ZeitBoard sends it what you
-          write and the facts it needs to plan, never your notes or records.
+          The assistant's messages count against your plan's limits, which you can manage in
+          ChatGPT's settings.
         </p>
         <button ref={button} className="button primary" type="button" onClick={onClose}>
           Got it
@@ -99,16 +99,19 @@ function PlanWelcome({ onClose }: { onClose: () => void }) {
 /** What reaches OpenAI, said before the owner signs in. */
 function WhatIsSent() {
   return (
-    <p className="assistant-plan-disclosure">
-      OpenAI is sent what you write to the assistant and the facts it needs to plan: the time, when
-      you are likely to be awake or asleep, when you are busy, and how long each task takes. It is
-      never sent the names of your tasks, events or medications, your notes or your sleep records.
-      The last few messages go along with a new one, for an hour. When ZeitBoard recognises a
-      question about medication or a disruption, this computer answers it or your server refuses it,
-      and OpenAI is not sent it. What is sent falls under your ChatGPT account and its terms.
-      OpenAI's sign-in documentation does not say how long it keeps such requests; ZeitBoard asks it
-      to keep none.
-    </p>
+    <dl className="assistant-plan-disclosure">
+      <dt>OpenAI is sent</dt>
+      <dd>
+        what you write, your last few messages, when you are likely to be awake or asleep, when you
+        are busy, and how long each task takes. ZeitBoard asks it to keep none of this; OpenAI does
+        not say whether it does.
+      </dd>
+      <dt>It is never sent</dt>
+      <dd>
+        the names of your tasks, events or medications, your notes, your sleep records, or a
+        question ZeitBoard recognises as medical.
+      </dd>
+    </dl>
   );
 }
 
@@ -167,7 +170,6 @@ function ModelChoice({
             id="assistant-plan-reasoning"
             value={level}
             disabled={busy}
-            aria-describedby="assistant-plan-reasoning-hint"
             onChange={(event) => onReason(event.target.value)}
           >
             {reasoningOptions(levels, level).map((option) => (
@@ -177,12 +179,6 @@ function ModelChoice({
             ))}
           </select>
         </label>
-      )}
-      {levels.length > 0 && (
-        <p id="assistant-plan-reasoning-hint">
-          How hard it thinks before it answers. Higher levels take longer and use more of your plan.
-          Automatic is Low, which did as well as any when ZeitBoard was tested.
-        </p>
       )}
     </div>
   );
@@ -197,18 +193,13 @@ function FiguresChoice() {
         <input
           type="checkbox"
           checked={wanted}
-          aria-describedby="assistant-figures-hint"
           onChange={(event) => {
             setWanted(event.target.checked);
             wantFigures(event.target.checked);
           }}
         />
-        <span>Show figures with answers</span>
+        <span>Answer with day strips, task lists and drawings too</span>
       </label>
-      <p id="assistant-figures-hint">
-        Your days as strips, tasks you can accept on the spot, and small drawings, where they say
-        something sooner than words. Without them the assistant answers in words only.
-      </p>
     </section>
   );
 }
@@ -314,7 +305,7 @@ export function AssistantSettings({ syncKey }: { syncKey: string }) {
       (result) =>
         result.revoked === false
           ? "Disconnected. ChatGPT did not confirm it withdrew ZeitBoard's access, so remove ZeitBoard in ChatGPT's settings too."
-          : "Disconnected. ZeitBoard holds no access to your ChatGPT account.",
+          : "Disconnected.",
       "Disconnecting did not finish.",
     );
 
@@ -372,10 +363,7 @@ export function AssistantSettings({ syncKey }: { syncKey: string }) {
             Your ChatGPT plan
           </h3>
           <AssistantAdvice model={connection.model} reasoning={connection.reasoning} />
-          <p>
-            Signed in as {connection.email ?? "your ChatGPT account"}. The assistant uses your
-            plan's limits; ZeitBoard charges nothing.
-          </p>
+          <p>Signed in as {connection.email ?? "your ChatGPT account"}</p>
         </div>
         <ModelChoice
           connection={connection}
@@ -440,9 +428,6 @@ export function AssistantSettings({ syncKey }: { syncKey: string }) {
     >
       <div className="data-control-intro">
         <h2 id="assistant-plan-title">Assistant</h2>
-        <p className="settings-copy">
-          The assistant runs on your server. It can use your ChatGPT plan instead of an API key.
-        </p>
       </div>
       {body}
       {connection?.reachable && <FiguresChoice />}

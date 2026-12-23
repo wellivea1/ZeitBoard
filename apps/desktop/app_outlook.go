@@ -113,9 +113,6 @@ type OutlookDTO struct {
 	Commitments   []OutlookCommitmentDTO  `json:"commitments"`
 	Opportunities []OutlookOpportunityDTO `json:"opportunities"`
 
-	AwakeLabel     string `json:"awakeLabel"`
-	UncertainLabel string `json:"uncertainLabel"`
-
 	// WithheldMessage is what to show instead of a timeline.
 	WithheldMessage string `json:"withheldMessage,omitempty"`
 
@@ -260,19 +257,17 @@ func outlookDTO(
 	horizonHours := view.Horizon.End.UTC.Sub(start).Hours()
 
 	dto := OutlookDTO{
-		Status:         string(view.Status),
-		Freshness:      freshnessDTO(view.Freshness),
-		HorizonLabel:   fmt.Sprintf("Next %d hours", int(horizonHours+0.5)),
-		HorizonHours:   horizonHours,
-		HorizonStart:   start.UTC().Format(time.RFC3339),
-		Days:           []OutlookDayMarkDTO{},
-		Segments:       []OutlookSegmentDTO{},
-		Reaching:       []OutlookReachingDTO{},
-		Commitments:    []OutlookCommitmentDTO{},
-		Opportunities:  []OutlookOpportunityDTO{},
-		AwakeLabel:     formatDuration(view.AwakeFor),
-		UncertainLabel: formatDuration(view.UncertainFor),
-		Disclaimer:     disclaimer,
+		Status:        string(view.Status),
+		Freshness:     freshnessDTO(view.Freshness),
+		HorizonLabel:  fmt.Sprintf("Next %d hours", int(horizonHours+0.5)),
+		HorizonHours:  horizonHours,
+		HorizonStart:  start.UTC().Format(time.RFC3339),
+		Days:          []OutlookDayMarkDTO{},
+		Segments:      []OutlookSegmentDTO{},
+		Reaching:      []OutlookReachingDTO{},
+		Commitments:   []OutlookCommitmentDTO{},
+		Opportunities: []OutlookOpportunityDTO{},
+		Disclaimer:    disclaimer,
 	}
 	if view.Refusal != nil {
 		dto.Refusal = &RefusalDTO{Code: view.Refusal.Code, Message: view.Refusal.Message}

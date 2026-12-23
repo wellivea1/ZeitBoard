@@ -30,7 +30,6 @@ export function NeedsYou() {
     breakdown.requests > 0 && {
       key: "requests",
       title: plural(breakdown.requests, "time request", "time requests"),
-      text: "Someone you share a link with is waiting for an answer.",
       link: "Answer in Plan",
     },
     breakdown.conflicts > 0 && {
@@ -40,7 +39,6 @@ export function NeedsYou() {
         "task changed on two devices",
         "tasks changed on two devices",
       ),
-      text: "Choose which version to keep before it can be planned.",
       link: "Choose a version",
     },
     breakdown.assistant > 0 && {
@@ -50,7 +48,6 @@ export function NeedsYou() {
         "suggestion from your assistant",
         "suggestions from your assistant",
       ),
-      text: "Nothing changes until you accept it.",
       link: "Review in Plan",
     },
     waitingHere.length > shownHere.length && {
@@ -60,10 +57,9 @@ export function NeedsYou() {
         "more suggestion from your assistant",
         "more suggestions from your assistant",
       ),
-      text: "Nothing changes until you accept it.",
       link: "Review in Plan",
     },
-  ].filter(Boolean) as { key: string; title: string; text: string; link: string }[];
+  ].filter(Boolean) as { key: string; title: string; link: string }[];
   const more = Math.max(0, approvals.pending.length - shown.length);
   const nothing = shown.length === 0 && shownHere.length === 0 && others.length === 0;
 
@@ -80,7 +76,6 @@ export function NeedsYou() {
         <article className="home-entry" key={proposal.id}>
           <h3>{proposal.title}</h3>
           <p>
-            Suggested time:{" "}
             <strong>{blockWording(proposal.startAt, proposal.endAt, proposal.to, now)}</strong>
           </p>
           <div className="home-entry-actions">
@@ -109,7 +104,6 @@ export function NeedsYou() {
       {others.map((item) => (
         <article className="home-entry" key={item.key}>
           <h3>{item.title}</h3>
-          <p>{item.text}</p>
           <div className="home-entry-actions">
             <a className="button ghost" href="#/plan/tasks">
               {item.link}
@@ -234,11 +228,7 @@ export function Doses({
           )}
         </p>
       )}
-      <a
-        className="home-more"
-        href="#/log/context"
-        title="Travel, illness or an obligation that explains a night"
-      >
+      <a className="home-more" href="#/log/context">
         Note an unusual day
       </a>
     </section>

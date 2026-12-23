@@ -210,7 +210,7 @@ const reachingPanel = readFileSync(reachingPanelPath, "utf8");
 if (!reachingPanel.includes("saveReachingHours") || !reachingPanel.includes("loadReachingHours")) {
   fail(reachingPanelPath, "Reaching hours must read and write the real stored schedule.");
 }
-if (!/not yours/.test(reachingPanel)) {
+if (!/Other people&apos;s hours/.test(reachingPanel)) {
   fail(reachingPanelPath, "Reaching hours must say the schedule belongs to the other party.");
 }
 

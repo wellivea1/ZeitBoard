@@ -198,9 +198,6 @@ describe("desktop navigation", () => {
     expect(
       await screen.findByRole("heading", { name: "Your sleep, night by night" }),
     ).toBeVisible();
-    expect(
-      screen.getByText("Each forecast sleep is a range, and the range grows with distance."),
-    ).toBeVisible();
     expect(screen.getByLabelText("Show forecast")).not.toBeChecked();
     expect(
       screen.queryByRole("img", {
@@ -420,9 +417,8 @@ describe("desktop navigation", () => {
     };
     render(<App />);
 
-    await screen.findByText("Your records on this computer");
     // The refusal is explained in plain words; its code is never shown.
-    expect(screen.getByRole("heading", { name: "No forecast just now" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "No forecast just now" })).toBeVisible();
     expect(
       screen.getByText("ZeitBoard needs 7 nights of main sleep to look ahead, and has 2 so far."),
     ).toBeVisible();
@@ -456,9 +452,6 @@ describe("desktop navigation", () => {
     expect(await screen.findByRole("heading", { name: "How your sleep moves" })).toBeVisible();
     expect(screen.getAllByText("about 48 minutes later each day").length).toBeGreaterThan(0);
     expect(screen.getByText("Trend")).toBeVisible();
-    expect(
-      screen.getByText("The hours run on past midnight, so the trend stays one line."),
-    ).toBeVisible();
     expect(
       screen.queryByText("The sleep-onset drift chart arrives with the sleep visualizer"),
     ).toBeNull();
@@ -761,7 +754,7 @@ describe("desktop navigation", () => {
       </AppearanceProvider>,
     );
 
-    const auto = await screen.findByRole("radio", { name: /Auto/ });
+    const auto = await screen.findByRole("radio", { name: "As this computer does" });
     const dark = screen.getByRole("radio", { name: /Dark/ });
     const paper = screen.getByRole("radio", { name: /Paper/ });
     const reduced = screen.getByRole("checkbox", { name: /Reduced stimulation/ });
@@ -926,9 +919,7 @@ describe("desktop navigation", () => {
       </AppearanceProvider>,
     );
 
-    expect(
-      await screen.findByText(/Needed only if your server made its own certificate/),
-    ).toBeVisible();
+    expect(await screen.findByText("Only if your server made its own")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Choose certificate" }));
     // Shown in two lines of sixteen bytes, and named whole for a screen reader.
     const shown = await screen.findByLabelText(`SHA-256 fingerprint ${fingerprint}`);
@@ -1001,7 +992,7 @@ describe("desktop navigation", () => {
     const eraseAll = screen.getByRole("button", { name: "Delete all sleep data" });
     expect(eraseAll).toBeDisabled();
 
-    fireEvent.change(screen.getByLabelText(/Type DELETE to delete all sleep data/), {
+    fireEvent.change(screen.getByLabelText("Type DELETE to confirm"), {
       target: { value: "DELETE" },
     });
     fireEvent.click(eraseAll);
@@ -1012,25 +1003,24 @@ describe("desktop navigation", () => {
 });
 
 describe("assistant rail", () => {
-  it("opens propose-only chat with honest offline state and disclaimer", async () => {
+  it("says what it needs where there is no server, and offers no box to write in", async () => {
     render(<App />);
 
     const toggle = screen.getByRole("button", { name: "Assistant", pressed: false });
     fireEvent.click(toggle);
 
     expect(await screen.findByRole("complementary", { name: "Assistant" })).toBeVisible();
-    expect(screen.getByText("It suggests, and you decide. Not medical advice.")).toBeVisible();
-    // Browser preview has no desktop bridge: the rail says so and disables input.
+    // Browser preview has no desktop bridge: the rail says so.
     expect(
       await screen.findByText(
         "The assistant works in the ZeitBoard app, once your own server is connected.",
       ),
     ).toBeVisible();
-    expect(screen.getByLabelText("Message the assistant")).toBeDisabled();
-    expect(screen.getByText("Offline")).toBeVisible();
+    expect(screen.queryByLabelText("Message the assistant")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Close assistant" }));
     expect(screen.queryByRole("complementary", { name: "Assistant" })).toBeNull();
+    expect(toggle).toHaveFocus();
   });
 
   it("sends a message and renders the propose-only action card with decisions", async () => {
@@ -1094,7 +1084,8 @@ describe("assistant rail", () => {
     render(<App />);
 
     fireEvent.click(screen.getByRole("button", { name: "Assistant", pressed: false }));
-    expect(await screen.findByText("Using Anthropic")).toBeVisible();
+    // The service a key pays for is named where the plan's menu would be.
+    expect(await screen.findByText("Anthropic")).toBeVisible();
 
     // Example chips appear on the empty state; clicking one sends it.
     fireEvent.click(await screen.findByRole("button", { name: "When is my next free stretch?" }));
@@ -1104,17 +1095,13 @@ describe("assistant rail", () => {
     ).toBeVisible();
     expect(screen.getByText("Call clinic")).toBeVisible();
     expect(screen.getByText("Thu Jul 10, 11:00 AM to 11:45 AM EDT")).toBeVisible();
-    // Reasons read apart, as they do on every other card.
-    expect(
-      screen.getByText("Fits the predicted waking window · Within the task's time bounds"),
-    ).toBeVisible();
-    expect(screen.getByRole("link", { name: "View in Plan" })).toBeVisible();
 
     // Accepting goes through the same one-use-token queue decision. A refused
-    // one says why on its card, which stays to be decided.
-    fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+    // one says why on its row, which stays to be decided.
+    const accept = { name: "Accept the suggested time for Call clinic" };
+    fireEvent.click(screen.getByRole("button", accept));
     expect(await screen.findByText("Not accepted. That time has already begun.")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+    fireEvent.click(screen.getByRole("button", accept));
     await screen.findByText("accepted");
     expect(screen.queryByText("Not accepted. That time has already begun.")).toBeNull();
     expect(decide).toHaveBeenCalledWith({

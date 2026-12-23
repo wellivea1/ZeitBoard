@@ -62,10 +62,7 @@ function OwnerEventActions({
     return (
       <div className="week-inspector-confirm" role="group" aria-label={`Delete ${event.title}`}>
         <strong>Delete “{event.title}”?</strong>
-        <p>
-          It goes from ZeitBoard here and, once they sync, from your server and your other devices.
-          The planner may then suggest that time.
-        </p>
+        <p>It goes from your server and your other devices too.</p>
         {error && <p role="alert">{error}</p>}
         <div className="week-inspector-actions">
           <button

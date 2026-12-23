@@ -19,7 +19,10 @@ export interface BackendProposal {
   action: string;
   status: BackendProposalStatus;
   title: string;
+  /** The time in full, for when the instants are not known. */
   window: string;
+  startAt?: string;
+  endAt?: string;
   confidence: "Low" | "Medium" | "High";
   reasonLabels: string[];
   answer?: string;
@@ -98,12 +101,15 @@ export function normalizeProposal(value: unknown): BackendProposal | undefined {
     : [];
   const answer = str(value.answer);
   const decisionToken = str(value.decisionToken);
+  const startAt = str(value.startAt);
+  const endAt = str(value.endAt);
   return {
     proposalId,
     action,
     status,
     title,
     window,
+    ...(startAt && endAt ? { startAt, endAt } : {}),
     confidence: confidence(value.confidence),
     reasonLabels,
     ...(answer ? { answer } : {}),

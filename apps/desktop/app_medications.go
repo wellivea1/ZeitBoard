@@ -14,8 +14,6 @@ import (
 	storage "non24.app/core/storage/sqlite"
 )
 
-const medicationInteractionDisclaimer = "ZeitBoard records what you enter. It does not check medication interactions; ask a pharmacist or clinician."
-
 type MedicationInput struct {
 	Label         string `json:"label"`
 	Form          string `json:"form"`
@@ -166,18 +164,16 @@ type MedicationLogDTO struct {
 }
 
 type MedicationsDTO struct {
-	Status                string          `json:"status"`
-	Empty                 bool            `json:"empty"`
-	Message               string          `json:"message"`
-	EstimateStatus        string          `json:"estimateStatus"`
-	EstimateMessage       string          `json:"estimateMessage"`
-	Medications           []MedicationDTO `json:"medications"`
-	FixtureMode           bool            `json:"fixtureMode"`
-	Disclaimer            string          `json:"disclaimer"`
-	InteractionDisclaimer string          `json:"interactionDisclaimer"`
-	ReminderStatus        string          `json:"reminderStatus"`
-	ReminderMessage       string          `json:"reminderMessage"`
-	UpdatedLabel          string          `json:"updatedLabel"`
+	Status          string          `json:"status"`
+	Empty           bool            `json:"empty"`
+	Message         string          `json:"message"`
+	EstimateStatus  string          `json:"estimateStatus"`
+	EstimateMessage string          `json:"estimateMessage"`
+	Medications     []MedicationDTO `json:"medications"`
+	FixtureMode     bool            `json:"fixtureMode"`
+	ReminderStatus  string          `json:"reminderStatus"`
+	ReminderMessage string          `json:"reminderMessage"`
+	UpdatedLabel    string          `json:"updatedLabel"`
 }
 
 type MedicationExportDTO struct {
@@ -547,18 +543,16 @@ func (a *App) medicationsAtContext(ctx context.Context, now time.Time) (Medicati
 	}
 	reminderStatus, reminderMessage := a.medicationReminderStatus(medications)
 	return MedicationsDTO{
-		Status:                status,
-		Empty:                 len(medications) == 0,
-		Message:               message,
-		EstimateStatus:        state.Status,
-		EstimateMessage:       estimateMessage,
-		Medications:           medicationDTOs,
-		FixtureMode:           false,
-		Disclaimer:            "These are the times you entered and recorded. They are not medical advice.",
-		InteractionDisclaimer: medicationInteractionDisclaimer,
-		ReminderStatus:        reminderStatus,
-		ReminderMessage:       reminderMessage,
-		UpdatedLabel:          displayClock().Format(now.Local(), "Updated Jan 2, 3:04 PM"),
+		Status:          status,
+		Empty:           len(medications) == 0,
+		Message:         message,
+		EstimateStatus:  state.Status,
+		EstimateMessage: estimateMessage,
+		Medications:     medicationDTOs,
+		FixtureMode:     false,
+		ReminderStatus:  reminderStatus,
+		ReminderMessage: reminderMessage,
+		UpdatedLabel:    displayClock().Format(now.Local(), "Updated Jan 2, 3:04 PM"),
 	}, nil
 }
 
@@ -571,9 +565,6 @@ func medicationDTO(record storage.MedicationRecord, eventCount int, state localE
 		detailParts = append(detailParts, record.StrengthLabel)
 	}
 	detail := strings.Join(detailParts, " · ")
-	if detail == "" {
-		detail = "No form or strength noted"
-	}
 	scheduleKind := "none"
 	var scheduleDTO *MedicationScheduleDTO
 	if record.Schedule != nil {

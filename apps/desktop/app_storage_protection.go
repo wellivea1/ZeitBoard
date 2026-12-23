@@ -47,9 +47,8 @@ type StorageProtectionFileDTO struct {
 	Note      string `json:"note,omitempty"`
 }
 
-const storageProtectionDetail = "These files are restricted to your account, not encrypted. " +
-	"Anyone who can read this disk from another operating system, and any program " +
-	"running as you, can still read them."
+const storageProtectionDetail = "They are not encrypted, so anyone who can read this disk from another " +
+	"operating system can still read them."
 
 // storageEncryptedDetail replaces it once Windows encrypts every file.
 const storageEncryptedDetail = "These files are restricted to your account and encrypted by Windows. " +

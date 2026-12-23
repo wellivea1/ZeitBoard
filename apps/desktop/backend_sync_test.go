@@ -925,8 +925,13 @@ func TestAProposalForATaskNotHeldHereNamesNoTask(t *testing.T) {
 			"start_at": "2026-10-25T22:30:00Z", "end_at": "2026-10-26T00:00:00Z",
 		}}}}),
 	}
-	if title := backendProposalDTO(record, map[string]string{"task_other_01": "File taxes"}).Title; title != "A task that is not on this computer" {
-		t.Errorf("titled %q", title)
+	dto := backendProposalDTO(record, map[string]string{"task_other_01": "File taxes"})
+	if dto.Title != "A task that is not on this computer" {
+		t.Errorf("titled %q", dto.Title)
+	}
+	// The window words the time by these: "Tomorrow 6:30 – 8:00 PM".
+	if dto.StartAt != "2026-10-25T22:30:00Z" || dto.EndAt != "2026-10-26T00:00:00Z" {
+		t.Errorf("from %q to %q", dto.StartAt, dto.EndAt)
 	}
 }
 

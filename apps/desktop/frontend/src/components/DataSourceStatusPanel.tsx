@@ -26,7 +26,7 @@ function SourceRow({ detail, icon, name, state = "off", status }: SourceRowProps
       <Icon name={icon} />
       <div>
         <h3>{name}</h3>
-        <p>{detail}</p>
+        {detail && <p>{detail}</p>}
       </div>
       <span className="source-ledger-state" data-state={state}>
         {status}
@@ -54,22 +54,14 @@ const syncStates: Record<
 
 function SyncRow({ status }: { status: BackendSyncStatus }) {
   const lastSync = status.lastSyncAt
-    ? `last synced ${momentInSentence(new Date(status.lastSyncAt), new Date())}`
-    : "not synced yet";
+    ? `Last synced ${momentInSentence(new Date(status.lastSyncAt), new Date())}`
+    : "Not synced yet";
   const shown = syncStates[status.status] ?? syncStates.off;
   return (
     <SourceRow
       icon="sources"
       name="Server sync"
-      detail={
-        status.enabled ? (
-          `Your own server · ${status.pushedCount} sent, ${status.pulledCount} received · ${lastSync}`
-        ) : (
-          <>
-            Everything stays on this computer. <a href="#/settings/sync">Set up sync</a>
-          </>
-        )
-      }
+      detail={status.enabled ? lastSync : <a href="#/settings/sync">Set up sync</a>}
       status={shown.label}
       state={shown.state}
     />
@@ -113,7 +105,8 @@ function ActivityRow({ status }: { status: ActivityCollection | null }) {
     ),
     off: (
       <>
-        Off unless you turn it on in {settings}.{kept}
+        <a href="#/settings/computer">Turn it on</a>
+        {kept}
       </>
     ),
     // The reason already says what to do; Settings is where to do it.
@@ -122,12 +115,8 @@ function ActivityRow({ status }: { status: ActivityCollection | null }) {
         {status.lastError || "It has stopped."} {records} See {settings}.
       </>
     ),
-    running: `Recording when this computer is active, idle or locked. ${records}${
-      !powerLog.enabled
-        ? ""
-        : powerLog.lastError
-          ? " Windows' log could not be read."
-          : " Sleep and wake are read from Windows' log."
+    running: `${records}${
+      powerLog.enabled && powerLog.lastError ? " Windows' log could not be read." : ""
     }`,
   };
   return (
@@ -159,11 +148,7 @@ function CalendarsRow({ sources }: { sources: CalendarSource[] | null }) {
     <SourceRow
       icon="calendar"
       name="Calendars"
-      detail={
-        imported.length > 0
-          ? imported.map((source) => source.label).join(" · ")
-          : "None added. Suggested times only avoid what ZeitBoard knows about."
-      }
+      detail={imported.length > 0 ? imported.map((source) => source.label).join(" · ") : ""}
       status={imported.length > 0 ? `${imported.length} added` : "None"}
       state={imported.length > 0 ? "available" : "off"}
     />
@@ -213,9 +198,7 @@ export function DataSourceStatusPanel({
           <SourceRow
             icon="clock"
             name="Sleep records"
-            detail={
-              localUnavailable ? sleepSources.message : "None yet. Log a night or import a file."
-            }
+            detail={localUnavailable ? sleepSources.message : ""}
             status={localUnavailable ? "Unavailable" : "Empty"}
             state={localUnavailable ? "error" : "off"}
           />

@@ -62,9 +62,9 @@ internal fun TaskListScreen(
         onDone(taskId, done)
     }
     ScreenColumn {
-        ScreenHeader("Plan", "Tasks", "Tick off what is done. Add tasks and accept times on your computer.")
+        ScreenHeader("Tasks")
         if (state.settings.dataMode == DataMode.FIXTURE || !connected) {
-            InfoStrip("Your tasks appear here once this phone is connected to your server, in Settings.")
+            InfoStrip("Your tasks come from your server. Connect it in Settings.")
             return@ScreenColumn
         }
         companion.error?.let { InfoStrip(it) }

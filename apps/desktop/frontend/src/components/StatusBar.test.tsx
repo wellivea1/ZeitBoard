@@ -41,8 +41,7 @@ describe("the status the owner reports", () => {
     install({ GetReportedStatus: async () => nothing, ReportStatus });
     render(<StatusBar />);
 
-    expect(await screen.findByText(/Nothing set/)).toBeVisible();
-    const share = screen.getByLabelText("Let my share links show the next one");
+    const share = await screen.findByLabelText("Show it on my share links");
     expect(share).not.toBeChecked();
     fireEvent.click(screen.getByRole("button", { name: "Trying to sleep" }));
 
@@ -56,9 +55,9 @@ describe("the status the owner reports", () => {
     const said = await screen.findByRole("status");
     expect(said).toHaveTextContent("Trying to sleep");
     expect(said).toHaveTextContent("Set Sat 3:00 AM, until Sat 1:00 PM.");
-    expect(said).toHaveTextContent("Only your own devices show it.");
-    // Where it has got to is said, not assumed.
-    expect(said).toHaveTextContent("Not yet on your server");
+    expect(said).not.toHaveTextContent("share links");
+    // That it has not got there is said, not assumed.
+    expect(said).toHaveTextContent("It has not reached your server yet.");
     expect(screen.getByRole("button", { name: "Trying to sleep" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -71,9 +70,9 @@ describe("the status the owner reports", () => {
     install({ GetReportedStatus: async () => nothing, ReportStatus, ClearReportedStatus });
     render(<StatusBar />);
 
-    fireEvent.click(await screen.findByLabelText("Let my share links show the next one"));
+    fireEvent.click(await screen.findByLabelText("Show it on my share links"));
     // And for how long, where the usual length is wrong for this one.
-    const lasting = screen.getByLabelText("How long the next one lasts");
+    const lasting = screen.getByLabelText("Lasts");
     expect(lasting).toHaveValue("0");
     fireEvent.change(lasting, { target: { value: "60" } });
     fireEvent.click(screen.getByRole("button", { name: "Do not disturb" }));
@@ -85,16 +84,12 @@ describe("the status the owner reports", () => {
       }),
     );
     // Both choices were for that report, and go back to the usual ones.
-    await waitFor(() =>
-      expect(screen.getByLabelText("How long the next one lasts")).toHaveValue("0"),
-    );
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "The links you allowed may show it. It has reached your server.",
-    );
+    await waitFor(() => expect(screen.getByLabelText("Lasts")).toHaveValue("0"));
+    expect(await screen.findByRole("status")).toHaveTextContent("Your share links may show it.");
 
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     await waitFor(() => expect(ClearReportedStatus).toHaveBeenCalled());
-    expect(await screen.findByText(/Nothing set/)).toBeVisible();
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
     expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
   });
 

@@ -21,8 +21,7 @@ function Yours({ choice, automatic }: { choice: TestedChoice | undefined; automa
   if (!choice) {
     return (
       <p>
-        <strong>What you have chosen has not been tested.</strong> It may do as well as these, or
-        not.
+        <strong>What you have chosen has not been tested.</strong>
       </p>
     );
   }
@@ -37,11 +36,10 @@ function Yours({ choice, automatic }: { choice: TestedChoice | undefined; automa
   );
 }
 
-/**
- * The "?" of the assistant, in its panel and in Settings: which model and level
- * did well when tested, for whoever would rather not find out by trying.
- */
-export function AssistantAdvice({
+export const adviceTitle = "Choosing a model and a level";
+
+/** Which model and level did well when tested, for whoever would rather not find out by trying. */
+export function AdviceText({
   model,
   reasoning,
 }: {
@@ -51,8 +49,8 @@ export function AssistantAdvice({
 }) {
   const yours = model ? testedChoice(model, reasoning || automaticLevel) : undefined;
   return (
-    <HelpNote label="Choosing a model and a level">
-      <h2>Choosing a model and a level</h2>
+    <>
+      <h2>{adviceTitle}</h2>
       {model && <Yours choice={yours} automatic={!reasoning} />}
       <table>
         <thead>
@@ -75,18 +73,23 @@ export function AssistantAdvice({
         </tbody>
       </table>
       <p>
-        A level is how hard the model thinks first. Higher ones take longer and use more of your
-        plan. On these questions they were no better, so go up only for a question it got wrong.
-      </p>
-      <p>
-        Figures are the day strips, task lists and drawings in an answer. All of these models can
-        make them. For answers in words only, turn them off in{" "}
+        Higher levels take longer and use more of your plan. Figures are the day strips, task lists
+        and drawings in an answer. The model is chosen, and figures turned off, in{" "}
         <a href="#/settings/sync">Settings › Sync</a>.
       </p>
-      <p className="help-source">
-        Tested on {testedDay} with questions about made-up days, and every answer was read. High and
-        Max were asked only the hardest six.
-      </p>
+      <p className="help-source">Tested on {testedDay}, on made-up days.</p>
+    </>
+  );
+}
+
+/** The same behind a "?", beside the choice in Settings. */
+export function AssistantAdvice(choice: {
+  model: string | undefined;
+  reasoning: string | undefined;
+}) {
+  return (
+    <HelpNote label={adviceTitle}>
+      <AdviceText {...choice} />
     </HelpNote>
   );
 }

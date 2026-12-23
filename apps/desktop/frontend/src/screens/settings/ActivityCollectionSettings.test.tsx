@@ -121,7 +121,7 @@ it("offers to read sleep and wake from Windows once activity is on", async () =>
   });
   const { unmount } = render(<ActivityCollectionSettings />);
   const card = await screen.findByRole("region", { name: "Sleep and wake from Windows" });
-  expect(card).toHaveTextContent("ZeitBoard can read those times and nothing else Windows logs");
+  expect(card).toHaveTextContent(/slept, woke, shut down and started, and nothing else/);
   expect(screen.getByRole("button", { name: "Read sleep and wake from Windows" })).toBeDisabled();
   expect(card).toHaveTextContent("Turn on desktop activity first.");
   unmount();

@@ -85,7 +85,7 @@ export function MedicationQuickTaps({
     return (
       <p className="plan-empty">
         {available
-          ? "Add a medication, and its doses are recorded here with one tap."
+          ? "No medications yet."
           : "Doses are recorded in the ZeitBoard app, not in a preview."}
       </p>
     );

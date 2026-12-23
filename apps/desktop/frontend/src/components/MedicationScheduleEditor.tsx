@@ -109,10 +109,6 @@ export function MedicationScheduleEditor({
         </button>
       </header>
 
-      <p className="medication-schedule-boundary">
-        ZeitBoard keeps the times you enter. It never works out or suggests when to take anything.
-      </p>
-
       <form onSubmit={submit}>
         <label>
           <span>How it is taken</span>
@@ -141,7 +137,6 @@ export function MedicationScheduleEditor({
                   setDraft((current) => ({ ...current, zoneId: event.target.value }))
                 }
               />
-              <small>The times stay on this zone's clock when its clocks change.</small>
             </label>
 
             <fieldset className="medication-clock-editor">
@@ -260,10 +255,7 @@ export function MedicationScheduleEditor({
                 }))
               }
             />
-            <span>
-              Remind me at these times, even while I am likely to be asleep. The notification reads
-              “Reminder you set: {medication.label}.”
-            </span>
+            <span>Remind me at these times, even while I am likely to be asleep</span>
           </label>
         )}
 
@@ -278,7 +270,6 @@ export function MedicationScheduleEditor({
               setDraft((current) => ({ ...current, clinicianRule: event.target.value }))
             }
           />
-          <small>Shown back to you as you type it. ZeitBoard does nothing with it.</small>
         </label>
 
         {validationError && <p className="medication-schedule-validation">{validationError}</p>}

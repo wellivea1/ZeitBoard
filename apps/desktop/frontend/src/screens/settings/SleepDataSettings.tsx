@@ -26,16 +26,12 @@ export function SleepDataSettings({
     <section className="settings-section data-controls-panel">
       <div className="data-control-intro">
         <h2>Your sleep data</h2>
-        <p className="settings-copy">
-          Keep a copy, or delete everything. Deleting cannot be undone. With sync on, the next sync
-          also deletes the server&apos;s copy and tells your other devices to delete theirs.
-        </p>
       </div>
       <div className="data-control-grid">
         <section className="data-control-card" aria-labelledby="sleep-export-title">
           <div>
             <h3 id="sleep-export-title">Export sleep data</h3>
-            <p>A JSON file with every night and correction, to keep as a backup or import later.</p>
+            <p>Every night and correction, as a JSON file.</p>
           </div>
           <button className="button secondary" type="button" onClick={onExport} disabled={busy}>
             Export sleep data
@@ -72,12 +68,12 @@ export function SleepDataSettings({
           <div>
             <h3 id="sleep-delete-title">Delete all sleep data</h3>
             <p>
-              Deletes every night, nap and correction on this computer. To leave a single night out
-              of the forecast, use Leave out in Log instead.
+              Deletes every night, nap and correction, here, on your server and on your other
+              devices. This cannot be undone.
             </p>
           </div>
           <label htmlFor="delete-all-sleep-data">
-            Type DELETE to delete all sleep data on this computer
+            Type DELETE to confirm
             <input
               id="delete-all-sleep-data"
               type="text"

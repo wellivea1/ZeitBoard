@@ -603,6 +603,11 @@ The backend/safety contract is §4.6 — implement it, not just the visible chat
 
 ### 4.3 Assistant panel anatomy (exact)
 
+> **Replaced for the desktop by [ADR-0085](decisions/0085-screens-say-only-what-is-needed.md)
+> (2026-12-23).** The panel is its name, the conversation and one message box with one menu. The tabs, the
+> backend indicator, the Approvals link and the disclaimer line below are gone, and a suggested time is one
+> row.
+
 ```
 ┌ Assistant rail (width --rail-right 360px, full height) ──────────────┐
 │ Header (height 52, padding 0 s16, border-bottom 1px --line):         │

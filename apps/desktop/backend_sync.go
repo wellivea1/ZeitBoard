@@ -852,6 +852,8 @@ type BackendProposalDTO struct {
 	Status        string   `json:"status"`
 	Title         string   `json:"title"`
 	Window        string   `json:"window"`
+	StartAt       string   `json:"startAt,omitempty"`
+	EndAt         string   `json:"endAt,omitempty"`
 	Confidence    string   `json:"confidence"`
 	ReasonLabels  []string `json:"reasonLabels"`
 	Answer        string   `json:"answer,omitempty"`
@@ -1077,6 +1079,7 @@ func backendProposalDTO(record backendProposalRecord, titles map[string]string) 
 	item := payload.ScheduleProposals.Proposals[0]
 	dto.Title = suggestionTitle(titles[item.TaskID])
 	dto.Window = civilWindow(item.StartAt, item.EndAt, item.ZoneID)
+	dto.StartAt, dto.EndAt = item.StartAt.UTC().Format(time.RFC3339), item.EndAt.UTC().Format(time.RFC3339)
 	dto.Confidence = titleConfidence(item.Confidence.Level)
 	dto.ReasonLabels = reasonLabels(item.ExplanationCodes)
 	return dto

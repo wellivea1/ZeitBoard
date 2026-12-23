@@ -17,26 +17,25 @@ const sample = (clock: Clock) => timeOfDay(15, 40, clock);
 interface Choice {
   preference: ClockPreference;
   title: string;
-  hint: string;
 }
 
 const FIXED_CHOICES: Choice[] = [
-  { preference: "12", title: "12-hour", hint: "With AM and PM." },
-  { preference: "24", title: "24-hour", hint: "From 00:00 to 23:59." },
+  { preference: "12", title: "12-hour" },
+  { preference: "24", title: "24-hour" },
 ];
 
 // What following the computer means: Windows' regional format, which only
 // Windows has for ZeitBoard to read; outside the desktop, the browser's
 // language; elsewhere nothing, so it is the clock ZeitBoard writes until
 // another is chosen.
-function systemChoice({ platform, system }: ClockSetting): Choice {
-  const [title, hint] =
+function systemChoice({ platform }: ClockSetting): Choice {
+  const title =
     platform === "windows"
-      ? ["As Windows does", `Follows the regional format, now the ${system}-hour clock.`]
+      ? "As Windows does"
       : platform === ""
-        ? ["As this browser does", `Follows its language, now the ${system}-hour clock.`]
-        : ["ZeitBoard's default", `The ${system}-hour clock, until you choose another.`];
-  return { preference: "system", title, hint };
+        ? "As this browser does"
+        : "ZeitBoard's default";
+  return { preference: "system", title };
 }
 
 export function ClockSettings() {
@@ -87,9 +86,6 @@ export function ClockSettings() {
     <section className="settings-section" aria-labelledby="clock-title">
       <div>
         <h2 id="clock-title">Clock</h2>
-        <p className="settings-copy">
-          How times are written, here and in reports. Your phone uses the same choice.
-        </p>
       </div>
       {setting && (
         <fieldset className="clock-picker" disabled={busy}>
@@ -115,7 +111,6 @@ export function ClockSettings() {
                     {sample(clock)}
                   </span>
                   <strong>{choice.title}</strong>
-                  <small>{choice.hint}</small>
                 </label>
               );
             })}

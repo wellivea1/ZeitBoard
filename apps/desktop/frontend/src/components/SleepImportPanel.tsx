@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Notice } from "./Notice";
 import { downloadBlankSleepLog } from "../data/blankSleepLog";
 
 import {
@@ -247,17 +246,6 @@ export function SleepImportPanel({
       <div className="data-source-section-heading sleep-import-heading">
         <h2 id="sleep-import-title">Import sleep</h2>
       </div>
-      <Notice id="import.how">
-        <p>
-          A JSON or CSV file in ZeitBoard&apos;s format. You see what it holds before anything is
-          saved, and nothing is imported while any row needs fixing.
-        </p>
-        <p>
-          To bring in a paper chart, copy it into the CSV template. In each row, change{" "}
-          <code>needs_review</code> to <code>confirmed_sleep</code>, or to{" "}
-          <code>confirmed_no_observation</code> for a night with nothing written.
-        </p>
-      </Notice>
       <div className="sleep-import-controls">
         {nativeImportAvailable ? (
           <button
@@ -312,6 +300,14 @@ export function SleepImportPanel({
               : "Import"}
         </button>
       </div>
+      <details className="settings-more fold">
+        <summary>From a paper chart</summary>
+        <p className="settings-copy">
+          Copy it into the CSV template. In each row, change <code>needs_review</code> to{" "}
+          <code>confirmed_sleep</code>, or to <code>confirmed_no_observation</code> for a night with
+          nothing written.
+        </p>
+      </details>
       {error && (
         <p className="form-error" role="alert">
           {error}

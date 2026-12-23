@@ -56,7 +56,7 @@ describe("ActivityExportPanel", () => {
     });
     render(<ActivityExportPanel />);
 
-    expect(screen.getByText(/keeps only when each activity happened, to the minute/)).toBeVisible();
+    expect(screen.getByText(/keeps only the times.*nothing of what you searched/)).toBeVisible();
     fireEvent.click(await screen.findByRole("button", { name: "Choose an export" }));
 
     const counts = await screen.findByLabelText("What the export holds");
@@ -69,7 +69,7 @@ describe("ActivityExportPanel", () => {
     expect(importExport).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Keep these times" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("Kept. Only the times were saved.");
+    expect(await screen.findByRole("status")).toHaveTextContent("Kept.");
     expect(importExport).toHaveBeenCalledWith({ token: "activity_export_01" });
     expect(
       screen.getByText(/minutes with activity, from Aug 31, 2026 to Sep 13, 2026/),

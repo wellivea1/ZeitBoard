@@ -1,10 +1,10 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
-import { estimateSourceLabel } from "../data/estimateStatus";
+import { sampleDataLabel } from "../data/estimateStatus";
 import { Diary, Doses, NeedsYou } from "../components/HomeColumns";
+import { ForecastHelp } from "../components/ForecastHelp";
 import { HomeSetup } from "../components/HomeSetup";
 import { HomeSharing } from "../components/HomeSharing";
 import { HomeSetupGuide } from "../components/HomeSetupGuide";
-import { Notice } from "../components/Notice";
 import { OutlookPanel } from "../components/OutlookPanel";
 import { QuickLogBar } from "../components/QuickLogBar";
 import { StatusBar } from "../components/StatusBar";
@@ -146,15 +146,11 @@ export function HomeScreen() {
           {hasEstimate && overview.freshness.trusted && overview.forecastNote && (
             <p className="lead-note">{overview.forecastNote}</p>
           )}
-          <p className="lead-meta">
-            <span className="sync-dot" data-mode={mode} aria-hidden="true" />
-            <span>{estimateSourceLabel(mode, hasEstimate)}</span>
-            {hasEstimate && overview.freshness.trusted && (
-              <span>{overview.freshness.ageLabel}</span>
-            )}
+          <div className="lead-meta">
+            {mode === "fixture" && <span>{sampleDataLabel}</span>}
             {hasEstimate && <span>Moving {overview.drift.label}</span>}
-            {hasEstimate && <a href="#/rhythm">How this is worked out</a>}
-          </p>
+            {hasEstimate && <ForecastHelp />}
+          </div>
         </div>
         {/* The preview records nothing, and a title over nothing says less
             than no title. */}
@@ -184,16 +180,6 @@ export function HomeScreen() {
               onLog={medications.log}
             />
           </section>
-          <Notice id="home.estimate">
-            <p>
-              This is worked out from the sleep you record. It does not measure your body clock.
-            </p>
-            <p>
-              The times are ranges, and sleep falls inside them about four times in five. The wider
-              the range, the less sure the forecast. It is only as good as your latest records.
-            </p>
-            <p>Your records stay on this computer, and on your own server if you connect one.</p>
-          </Notice>
           <HomeSharing freshness={overview.freshness} />
         </>
       ) : loading ? null : overview.status === "unavailable" ? (
@@ -211,7 +197,6 @@ function HomeRecovery() {
       <h2 id="recovery-title" className="section-title">
         Your rhythm is not available yet
       </h2>
-      <p>Your saved records have not been changed. This retries by itself, or try now.</p>
       <div className="page-actions">
         {/* Recovery sits with the failure; the view already refreshes on
             focus, on new records and every minute. */}

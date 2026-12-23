@@ -35,13 +35,8 @@ export function HomeSetupGuide() {
     fallback: () => [],
   });
   if (!steps || steps.length === 0 || steps.every((step) => step.done)) return null;
-  const done = steps.filter((step) => step.done).length;
   return (
     <Notice id="home.setup" className="home-setup-guide">
-      <p>
-        <span className="count">{done}</span> of {steps.length} done. Each is optional, and each
-        lets Home say more.
-      </p>
       <ol className="home-ways">
         {steps.map((step, index) => (
           <SetupStepEntry key={step.id} step={step} index={index} />

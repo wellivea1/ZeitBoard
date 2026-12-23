@@ -32,7 +32,6 @@ describe("LocalAgentSettings", () => {
       "role",
       "status",
     );
-    expect(screen.getByText(/a key that changes every time ZeitBoard starts/)).toBeInTheDocument();
     expect(screen.queryByText(/token/i)).not.toBeInTheDocument();
   });
 

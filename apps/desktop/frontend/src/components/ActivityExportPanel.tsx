@@ -14,7 +14,6 @@ import {
 import { useLoaded } from "../state/useLoaded";
 import { appLocale } from "../utils/appLocale";
 import { ConfirmDelete } from "./ConfirmDelete";
-import { Notice } from "./Notice";
 
 // Data Sources: bring in when a Google account was used, from a Takeout export
 // the person chose (ADR-0059). What is read is said before anything is chosen,
@@ -125,7 +124,7 @@ export function ActivityExportPanel() {
       async () => {
         loaded.set(await importActivityExport(token));
         setPreview(null);
-        setStatus("Kept. Only the times were saved.");
+        setStatus("Kept.");
         notifyAccountActivityChanged();
       },
       "The activity could not be kept.",
@@ -151,24 +150,17 @@ export function ActivityExportPanel() {
       <div className="data-source-section-heading">
         <h2 id="activity-export-title">Import Google activity</h2>
       </div>
-      <div className="activity-export-disclosure">
-        <p>
-          From a Google Takeout export, ZeitBoard keeps only when each activity happened, to the
-          minute. What you searched, watched or visited is passed over as the file is read and is
-          never stored.
-        </p>
-        <p>
-          The times stay on this computer. They are not synced or shared, and no assistant sees
-          them. Long gaps in them are shown as suggested nights beside the ones you record, and
-          change nothing else.
-        </p>
-      </div>
-      <Notice id="import.activity">
-        <p>
+      <p className="activity-export-disclosure">
+        Long gaps suggest nights you did not record. ZeitBoard keeps only the times, on this
+        computer, and nothing of what you searched, watched or visited.
+      </p>
+      <details className="settings-more fold">
+        <summary>How to get the file</summary>
+        <p className="settings-copy">
           In Google Takeout, select My Activity, open its formats and choose JSON. Then choose the
           .zip Takeout sends you here, or a MyActivity.json file from inside it.
         </p>
-      </Notice>
+      </details>
       {activity?.imported && !removing && (
         <KeptActivity activity={activity} busy={busy !== null} onRemove={() => setRemoving(true)} />
       )}

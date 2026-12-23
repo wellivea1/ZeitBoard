@@ -46,8 +46,6 @@ const response = {
   fixtureMode: false,
   disclaimer:
     "Medication timing shown here is user-entered or derived context, not medical advice.",
-  interactionDisclaimer:
-    "ZeitBoard records what you enter. It does not check medication interactions; ask a pharmacist or clinician.",
   reminderStatus: "disabled",
   reminderMessage: "Desktop reminders are off. Enable them only on a clock schedule you entered.",
   updatedLabel: "Updated Jul 22, 8:00 AM",
@@ -118,13 +116,14 @@ describe("MedicationsScreen", () => {
   it("shows an honest disabled workspace without a desktop service", async () => {
     render(<MedicationsScreen />);
 
-    expect(await screen.findByText("Preview")).toBeInTheDocument();
-    expect(screen.queryByText(/sample preview/i)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Export medications" })).toBeDisabled();
-    // The boundary is a note until closed: it still says interactions are not checked.
     expect(
-      screen.getByRole("complementary", { name: "What ZeitBoard does with medications" }),
-    ).toHaveTextContent(/does not check medication interactions/);
+      await screen.findByText("Doses are recorded in the ZeitBoard app, not in a preview."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Export medications" })).toBeDisabled();
+    // Said where a medication is added, because someone may count on it.
+    expect(screen.getByRole("form", { name: "Add medication" })).toHaveTextContent(
+      "ZeitBoard does not check doses, or medications against each other.",
+    );
   });
 
   // The everyday case is one tap: this medication, now, taken or skipped.
@@ -325,7 +324,7 @@ describe("MedicationsScreen", () => {
     expect(await screen.findByText(/Started Jun 20/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^Edit Evening record$/ }));
     const editor = screen.getByRole("region", { name: "Edit medication" });
-    expect(within(editor).getByText(/does not show what caused a change/)).toBeInTheDocument();
+    expect(within(editor).getByText(/your sleep before and after/)).toBeInTheDocument();
     fireEvent.change(within(editor).getByLabelText("Date and time"), {
       target: { value: "2026-06-21T02:30" },
     });

@@ -107,7 +107,6 @@ export function MedicationHistory({
       ) : total === 0 ? (
         <div className="medication-history-empty">
           <strong>No doses recorded yet</strong>
-          <p>Each dose you record shows here, beside when you woke and slept.</p>
         </div>
       ) : (
         <>

@@ -62,7 +62,6 @@ export function MedicationFeasibility({
       {scheduled.length === 0 ? (
         <div className="medication-feasibility-empty">
           <strong>No medication has set times yet</strong>
-          <p>Use Schedule on a medication to see its times beside your likely sleep.</p>
         </div>
       ) : (
         <div className="medication-feasibility-list">

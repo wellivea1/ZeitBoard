@@ -189,9 +189,6 @@ function OutlookTimeline({ data }: { data: OutlookData }) {
         <span data-presence="asleep">Asleep</span>
         {data.reaching.length > 0 && <span data-legend="reach">Reachable</span>}
         {placedEvents.length > 0 && <span data-legend="event">Event</span>}
-        <small>
-          {data.awakeLabel} likely awake · {data.uncertainLabel} could go either way
-        </small>
       </figcaption>
     </figure>
   );
@@ -208,7 +205,7 @@ function OutlookNotice({ data }: { data: OutlookData }) {
       ? "The next three days could not be read"
       : "Not enough history to look ahead yet";
   const detail = withheld
-    ? "A forecast starts from where you are in the cycle. Record your last sleep or waking and it returns."
+    ? "Record your latest sleep and they return."
     : unavailable
       ? (data.withheldMessage ?? "Nothing saved has changed.")
       : (data.refusal?.message ?? data.freshness.explanation);

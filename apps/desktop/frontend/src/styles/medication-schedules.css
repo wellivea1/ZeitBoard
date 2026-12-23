@@ -327,15 +327,6 @@
   text-transform: uppercase;
 }
 
-.medication-schedule-boundary {
-  margin: 0 0 var(--space-3);
-  padding: var(--space-2) 0;
-  color: var(--muted);
-  border-block: 1px solid var(--divider);
-  font-size: var(--type-label);
-  line-height: 1.45;
-}
-
 .medication-schedule-editor form {
   display: grid;
   gap: var(--space-3);

@@ -138,7 +138,7 @@ export function SleepLogPanel() {
       };
       await correctSleepEntry(correction);
       notifySleepDataChanged();
-      setStatusMessage("Correction saved. The original stays in its history.");
+      setStatusMessage("Correction saved.");
       setEditingId(null);
     } catch (error) {
       setEditError(error instanceof Error ? error.message : "The correction could not be saved.");
@@ -154,7 +154,7 @@ export function SleepLogPanel() {
     try {
       await undoSleepCorrection(entry.observationId, entry.reviewToken);
       notifySleepDataChanged();
-      setStatusMessage("Edit undone. It stays in the night's history.");
+      setStatusMessage("Edit undone.");
     } catch (error) {
       setFormError(error instanceof Error ? error.message : "The edit could not be undone.");
     } finally {
@@ -242,7 +242,6 @@ export function SleepLogPanel() {
             Sleep log
             {total > 0 && <span className="count">{total}</span>}
           </h2>
-          <small>Edits keep the original. Delete removes a night for good.</small>
         </div>
         {loadedEntries === undefined ? (
           <Loading />
@@ -259,19 +258,6 @@ export function SleepLogPanel() {
         ) : total === 0 ? (
           <div className="sleep-log-empty">
             <h2>No sleep recorded yet</h2>
-            <p>
-              Use the buttons above when you go to sleep and wake up, or{" "}
-              <button
-                className="text-link"
-                type="button"
-                onClick={() => {
-                  if (addRef.current) addRef.current.open = true;
-                }}
-              >
-                add a past night
-              </button>
-              . Forecasts start once there are enough nights.
-            </p>
           </div>
         ) : (
           <>

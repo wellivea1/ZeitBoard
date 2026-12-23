@@ -102,10 +102,7 @@ export function ShareLinkForm({
         submit();
       }}
     >
-      <div>
-        <p className="section-kicker">New link</p>
-        <h3 id="sharing-create-title">Share when you are awake</h3>
-      </div>
+      <h3 id="sharing-create-title">Make a link</h3>
 
       {data.disclosure && (
         <p className="sharing-disclosure" role="note">
@@ -114,7 +111,7 @@ export function ShareLinkForm({
       )}
 
       <label>
-        <span>Name (kept on your own server; the link never shows it)</span>
+        <span>Name, for you alone</span>
         <input
           value={form.label}
           onChange={(event) => setForm({ ...form, label: event.target.value })}
@@ -124,7 +121,7 @@ export function ShareLinkForm({
       </label>
 
       <label>
-        <span>Passcode (at least {data.minPasscodeLength} characters, required)</span>
+        <span>Passcode, of {data.minPasscodeLength} characters or more</span>
         <input
           type="password"
           value={form.passcode}
@@ -136,7 +133,7 @@ export function ShareLinkForm({
       </label>
 
       <label>
-        <span>Expires after (days, at most {data.maxDays})</span>
+        <span>Days until it ends</span>
         <input
           type="number"
           min={1}
@@ -170,7 +167,7 @@ export function ShareLinkForm({
               })
             }
           />
-          <span>Ask you for a time (you decide each one)</span>
+          <span>Ask you for a time</span>
         </label>
         <label>
           <input
@@ -179,7 +176,7 @@ export function ShareLinkForm({
             disabled={!form.allowRequests}
             onChange={(event) => setForm({ ...form, allowMessages: event.target.checked })}
           />
-          <span>Write to you about a time they asked for (plain text, until you answer)</span>
+          <span>Write to you about a time they asked for</span>
         </label>
         <label className="sharing-grant-described">
           <input
@@ -190,9 +187,8 @@ export function ShareLinkForm({
           <span>
             See the doses you log as skipped
             <small>
-              They learn that you take a medication on a schedule, and when you logged a dose as
-              skipped in the last three days: the times only, never which medication. A dose you did
-              not log is not shown.
+              They learn that you take a medication, and when you skipped a dose in the last three
+              days. Never which one.
             </small>
           </span>
         </label>
@@ -212,11 +208,14 @@ export function ShareLinkForm({
               ))}
             </select>
             <small>
-              {statusLevels.find((level) => level.level === form.reportedStatus)?.detail} You can
-              change this later, and each report can still be kept to yourself.
+              {statusLevels.find((level) => level.level === form.reportedStatus)?.detail}
             </small>
           </span>
         </label>
+        <p className="sharing-never">
+          Never shown: your medications by name, diagnoses, notes, calendar, where you are, or what
+          you do on this computer.
+        </p>
       </fieldset>
 
       <button className="button primary" type="submit" disabled={busy}>

@@ -42,12 +42,9 @@ function SyncedProposalCard({
         <h3>{proposal.title}</h3>
       </div>
       <p className="proposal-change">
-        <strong>{proposal.window}</strong>
+        <strong>{blockWording(proposal.startAt, proposal.endAt, proposal.window)}</strong>
         {proposal.answer && <small>{proposal.answer}</small>}
       </p>
-      {proposal.reasonLabels.length > 0 && (
-        <p className="proposal-reasons">{proposal.reasonLabels.join(" · ")}</p>
-      )}
       <p className="proposal-meta">
         {proposal.createdLabel} · {proposal.expiresLabel}
       </p>
@@ -109,7 +106,7 @@ function QueueErrors() {
       ))}
       {unchecked.length > 0 && (
         <p className="plan-empty" role="status">
-          {unchecked.join(" ")} Anything waiting there appears here once it answers.
+          {unchecked.join(" ")}
         </p>
       )}
     </>
@@ -222,9 +219,7 @@ export function DecisionQueue() {
       {(local.pending.length > 0 || local.unplaced.length > 0) && <PlanningPaceControl />}
       {!summary.ready && <p role="status">Loading…</p>}
       {summary.ready && loaded === 0 && !summary.incomplete && (
-        <p className="plan-empty">
-          Nothing is waiting for you. New tasks get a suggested time here.
-        </p>
+        <p className="plan-empty">Nothing is waiting for you.</p>
       )}
       {loaded > 0 && (
         <div className="proposal-stack">
@@ -316,7 +311,6 @@ export function DecisionHistory() {
   return (
     <details className="decision-history">
       <summary>Past decisions {summary.ready && <span className="count">{total}</span>}</summary>
-      <p className="plan-empty">You can undo what you decided on this computer.</p>
       <div className="approval-decision-list">
         {local.decided.map((proposal) => (
           <div key={`local-${proposal.id}`}>

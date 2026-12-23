@@ -170,7 +170,6 @@ export function MedicationClinicalReport({ available }: { available: boolean }) 
       <header className="medication-report-heading">
         <div>
           <h2 id="medication-report-title">Report for your clinician</h2>
-          <p>Your sleep, and what you choose to show beside it, to print or save.</p>
         </div>
         <button
           className="button secondary compact"

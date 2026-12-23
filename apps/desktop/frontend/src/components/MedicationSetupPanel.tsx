@@ -124,10 +124,7 @@ function MedicationEditor({
               onChange={(event) => onChange({ ...medication, startedZoneId: event.target.value })}
             />
           </label>
-          <small>
-            Used in a report, to show your sleep before and after. That does not show what caused a
-            change.
-          </small>
+          <small>For a report: your sleep before and after.</small>
           {medication.startedLocal && (
             <button
               className="text-button"
@@ -227,9 +224,7 @@ export function MedicationSetupPanel({
           </h2>
         </div>
         {medications.length === 0 ? (
-          <p className="medication-rail-empty">
-            None yet. Name one below. The name stays on your own devices and server.
-          </p>
+          <p className="medication-rail-empty">None yet.</p>
         ) : (
           <div className="medication-definition-list">
             {medications.map((medication) => (
@@ -238,7 +233,7 @@ export function MedicationSetupPanel({
                   <strong>{medication.label}</strong>
                   <span>{medication.active ? "Active" : "Archived"}</span>
                 </div>
-                <p>{medication.detailLabel}</p>
+                {medication.detailLabel && <p>{medication.detailLabel}</p>}
                 <small>
                   {medication.schedule?.summary ?? "No set times"} · {medication.eventCount}{" "}
                   {medication.eventCount === 1 ? "dose recorded" : "doses recorded"}
@@ -387,10 +382,8 @@ export function MedicationSetupPanel({
               />
             </label>
           </div>
-          <small>
-            The name is kept on this computer, and on your own server if you connect one. ZeitBoard
-            works nothing out from it.
-          </small>
+          {/* Said where one is added, because someone may count on it. */}
+          <small>ZeitBoard does not check doses, or medications against each other.</small>
           <button
             className="button primary compact"
             type="submit"

@@ -218,7 +218,7 @@ describe("SleepLogPanel", () => {
     expect(screen.getAllByRole("button", { name: /^Undo the last edit/ })).toHaveLength(1);
 
     fireEvent.click(undo);
-    expect(await screen.findByText("Edit undone. It stays in the night's history.")).toBeVisible();
+    expect(await screen.findByText("Edit undone.")).toBeVisible();
     expect(undone).toEqual([
       { observationId: "observation_1", reviewToken: "synthetic-review-token-1" },
     ]);

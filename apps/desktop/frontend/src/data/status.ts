@@ -158,16 +158,9 @@ export async function saveStatusSettings(
   return result;
 }
 
-/** Where a report has got to, in the owner's words. */
+/** What the owner should know of a report that has not got where it is shown. */
 export function deliveryWords(status: ReportedStatus): string {
-  switch (status.delivery) {
-    case "server":
-      return "It has reached your server.";
-    case "waiting":
-      return "Not yet on your server; it is sent at the next sync.";
-    default:
-      return "Sync is off, so it stays on this computer.";
-  }
+  return status.delivery === "waiting" ? "It has not reached your server yet." : "";
 }
 
 /**

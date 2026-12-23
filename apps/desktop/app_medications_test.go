@@ -173,9 +173,6 @@ func TestMedicationLoggingRemainsUsableWithoutAnEstimate(t *testing.T) {
 	if dose := doseHistory(t, app)[0]; logged.EstimateStatus != "empty" || dose.WakeRelation != "No waking recorded before it" || dose.SleepRelationKind != "unavailable" {
 		t.Fatalf("no-estimate medications = %#v", logged)
 	}
-	if !strings.Contains(logged.InteractionDisclaimer, "does not check medication interactions") {
-		t.Fatalf("interaction disclaimer = %q", logged.InteractionDisclaimer)
-	}
 }
 
 func TestMedicationLoggingRejectsFutureAndAdviceLikeInputs(t *testing.T) {

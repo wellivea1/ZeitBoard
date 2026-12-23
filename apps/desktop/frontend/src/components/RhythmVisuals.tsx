@@ -153,7 +153,6 @@ export function ActogramPanel({
     <section className="rhythm-visual-surface actogram-panel" aria-labelledby="actogram-title">
       <div className="panel-heading actogram-heading">
         <div>
-          <p className="section-kicker">Actogram</p>
           <h2 id="actogram-title">Your sleep, night by night</h2>
         </div>
         {hasForecast && (
@@ -222,7 +221,6 @@ export function ActogramPanel({
             ))}
           </span>
         )}
-        {hasForecast && <p>Each forecast sleep is a range, and the range grows with distance.</p>}
         {hiddenMarkerCount > 0 && (
           <p className="actogram-marker-note">
             {hiddenMarkerCount} {hiddenMarkerCount === 1 ? "disruption is" : "disruptions are"}{" "}
@@ -470,7 +468,6 @@ export function DriftPanel({ drift }: { drift: RhythmDrift }) {
         <span>
           <i className="legend-band" /> Usual spread
         </span>
-        <p>The hours run on past midnight, so the trend stays one line.</p>
       </div>
 
       <table className="sr-table">

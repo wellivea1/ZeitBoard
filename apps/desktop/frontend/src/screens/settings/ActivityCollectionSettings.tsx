@@ -88,10 +88,7 @@ function ActivityRecordsCard({
   return (
     <section className="data-control-card" aria-label="What has been recorded">
       <h3>What has been recorded</h3>
-      <p>
-        Stopping keeps it. Deleting it also stops recording. An exported file says exactly when this
-        computer was in use, so keep it private.
-      </p>
+      <p>An exported file shows exactly when this computer was in use.</p>
       <button
         type="button"
         className="button secondary"
@@ -138,9 +135,8 @@ function PowerLogCard({
     <section className="data-control-card" aria-label="Sleep and wake from Windows">
       <h3>Sleep and wake from Windows</h3>
       <p>
-        Windows notes when this computer goes to sleep, wakes, shuts down and starts, and keeps
-        those notes for months. ZeitBoard can read those times and nothing else Windows logs,
-        including for the hours it was closed and the months before it was installed.
+        From Windows&apos; own log, going back months: when this computer slept, woke, shut down and
+        started, and nothing else.
       </p>
       <dl className="sync-status-list">
         <div>
@@ -252,20 +248,9 @@ export function ActivityCollectionSettings() {
       <div className="data-control-intro">
         <h2 id="activity-heading">Desktop activity</h2>
         <p className="settings-copy">
-          {status?.supported !== false && "Off unless you turn it on. "}Records only when this
-          computer is active, idle or locked: never keystrokes, window titles, screenshots or
-          browsing. It stays on this computer, and does not change your forecast or your plans.
+          Records only when this computer is active, idle or locked, while ZeitBoard runs. It never
+          leaves this computer.
         </p>
-        <details className="settings-more fold">
-          <summary>When it runs</summary>
-          <p className="settings-copy">
-            Once started, it records while ZeitBoard runs, with its window open or hidden, and goes
-            on when ZeitBoard is opened again. It records nothing while the computer is asleep or
-            ZeitBoard is closed.
-            {status?.powerLog.supported &&
-              " With sleep and wake read from Windows, the times Windows noted while ZeitBoard was closed are read when it runs again."}
-          </p>
-        </details>
       </div>
       <div className="data-control-grid">
         <section className="data-control-card" aria-label="Recording">

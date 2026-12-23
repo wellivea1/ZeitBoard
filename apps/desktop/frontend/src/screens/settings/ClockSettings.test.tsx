@@ -51,7 +51,6 @@ describe("ClockSettings", () => {
     const windows = await screen.findByRole("radio", { name: /As Windows does/ });
     expect(windows).toBeChecked();
     expect(windows.closest("label")).toHaveTextContent("15:40");
-    expect(windows.closest("label")).toHaveTextContent("now the 24-hour clock");
     expect(screen.getByRole("radio", { name: /^12-hour/ }).closest("label")).toHaveTextContent(
       "3:40 PM",
     );
@@ -76,9 +75,7 @@ describe("ClockSettings", () => {
     render(<ClockSettings />);
     const first = await screen.findByRole("radio", { name: /ZeitBoard's default/ });
     expect(first).toBeChecked();
-    expect(first.closest("label")).toHaveTextContent(
-      "The 12-hour clock, until you choose another.",
-    );
+    expect(first.closest("label")).toHaveTextContent("3:40 PM");
     expect(screen.queryByText(/Windows/)).toBeNull();
   });
 

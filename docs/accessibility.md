@@ -121,4 +121,8 @@ The card in Settings › Sync and the one-time welcome (ADR-0066) follow the sam
   once the plan is connected, the focus goes to the card's heading.
 - **The rail.** A reply that says why the assistant could not answer shows what to do beside it, as
   a button or a link with its own name: Manage usage, Sign in under Settings, Choose a model or
-  Learn more. The plan's line by the composer names its Manage usage button the same way.
+  Learn more.
+- **The menu in the message box** (ADR-0085) is a menu button: arrows, Home and End move through it,
+  Escape closes it and gives the button its focus back, and the level in use is the checked item, where
+  the keys begin. Opening the panel puts the focus in the message box, and closing it gives the focus back
+  to the Assistant link.

@@ -67,12 +67,9 @@ function StorageEncryptionControl({
     <div className="storage-encryption">
       <h4>Encrypted by Windows</h4>
       <p className="settings-copy">
-        Windows can encrypt ZeitBoard&apos;s folder with a key kept in your Windows account. Other
-        accounts, administrators and other operating systems then see only noise; programs running
-        as you still read the files. The first time, Windows offers to back up that key. Take the
-        backup and keep it away from this computer: without it, a password reset by an
-        administrator, or losing this account, leaves the files unreadable. Exports you save
-        elsewhere are not encrypted.
+        Windows can encrypt them with a key kept in your Windows account, and offers to back that
+        key up. Keep the backup away from this computer: without it, losing this account or having
+        its password reset leaves the files unreadable.
       </p>
       <p className="storage-encryption-state" role="status">
         {encryptionState(encryption)}
@@ -97,6 +94,7 @@ function StorageEncryptionControl({
 export function StorageProtectionPanel() {
   const loaded = useLoaded(loadStorageProtection);
   const report = loaded.data;
+  const exposed = (report?.files ?? []).filter((file) => !file.ownerOnly || file.inherited);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -138,9 +136,10 @@ export function StorageProtectionPanel() {
       {/* Never let a file permission read as encryption. */}
       {report && <p className="settings-copy">{report.detail}</p>}
 
-      {report && report.files.length > 0 && (
+      {/* The headline speaks for the files that are as they should be. */}
+      {exposed.length > 0 && (
         <ul className="storage-protection-list">
-          {report.files.map((file) => (
+          {exposed.map((file) => (
             <li key={file.name} data-ok={file.ownerOnly && !file.inherited}>
               <span>{file.name}</span>
               <small>{fileNote(file)}</small>

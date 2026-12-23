@@ -113,8 +113,6 @@ export interface MedicationsData {
   estimateMessage: string;
   medications: MedicationDefinition[];
   fixtureMode: false;
-  disclaimer: string;
-  interactionDisclaimer: string;
   reminderStatus: MedicationReminderStatus;
   reminderMessage: string;
   updatedLabel: string;
@@ -198,9 +196,6 @@ const unavailableMedications: MedicationsData = {
   estimateMessage: "There is no forecast in a preview.",
   medications: [],
   fixtureMode: false,
-  disclaimer: "These are the times you entered and recorded. They are not medical advice.",
-  interactionDisclaimer:
-    "ZeitBoard records what you enter. It does not check medication interactions; ask a pharmacist or clinician.",
   reminderStatus: "unavailable",
   reminderMessage: "Reminders work in the ZeitBoard app, not in a preview.",
   updatedLabel: "Preview",
@@ -486,7 +481,8 @@ function normalizeMedication(value: unknown): MedicationDefinition | undefined {
   const label = text(value.label);
   const form = optionalText(value.form);
   const strengthLabel = optionalText(value.strengthLabel);
-  const detailLabel = text(value.detailLabel);
+  // Empty when neither a form nor a strength was noted.
+  const detailLabel = optionalText(value.detailLabel) ?? "";
   const clinicianRule = optionalText(value.clinicianRule);
   const clinicianRuleAttribution = optionalText(value.clinicianRuleAttribution);
   const revision = positiveInteger(value.revision);
@@ -514,7 +510,6 @@ function normalizeMedication(value: unknown): MedicationDefinition | undefined {
   if (
     !medicationId ||
     !label ||
-    !detailLabel ||
     typeof value.active !== "boolean" ||
     revision === undefined ||
     !scheduleKind ||
@@ -657,8 +652,6 @@ export function normalizeMedications(value: unknown): MedicationsData | undefine
       ? value.estimateStatus
       : undefined;
   const estimateMessage = text(value.estimateMessage);
-  const disclaimer = text(value.disclaimer);
-  const interactionDisclaimer = text(value.interactionDisclaimer);
   const reminderStatus =
     value.reminderStatus === "disabled" ||
     value.reminderStatus === "ready" ||
@@ -675,8 +668,6 @@ export function normalizeMedications(value: unknown): MedicationsData | undefine
     !estimateStatus ||
     !estimateMessage ||
     value.fixtureMode !== false ||
-    !disclaimer ||
-    !interactionDisclaimer ||
     !reminderStatus ||
     !reminderMessage ||
     !updatedLabel
@@ -712,8 +703,6 @@ export function normalizeMedications(value: unknown): MedicationsData | undefine
     estimateMessage,
     medications,
     fixtureMode: false,
-    disclaimer,
-    interactionDisclaimer,
     reminderStatus,
     reminderMessage,
     updatedLabel,

@@ -89,7 +89,7 @@ export function StartupSettings() {
     setMessage(
       value.registered
         ? "Saved. ZeitBoard starts when you sign in."
-        : "Saved. ZeitBoard no longer starts by itself, and keeps running until you quit.",
+        : "Saved. ZeitBoard no longer starts by itself.",
     );
   };
 
@@ -97,10 +97,6 @@ export function StartupSettings() {
     <section className="settings-section" aria-labelledby="startup-title">
       <div className="data-control-intro">
         <h2 id="startup-title">Starting and running</h2>
-        <p className="settings-copy">
-          Starting when you sign in turns nothing else on: recording activity, syncing and reminders
-          keep their own settings.
-        </p>
       </div>
       <div className="data-control-grid">
         <section className="data-control-card" aria-label="When you sign in">
@@ -136,10 +132,6 @@ export function StartupSettings() {
                 />
                 <span>Start with the window hidden</span>
               </label>
-              <p>
-                If it does not start, look under Windows Settings › Apps › Startup. If you move
-                ZeitBoard, save this again.
-              </p>
               <button
                 type="button"
                 className="button primary"
@@ -155,14 +147,10 @@ export function StartupSettings() {
           <h3>While ZeitBoard is running</h3>
           {/* Nothing is said of the tray until it is known whether there is one. */}
           {status?.trayAvailable ? (
-            <p>
-              Closing the window leaves ZeitBoard running beside the clock, with everything you
-              turned on. Quitting stops it until you open it again.
-            </p>
+            <p>Closing the window leaves it running beside the clock.</p>
           ) : status ? (
             <p>
               ZeitBoard could not put its icon beside the clock, so closing the window quits it.
-              Everything you turned on stops until you open it again.
             </p>
           ) : null}
           <button

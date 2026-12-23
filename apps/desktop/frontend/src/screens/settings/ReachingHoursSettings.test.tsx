@@ -51,7 +51,7 @@ describe("ReachingHoursSettings", () => {
   it("says whose hours these are", async () => {
     stub();
     render(<ReachingHoursSettings />);
-    expect(await screen.findByText(/other people's hours, not yours/i)).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Other people's hours" })).toBeTruthy();
   });
 
   it("shows each person with their own hours on each day", async () => {
@@ -109,7 +109,7 @@ describe("ReachingHoursSettings", () => {
   it("says when there is nobody on the list", async () => {
     stub([]);
     render(<ReachingHoursSettings />);
-    expect(await screen.findByText(/Nobody is on the list/)).toBeInTheDocument();
+    expect(await screen.findByText("Nobody yet")).toBeInTheDocument();
   });
 
   it("adds people up to the five Home has room for, and removes them", async () => {

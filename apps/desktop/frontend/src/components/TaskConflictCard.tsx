@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Notice } from "./Notice";
 import { useApprovals } from "../state/approvals";
 import type { TaskConflict, TaskConflictHistory } from "../data/taskConflicts";
 import type { Task } from "../data/tasks";
@@ -134,10 +133,6 @@ export function TaskConflictCard({ conflict }: { conflict: TaskConflict }) {
             </p>
           )}
         </fieldset>
-        <Notice id="tasks.conflict">
-          The version you choose goes to all your devices. Times you accepted stay as they are, and
-          you can edit the task afterwards.
-        </Notice>
         <button className="button primary" type="submit" disabled={busy || !choice}>
           {queue.busyProposalId === conflict.taskId ? "Saving…" : "Keep this version"}
         </button>
@@ -153,7 +148,7 @@ export function TaskConflictHistoryCard({ item }: { item: TaskConflictHistory })
       <summary>
         You chose a version of {item.result.title} · {item.decidedLabel}
       </summary>
-      <p>You kept {lowerFirst(item.choice)}. Times you had accepted stayed as they were.</p>
+      <p>You kept {lowerFirst(item.choice)}.</p>
       <div className="task-conflict-versions">
         <section>
           <h3>What you chose</h3>

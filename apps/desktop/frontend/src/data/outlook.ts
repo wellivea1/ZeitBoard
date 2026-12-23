@@ -102,8 +102,6 @@ export interface OutlookData {
   reaching: OutlookReaching[];
   commitments: OutlookCommitment[];
   opportunities: OutlookOpportunity[];
-  awakeLabel: string;
-  uncertainLabel: string;
   withheldMessage?: string;
   disclaimer: string;
 }
@@ -150,8 +148,6 @@ export const outlookUnavailable: OutlookData = {
   reaching: [],
   commitments: [],
   opportunities: [],
-  awakeLabel: "0 minutes",
-  uncertainLabel: "0 minutes",
   withheldMessage: "Open the ZeitBoard app to see the next three days.",
   disclaimer: "ZeitBoard forecasts sleep from the sleep you record. It is not medical advice.",
 };
@@ -342,8 +338,6 @@ export function normalizeOutlook(value: unknown): OutlookData | undefined {
     reaching,
     commitments,
     opportunities,
-    awakeLabel: str(value.awakeLabel) ?? "0 minutes",
-    uncertainLabel: str(value.uncertainLabel) ?? "0 minutes",
     disclaimer,
     ...(refusalCode && refusalMessage
       ? { refusal: { code: refusalCode, message: refusalMessage } }

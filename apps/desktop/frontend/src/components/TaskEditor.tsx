@@ -143,7 +143,7 @@ export function TaskEditor({
         )}
         <details className="task-timing fold" open={task ? true : undefined}>
           <summary>Dates and limits (optional)</summary>
-          <p>In {zoneWords(zone)}. Leave these blank to let ZeitBoard choose.</p>
+          {zone !== localZone() && <p>In {zoneWords(zone)}.</p>}
           <div className="sleep-entry-fields">
             <label>
               Not before

@@ -134,7 +134,7 @@ describe("Home before the first forecast", () => {
     expect(screen.getByRole("heading", { name: "Fig. 1 Nights so far" })).toBeVisible();
     expect(container.querySelectorAll(".nights-tally li")).toHaveLength(7);
     expect(container.querySelectorAll(".nights-tally li[data-recorded]")).toHaveLength(3);
-    expect(screen.getByText(/lasts three hours or more/)).toBeVisible();
+    expect(screen.getByText(/Main sleeps of three hours or more count/)).toBeVisible();
 
     const links = screen
       .getAllByRole("link")
@@ -163,7 +163,7 @@ describe("Home before the first forecast", () => {
     expect(await screen.findByText("There is no forecast just now.")).toBeVisible();
     expect(screen.getByRole("heading", { name: "Fig. 1 Why there is no forecast" })).toBeVisible();
     expect(screen.getByText(message)).toBeVisible();
-    expect(screen.getByText(/Nothing is missing from your records/)).toBeVisible();
+    expect(screen.getByText(/returns as your nights settle/)).toBeVisible();
     // Its sentence carries the count, and the recorded nights are one step away.
     expect(container.querySelector(".nights-tally")).toBeNull();
     expect(screen.getByRole("link", { name: "See your recorded nights" })).toHaveAttribute(

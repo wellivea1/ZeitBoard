@@ -34,7 +34,7 @@ describe("StorageProtectionPanel", () => {
     render(<StorageProtectionPanel />);
 
     const button = await screen.findByRole("button", { name: "Encrypt with Windows" });
-    expect(screen.getByText(/without it, a password reset by an administrator/)).toBeVisible();
+    expect(screen.getByText(/without it, losing this account.*unreadable/)).toBeVisible();
     expect(screen.getByText("Not encrypted.")).toBeVisible();
     expect(choose).not.toHaveBeenCalled();
 
@@ -46,7 +46,7 @@ describe("StorageProtectionPanel", () => {
     expect(screen.getByRole("button", { name: "Stop encrypting" })).toBeEnabled();
   });
 
-  it("names each encrypted file, and says when all of them are", async () => {
+  it("says when every file is encrypted, and names only a file that others can read", async () => {
     install({
       GetStorageProtection: async () => ({
         ...report({ supported: true, chosen: true, encryptedFiles: 4, files: 4, pending: false }),
@@ -57,12 +57,15 @@ describe("StorageProtectionPanel", () => {
             inherited: false,
             encrypted: true,
           },
+          { name: "Display settings", ownerOnly: false, inherited: true, note: "open to others" },
         ],
       }),
     });
     render(<StorageProtectionPanel />);
     expect(await screen.findByText("Windows encrypts all 4 files.")).toBeVisible();
-    expect(screen.getByText("restricted to your account, encrypted by Windows")).toBeVisible();
+    expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Display settingsopen to others",
+    ]);
   });
 
   it("points elsewhere where Windows cannot encrypt files", async () => {

@@ -1,6 +1,5 @@
 import { ConfirmDelete } from "./ConfirmDelete";
 import { useState, type FormEvent } from "react";
-import { Notice } from "./Notice";
 import {
   rhythmMarkerDeleteConfirmation,
   rhythmMarkerKindLabels,
@@ -77,13 +76,7 @@ export function RhythmMarkersPanel({
       <header className="rhythm-marker-heading">
         <div>
           <h2 id="rhythm-marker-title">Disruptions</h2>
-          {/* The note below says what markers do and the list says when there
-              are none; the heading only counts them, or says why it cannot. */}
-          {data.markers.length > 0 ? (
-            <p>{data.markers.length} noted</p>
-          ) : (
-            data.status === "unavailable" && <p>{data.message}</p>
-          )}
+          {data.status === "unavailable" && <p>{data.message}</p>}
         </div>
         <div className="rhythm-marker-export">
           <button
@@ -92,67 +85,55 @@ export function RhythmMarkersPanel({
             disabled={!available || exporting || data.markers.length === 0}
             onClick={onExport}
           >
-            {exporting ? "Exporting…" : "Export disruptions"}
+            {exporting ? "Exporting…" : "Export, with your notes"}
           </button>
-          <small>The file includes your notes.</small>
         </div>
       </header>
 
-      <Notice id="markers.boundary">
-        They are notes for you, and for a report if you make one. They do not change the forecast,
-        and do not show what caused what. To correct one, delete it and add it again.
-      </Notice>
-
       <div className="rhythm-marker-layout">
         <div className="rhythm-marker-ledger" aria-label="Recorded disruptions">
-          {data.markers.length === 0 ? (
-            <div className="rhythm-marker-empty">
-              <strong>{available ? "Nothing noted yet" : "Preview"}</strong>
-              <span>
-                {available
-                  ? "Note one when travel, illness, broken sleep or having to be up explains an unusual day."
-                  : "A preview keeps none."}
-              </span>
-            </div>
-          ) : (
-            data.markers.map((marker) => (
-              <article className="rhythm-marker-row" key={marker.markerId}>
-                <div className="rhythm-marker-kind">
-                  <RhythmMarkerGlyph kind={marker.kind} label={marker.kindLabel} />
-                  <span>
-                    <strong>{marker.kindLabel}</strong>
-                    <small>Noted by you</small>
-                  </span>
+          {data.markers.length === 0
+            ? available && (
+                <div className="rhythm-marker-empty">
+                  <strong>Nothing noted yet</strong>
                 </div>
-                <div className="rhythm-marker-range">
-                  <time dateTime={marker.startAt}>{marker.rangeLabel}</time>
-                  <small>{zoneWords(marker.zoneId)}</small>
-                </div>
-                <p>{marker.note || "No note"}</p>
-                <button
-                  className="rhythm-marker-erase-link"
-                  type="button"
-                  disabled={busy}
-                  aria-expanded={eraseID === marker.markerId}
-                  aria-label={`Delete ${marker.kindLabel}, ${marker.rangeLabel}`}
-                  onClick={() => setEraseID(marker.markerId)}
-                >
-                  Delete
-                </button>
-                {eraseID === marker.markerId && (
-                  <ConfirmDelete
-                    question="Delete this for good?"
-                    action="Delete"
-                    busy={busy}
-                    onConfirm={() => erase(marker.markerId)}
-                    onCancel={() => setEraseID("")}
+              )
+            : data.markers.map((marker) => (
+                <article className="rhythm-marker-row" key={marker.markerId}>
+                  <div className="rhythm-marker-kind">
+                    <RhythmMarkerGlyph kind={marker.kind} label={marker.kindLabel} />
+                    <span>
+                      <strong>{marker.kindLabel}</strong>
+                    </span>
+                  </div>
+                  <div className="rhythm-marker-range">
+                    <time dateTime={marker.startAt}>{marker.rangeLabel}</time>
+                    <small>{zoneWords(marker.zoneId)}</small>
+                  </div>
+                  <p>{marker.note}</p>
+                  <button
+                    className="rhythm-marker-erase-link"
+                    type="button"
+                    disabled={busy}
+                    aria-expanded={eraseID === marker.markerId}
+                    aria-label={`Delete ${marker.kindLabel}, ${marker.rangeLabel}`}
+                    onClick={() => setEraseID(marker.markerId)}
                   >
-                    <p>Its note is deleted with it. This cannot be undone.</p>
-                  </ConfirmDelete>
-                )}
-              </article>
-            ))
-          )}
+                    Delete
+                  </button>
+                  {eraseID === marker.markerId && (
+                    <ConfirmDelete
+                      question="Delete this for good?"
+                      action="Delete"
+                      busy={busy}
+                      onConfirm={() => erase(marker.markerId)}
+                      onCancel={() => setEraseID("")}
+                    >
+                      <p>Its note is deleted with it. This cannot be undone.</p>
+                    </ConfirmDelete>
+                  )}
+                </article>
+              ))}
         </div>
         <details className="rhythm-marker-add fold">
           <summary>Note a disruption</summary>
@@ -207,11 +188,12 @@ export function RhythmMarkersPanel({
                 disabled={!available || busy}
                 onChange={(event) => setNote(event.target.value)}
               />
-              <small>{note.length}/500. Never shown on a share link.</small>
+              <small>{note.length}/500</small>
             </label>
             <button className="button primary" type="submit" disabled={!available || busy}>
               {busy ? "Saving…" : "Add"}
             </button>
+            <small>The forecast does not use these.</small>
           </form>
         </details>
       </div>

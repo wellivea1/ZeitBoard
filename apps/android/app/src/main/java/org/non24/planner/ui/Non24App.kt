@@ -379,12 +379,6 @@ private fun StatusScreen(
             onRefreshHealth = onRefreshHealth,
             onOpenHealthConnectListing = onOpenHealthConnectListing,
         )
-
-        Text(
-            "ZeitBoard is not a medical device. It works from the sleep you record, and does not measure your body clock.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
@@ -409,15 +403,13 @@ private fun ReportedStatusPanel(
     // back to the usual length once it is made.
     var minutes by remember { mutableIntStateOf(0) }
     RuledSection {
-        if (status == null) {
-            Text("Nothing set. People you share a link with see only the forecast.", style = MaterialTheme.typography.bodyMedium)
-        } else {
+        if (status != null) {
             Text(StatusReporting.words(status.status), style = MaterialTheme.typography.titleLarge)
             val until = status.expiresAt?.let { ", until " + dayClock(it.atZone(zone), use24HourTime) }.orEmpty()
             Text(
                 "Set " + dayClock(status.reportedAt.atZone(zone), use24HourTime) + until + ". " +
-                    (if (status.shared) "The links you allowed may show it." else "Only your own devices show it.") +
-                    (if (status.pending) " It is sent with the next sync." else ""),
+                    (if (status.shared) "Your share links may show it." else "") +
+                    (if (status.pending) " It has not reached your server yet." else ""),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -436,7 +428,7 @@ private fun ReportedStatusPanel(
         if (status != null) {
             SecondaryButton("Clear my status", { onReport(StatusReporting.CLEARED, 0) }, modifier = Modifier.fillMaxWidth())
         }
-        Text("How long the next one lasts", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Lasts", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         // Whole choices move to the next line where one line does not hold them.
         FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             StatusReporting.LIFETIME_CHOICES.forEach { choice ->
@@ -455,14 +447,12 @@ private fun ReportedStatusPanel(
             "Let my share links show it",
             checked = share,
             onCheckedChange = onShare,
-            detail = "From your next status on, and only for links you allowed to show one. Your computer uses the same choice.",
             titleStyle = LocalTextStyle.current,
         )
         SwitchRow(
             "Set it with the sleep buttons too",
             checked = follow,
             onCheckedChange = onFollow,
-            detail = "“I am going to sleep” sets Trying to sleep, and “I woke up” sets Awake.",
             titleStyle = LocalTextStyle.current,
         )
     }
@@ -653,8 +643,9 @@ private fun HealthConnectPanel(
             }
         }
 
-        Text(
-            "Nights from your watch or sleep app come in through Health Connect. ZeitBoard reads sleep and nothing else.",
+        // Said until it is allowed, which is when it matters.
+        if (state.healthPermissionState != HealthPermissionState.GRANTED) Text(
+            "It reads sleep from your watch or sleep app, and nothing else.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -702,12 +693,7 @@ private fun HealthConnectPanel(
                     modifier = Modifier.widthIn(min = 176.dp),
                 )
             }
-            HealthConnectAvailability.UNAVAILABLE -> {
-                Text(
-                    "You can still record sleep yourself, with the buttons above or on your computer.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
+            HealthConnectAvailability.UNAVAILABLE -> Unit
         }
     }
 }
@@ -724,7 +710,7 @@ private fun ServerSleepReviewScreen(
     var classification by remember(review) { mutableStateOf(review?.classification ?: "principal") }
     var excluded by remember(review) { mutableStateOf(review?.excluded ?: false) }
     ScreenColumn {
-        ScreenHeader("Your records", "Correct sleep", "Choose a night and set the times it should have. The times first recorded are kept.")
+        ScreenHeader("Correct sleep")
         state.error?.let { InfoStrip(it) }
         if (state.pending) InfoStrip("Your change is saved on this phone. Sync before you change this night again.")
         if (state.loading) InfoStrip("Opening this night…")
@@ -775,8 +761,8 @@ private fun ServerSleepReviewScreen(
         state.selectedId?.let { id -> SecondaryButton(if (review == null) "Open this night again" else "Reload this night (drops your changes)", { onReview(id) }, enabled = !busy && !state.pending) }
         SecondaryButton("Sync now", onSync, enabled = !busy)
         SectionHeading("Choose a night")
-        Text("Nights as first recorded, newest first. Open one to see and change its times. Opening another drops changes you have not saved.", style = MaterialTheme.typography.bodySmall)
-        if (companion.sleepSources.isEmpty()) InfoStrip("No nights here yet. Sync from your other devices, or let ZeitBoard read sleep from Health Connect.")
+        if (review != null) Text("Opening another drops changes you have not saved.", style = MaterialTheme.typography.bodySmall)
+        if (companion.sleepSources.isEmpty()) InfoStrip("No nights here yet.")
         Column(modifier = Modifier.fillMaxWidth()) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
             companion.sleepSources.take(visibleCount).forEach { source ->
@@ -873,11 +859,7 @@ private fun CorrectionScreen(
     }
 
     ScreenColumn {
-        ScreenHeader(
-            kicker = "Your records",
-            title = "Correct sleep",
-            description = "Set the times your latest night should have. The times first recorded are kept.",
-        )
+        ScreenHeader("Correct sleep")
         DurableLocalDataNotice(state.localDataState, onRetryLocalData)
         if (stale) {
             InfoStrip("This night changed while you had it open. What you set is still here; reloading replaces it.")
@@ -995,19 +977,14 @@ private fun MedicationScreen(
     }
 
     ScreenColumn {
-        ScreenHeader(
-            kicker = "Doses",
-            title = "Record a dose",
-            description = if (medications.isEmpty()) "Write down what you took and when. ZeitBoard gives no advice about medication."
-                else "The medications you set up on your computer. A tap records a dose as taken or skipped just now.",
-        )
+        ScreenHeader("Record a dose")
         DurableLocalDataNotice(state.localDataState, onRetryLocalData)
 
         if (medications.isNotEmpty()) {
             SyncedDoses(medications, state.settings.use24HourTime, onLogDose)
             SectionHeading("Something not on the list")
             Text(
-                "This stays on this phone and is not sent to your server.",
+                "Kept on this phone only",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1074,19 +1051,10 @@ private fun SettingsScreen(
     onClockChanged: (String) -> Unit,
 ) {
     ScreenColumn {
-        ScreenHeader(
-            kicker = "This phone",
-            title = "Settings",
-            description = "Your server, how the phone stays up to date, and how times are shown.",
-        )
+        ScreenHeader("Settings")
 
         SectionHeading("What to show")
         RuledSection {
-            Text(
-                "Sample data is for looking around. None of it is yours.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             SegmentedDataMode(
                 selected = state.settings.dataMode,
                 healthConnectEnabled = true,
@@ -1115,20 +1083,13 @@ private fun SettingsScreen(
                     )
                 }
             }
-            // ADR-0074: the clock travels between the owner's devices.
-            Text(
-                "Your computer uses the same choice, once this phone is connected to your server.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
 
         SectionHeading("Privacy")
         RuledSection {
-            PrivacyLine("What you record is kept inside ZeitBoard on this phone, where other apps cannot read it.")
-            PrivacyLine("Nothing leaves the phone unless you connect your own server. Then your sleep, your corrections, the doses you record from your list, your status, the tasks you tick off and the settings you share with your computer go to that server, over an encrypted connection, and nowhere else.")
-            PrivacyLine("Sample data and medications you type in yourself are never sent.")
-            PrivacyLine("No ads, no analytics and no tracking. The app's own log never names a medication or a time you slept.")
+            PrivacyLine("What you record stays on this phone, and goes to your own server if you connect one.")
+            PrivacyLine("No ads, no analytics and no tracking")
+            PrivacyLine("ZeitBoard is not a medical device, and does not measure your body clock.")
         }
     }
 }
@@ -1221,8 +1182,7 @@ private fun BackendConnectionSection(
         (error ?: status.lastError)?.let { InfoStrip(it) }
         if (!connected || editing) {
             Text(
-                "Your forecast, tasks and medications come to this phone from your own server, and the sleep, doses and ticks you record here go to it. " +
-                    "Sleep recorded or corrected before you connect is sent too. Sample data never is.",
+                "What you record here goes to your server, with the sleep already on this phone. Your forecast, tasks and medications come back.",
                 style = MaterialTheme.typography.bodySmall,
             )
             if (connected) InfoStrip(
@@ -1270,7 +1230,7 @@ private fun BackendConnectionSection(
                 enabled = !busy,
             )
             Text(
-                "About every hour, the phone syncs and reads new sleep from Health Connect. Android may delay it to save battery.",
+                "About every hour",
                 style = MaterialTheme.typography.bodySmall,
             )
             if (state.settings.dataMode == DataMode.FIXTURE) InfoStrip("Paused while sample data is shown. Choose My data above.")
@@ -1297,8 +1257,7 @@ private fun BackendConnectionSection(
                 enabled = !busy,
             )
             Text(
-                "The phone checks your server about every 15 minutes. The notice says only that someone asked or wrote, " +
-                    "never who or what, and you answer on your computer. It does not pass through Google.",
+                "The notice says only that someone asked or wrote. You answer on your computer.",
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -1708,25 +1667,12 @@ internal fun Modifier.readAs(text: String) = semantics { contentDescription = te
 // A screen's title and its sections are headings, so TalkBack can move from one
 // to the next, as a screen reader does through the desktop's.
 @Composable
-internal fun ScreenHeader(kicker: String, title: String, description: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            kicker.uppercase(Locale.ROOT),
-            modifier = Modifier.readAs(kicker),
-            style = MaterialTheme.typography.labelSmall,
-            color = Muted,
-        )
-        Text(
-            title,
-            modifier = Modifier.semantics { heading() },
-            style = MaterialTheme.typography.headlineLarge,
-        )
-        Text(
-            description,
-            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = ReadingSerif),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+internal fun ScreenHeader(title: String) {
+    Text(
+        title,
+        modifier = Modifier.semantics { heading() },
+        style = MaterialTheme.typography.headlineLarge,
+    )
 }
 
 @Composable
@@ -1787,7 +1733,7 @@ private fun CertificateRow(
         Text("Server certificate", style = MaterialTheme.typography.labelLarge)
         if (certificate == null) {
             Text(
-                "Needed only if your server made its own certificate.",
+                "Only if your server made its own",
                 style = MaterialTheme.typography.bodySmall,
             )
             SecondaryButton("Choose certificate", onChoose, enabled = enabled)

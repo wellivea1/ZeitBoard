@@ -22,9 +22,7 @@ export function LocalAgentSettings({ status, error }: LocalAgentSettingsProps) {
       <div className="data-control-intro">
         <h2>Other assistants</h2>
         <p className="settings-copy">
-          Claude, or another assistant that uses MCP, can connect to ZeitBoard while it runs on this
-          computer. No server is needed. If you speak to one, it does the listening: ZeitBoard never
-          uses your microphone.
+          Claude, or another assistant that uses MCP, can connect to ZeitBoard on this computer.
         </p>
       </div>
 
@@ -32,10 +30,6 @@ export function LocalAgentSettings({ status, error }: LocalAgentSettingsProps) {
         <section className="data-control-card" aria-labelledby="local-agent-status-title">
           <div>
             <h3 id="local-agent-status-title">The connection</h3>
-            <p>
-              Only programs on this computer can use it, and each needs a key that changes every
-              time ZeitBoard starts.
-            </p>
           </div>
           <dl className="sync-status-list">
             <div>
@@ -66,7 +60,7 @@ export function LocalAgentSettings({ status, error }: LocalAgentSettingsProps) {
                 {!status
                   ? "Checking"
                   : status.backendProposalsAvailable
-                    ? "Yes, and you decide on each"
+                    ? "Yes"
                     : "Only with your own server connected"}
               </dd>
             </div>
@@ -81,10 +75,6 @@ export function LocalAgentSettings({ status, error }: LocalAgentSettingsProps) {
         <section className="data-control-card" aria-labelledby="local-agent-boundaries-title">
           <div>
             <h3 id="local-agent-boundaries-title">What they are never given</h3>
-            <p>
-              An assistant that runs in the cloud, as Claude does, handles what it reads there,
-              under its own privacy terms.
-            </p>
           </div>
           <ul className="settings-boundary-list">
             <li>Your sleep records, night by night.</li>
@@ -95,10 +85,6 @@ export function LocalAgentSettings({ status, error }: LocalAgentSettingsProps) {
             </li>
             <li>Your notes on disruptions, and exactly when you made them.</li>
           </ul>
-          <p>
-            They can only suggest: nothing changes until you accept it. ZeitBoard refuses medical
-            questions from them, as it does from you.
-          </p>
         </section>
 
         <ClaudePackagesCard />

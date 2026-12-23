@@ -64,14 +64,12 @@ function AccountWriteBackForm({
     <section className="calendar-write" aria-labelledby={`${id}-title`}>
       <strong id={`${id}-title`}>Write accepted times to {label}</strong>
       <p>
-        Each time you accept is added to {label} as ZeitBoard’s own event, named after its task, and
-        removed if you undo it. Your own events are never changed. If you change one of ZeitBoard’s
-        events there, it asks you before removing it.
+        Each time you accept is added to {label}, named after its task, and removed if you undo it.
+        Your own events are never changed.
       </p>
       <small>
         The first time, {name} asks in your browser whether ZeitBoard may add events to{" "}
-        {provider === "google" ? "calendars you own" : "your calendars"}. Nothing else is asked for,
-        and the account’s sign-in stays on this computer.
+        {provider === "google" ? "calendars you own" : "your calendars"}.
       </small>
       {busy && (
         <div className="calendar-account-waiting" role="status">
@@ -185,10 +183,8 @@ function CalDAVWriteBackForm({
     >
       <strong id={`${id}-title`}>Write accepted times to {label}</strong>
       <p>
-        Each time you accept is added to {label} as ZeitBoard’s own event, named after its task, and
-        removed if you undo it. Whoever hosts the calendar can see those names. Your own events are
-        never changed. If you change one of ZeitBoard’s events there, it asks you before removing
-        it.
+        Each time you accept is added to {label}, named after its task, and removed if you undo it.
+        Your own events are never changed. Whoever hosts the calendar can see the names.
       </p>
       <div className="calendar-credential-row">
         <label>
@@ -211,9 +207,7 @@ function CalDAVWriteBackForm({
           />
         </label>
       </div>
-      <small>
-        ZeitBoard keeps this sign-in on this computer, in its private files, until you stop writing.
-      </small>
+      <small>The sign-in stays on this computer until you stop writing.</small>
       <div className="calendar-import-actions">
         <button className="button primary compact" type="submit" disabled={busy}>
           {busy ? "Checking the sign-in…" : "Start writing"}

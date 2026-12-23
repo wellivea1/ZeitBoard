@@ -626,6 +626,8 @@ out three ways.
   show them again, singly or all at once; they are remembered on this computer.
   A consent disclosure, a warning before deleting, what a share link reveals
   and anything else a decision depends on is not a note and never hides.
+  *(ADR-0085, 2026-12-23: nine of the ten notes explained the page they stood on
+  and are gone. Home's list of what else to set up is the one left.)*
 
 ### Three layouts
 

@@ -91,11 +91,13 @@ describe("the planner's pace", () => {
     serve({ GetPlanningPace: async () => ({ pace: "steady", revision: 3 }), SavePlanningPace });
     render(<PlanningPaceControl />);
     const pace = await screen.findByLabelText("Pace");
-    expect(pace).toHaveAccessibleDescription(/15 minutes between tasks, and up to 6 hours/);
+    expect(screen.getByRole("option", { selected: true })).toHaveTextContent(
+      "Steady: up to 6 hours a day, 15 minutes apart",
+    );
     fireEvent.change(pace, { target: { value: "gentle" } });
     await waitFor(() => expect(pace).toHaveValue("gentle"));
     expect(SavePlanningPace).toHaveBeenCalledWith({ pace: "gentle", baseRevision: 3 });
-    expect(screen.getByText(/Half an hour between tasks/)).toBeVisible();
+    expect(screen.getByRole("option", { selected: true })).toHaveTextContent(/half an hour apart/);
   });
 
   it("is not shown where there is no planner", async () => {

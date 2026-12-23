@@ -386,12 +386,11 @@ describe("shared approval queue", () => {
     );
 
     expect(await screen.findByText("Email Dr. Okafor")).toBeVisible();
-    const note = await screen.findByText(/Anything waiting there appears here once it answers\.$/);
+    const note = await screen.findByText("Your server could not be reached.");
     expect(note).toHaveAttribute("role", "status");
-    expect(note).toHaveTextContent("Your server could not be reached.");
     expect(screen.queryByRole("alert")).toBeNull();
     // Said once, though two sources failed the same way.
-    expect(screen.getAllByText(/Anything waiting there/)).toHaveLength(1);
+    expect(screen.getAllByText("Your server could not be reached.")).toHaveLength(1);
   });
 
   it("retains counts and requests during a failed refresh and recovers when disabled", async () => {

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ActivityNightsPanel } from "../components/ActivityNightsPanel";
-import { Notice } from "../components/Notice";
+import { ForecastHelp } from "../components/ForecastHelp";
 import { SleepOverlapList } from "../components/SleepOverlapList";
 import { Icon } from "../components/Icon";
 import { Loading } from "../components/Loading";
@@ -10,7 +10,7 @@ import { useRhythmMarkers } from "../state/rhythmMarkers";
 import { useLoaded } from "../state/useLoaded";
 import type { RhythmTab } from "../types";
 import { ActogramPanel, DriftPanel } from "../components/RhythmVisuals";
-import { estimateSourceLabel, explainRefusal } from "../data/estimateStatus";
+import { explainRefusal, sampleDataLabel } from "../data/estimateStatus";
 import { loadRhythm, type RhythmData, type RhythmSource } from "../data/rhythm";
 import { loadSleepSources, sleepSourcesUnavailable } from "../data/sleepEntries";
 import { sleepDataChangedEvent } from "../data/sleepDataEvents";
@@ -32,61 +32,47 @@ function SourcesPanel() {
   });
   if (!data) return <Loading />;
 
-  const { sources, correctedCount, suppressedCount } = data;
+  const { sources, correctedCount } = data;
   const corrected = data.latestCorrected;
   // A night's history lists its newest change first.
   const latestChange = corrected?.history[0];
 
   return (
     <>
-      <aside className="panel correction-inspector" aria-labelledby="correction-title">
-        <div className="panel-heading">
-          <div>
-            <p className="section-kicker">Corrections</p>
+      {corrected && latestChange && (
+        <aside className="panel correction-inspector" aria-labelledby="correction-title">
+          <div className="panel-heading">
             <h2 id="correction-title">
-              {correctedCount > 0
-                ? `${correctedCount} corrected ${correctedCount === 1 ? "night" : "nights"}`
-                : "No corrections yet"}
+              {correctedCount} corrected {correctedCount === 1 ? "night" : "nights"}
             </h2>
+            <a href="#/log/sleep">
+              Edit sleep log <Icon name="chevron" />
+            </a>
           </div>
-          <a href="#/log/sleep">
-            Edit sleep log <Icon name="chevron" />
-          </a>
-        </div>
-        {corrected && latestChange ? (
-          <>
-            <dl className="correction-diff">
-              <div>
-                <dt>As first recorded</dt>
-                <dd>
-                  {corrected.startLabel} to {corrected.endLabel}
-                </dd>
-              </div>
-              <div>
-                <dt>As it counts now</dt>
-                <dd>
-                  {corrected.effectiveStartLabel} to {corrected.effectiveEndLabel}
-                </dd>
-              </div>
-            </dl>
-            <p className="diff-note">{latestChange.summary}</p>
-            <small>
-              {latestChange.createdLabel} · {latestChange.reason}.
-            </small>
-          </>
-        ) : null}
-        <Notice id="rhythm.corrections">
-          A recorded night is never overwritten. Editing one adds a correction on top, and Undo in
-          the sleep log adds one that takes it back, so every change can be traced.
-        </Notice>
-      </aside>
+          <dl className="correction-diff">
+            <div>
+              <dt>As first recorded</dt>
+              <dd>
+                {corrected.startLabel} to {corrected.endLabel}
+              </dd>
+            </div>
+            <div>
+              <dt>As it counts now</dt>
+              <dd>
+                {corrected.effectiveStartLabel} to {corrected.effectiveEndLabel}
+              </dd>
+            </div>
+          </dl>
+          <p className="diff-note">{latestChange.summary}</p>
+          <small>
+            {latestChange.createdLabel} · {latestChange.reason}.
+          </small>
+        </aside>
+      )}
 
       <section className="panel source-conflicts-panel" aria-labelledby="local-sources-title">
         <div className="panel-heading">
-          <div>
-            <p className="section-kicker">Sources</p>
-            <h2 id="local-sources-title">What the forecast uses</h2>
-          </div>
+          <h2 id="local-sources-title">What the forecast uses</h2>
         </div>
         {data.status === "unavailable" ? (
           <p className="rhythm-sources-empty">{data.message}</p>
@@ -102,25 +88,11 @@ function SourcesPanel() {
                     {source.suppressed > 0 && `, ${source.suppressed} left out`}
                   </p>
                 </div>
-                <small>
-                  {/* Not "all feed the estimate": the estimate reads only the
-                      21 latest main sleeps. */}
-                  {source.suppressed > 0
-                    ? "Nights you left out are kept, but not used"
-                    : "None left out"}
-                </small>
               </article>
             ))}
           </div>
         ) : (
           <p className="rhythm-sources-empty">No sleep records yet.</p>
-        )}
-        {suppressedCount + correctedCount > 0 && (
-          <p className="diff-note">
-            You corrected {correctedCount}
-            {suppressedCount > 0 && ` and left out ${suppressedCount}`}. What was first recorded is
-            kept.
-          </p>
         )}
         <SleepOverlapList overlaps={data.overlaps} count={data.overlapCount} />
       </section>
@@ -166,21 +138,12 @@ function NoForecastPanel({ rhythm }: { rhythm: RhythmData }) {
   );
 }
 
-/** What Home's "How this is worked out" comes here to read. */
-const howItIsWorkedOut =
-  "The forecast counts on from your latest sleep, by how much your sleep moves at each time of day. " +
-  "Its ranges are as wide as earlier forecasts had to be: sleep falls inside them about four times in five.";
-
+/** Said only when the chart cannot be drawn or is not the owner's. */
 function contextLine(rhythm: RhythmData, mode: RhythmSource): string | undefined {
-  const hasRhythm = rhythm.status === "estimated";
   if (rhythm.status === "unavailable") {
-    return "Your records could not be read just now. Nothing saved has changed, and this is tried again by itself.";
+    return "Your records could not be read just now. This is tried again by itself.";
   }
-  if (mode === "synced" && hasRhythm) return `${howItIsWorkedOut} Your own server works it out.`;
-  if (mode === "fixture") {
-    return "Sample data from June 2026, to show what this page looks like.";
-  }
-  return hasRhythm ? howItIsWorkedOut : undefined;
+  return mode === "fixture" ? `${sampleDataLabel} from June 2026` : undefined;
 }
 
 export function RhythmScreen({
@@ -214,19 +177,7 @@ export function RhythmScreen({
 
   return (
     <>
-      <PageHeader
-        title="Rhythm"
-        actions={
-          mode && (
-            <div className="status-cluster">
-              <span className="sync-dot" data-mode={mode} aria-hidden="true" />
-              <span>{estimateSourceLabel(mode, hasRhythm)}</span>
-            </div>
-          )
-        }
-      />
-      {/* The view refreshes itself; this line only speaks when the chart
-          cannot be drawn or comes from somewhere other than this device. */}
+      <PageHeader title="Rhythm" actions={hasRhythm && <ForecastHelp />} />
       {context && <p className="screen-context">{context}</p>}
       <section className="rhythm-screen" aria-label="Rhythm review">
         <ScreenTabs

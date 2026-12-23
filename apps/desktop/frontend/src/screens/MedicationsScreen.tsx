@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { Notice } from "../components/Notice";
 import { PageHeader } from "../components/AppShell";
 import { MedicationHistory } from "../components/MedicationHistory";
 import { MedicationFeasibility } from "../components/MedicationFeasibility";
@@ -32,15 +31,6 @@ import { createCoalescedRefresh, type CoalescedRefresh } from "../utils/coalesce
 
 function medicationError(reason: unknown, fallback: string) {
   return reason instanceof Error ? reason.message : fallback;
-}
-
-function medicationServiceLabel(
-  localServicePresent: boolean,
-  data: MedicationsData | null,
-): string {
-  if (!localServicePresent) return "Preview";
-  if (!data) return "Reading your records…";
-  return data.status === "unavailable" ? "Could not be read" : "Saved on this computer";
 }
 
 function useMedicationWorkspace() {
@@ -229,10 +219,7 @@ function MedicationWorkspaceView({
         <MedicationHistory
           busy={busy}
           onCorrect={(input: MedicationEventCorrectionInput) =>
-            mutate(
-              () => correctMedicationEvent(input),
-              "Dose changed. What was first recorded is kept.",
-            )
+            mutate(() => correctMedicationEvent(input), "Dose changed.")
           }
           onDelete={(eventId: string) =>
             mutate(() => deleteMedicationEvent(eventId), "Dose deleted.")
@@ -275,14 +262,7 @@ export function MedicationsScreen({ embedded }: { embedded?: boolean } = {}) {
         title="Medications"
         actions={
           <div className="medication-page-actions">
-            <div className="status-cluster">
-              <span
-                className="sync-dot"
-                data-mode={available ? "local" : "unavailable"}
-                aria-hidden="true"
-              />
-              <span>{medicationServiceLabel(localServicePresent, data)}</span>
-            </div>
+            {data?.status === "unavailable" && <span>Could not be read</span>}
             <button
               className="button secondary compact"
               type="button"
@@ -295,18 +275,6 @@ export function MedicationsScreen({ embedded }: { embedded?: boolean } = {}) {
         }
         level={embedded ? "panel" : "page"}
       />
-
-      {/* Read once, then closable; Settings › Display brings it back. */}
-      <Notice id="medications.boundary">
-        <p>
-          {data?.disclaimer ??
-            "These are the times you entered and recorded. They are not medical advice."}
-        </p>
-        <p>
-          {data?.interactionDisclaimer ??
-            "ZeitBoard does not check for interactions between medications. Ask a pharmacist or your clinician."}
-        </p>
-      </Notice>
 
       {error && (
         <div className="medication-error" role="alert">

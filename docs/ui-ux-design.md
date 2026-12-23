@@ -888,7 +888,8 @@ Key components:
 - **`PredictedWindowBand`** — variants: confident (tighter, solid-ish), uncertain (wider,
   faded/hatched), refused (absent + inline note), stale (greyed + timestamp).
 
-- **`ProposalCard`** — suggested · accepted · rejected · superseded. Reasons always present.
+- **`ProposalCard`** — suggested · accepted · rejected · superseded. Its reasons are in the Week board's
+  inspector; a row says only what differs from the others (ADR-0085).
 
 - **`BurdenChip`** — low/moderate/high; always carries reason; never red for "high" (uses
   attention-amber + label + icon).

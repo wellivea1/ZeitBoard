@@ -27,15 +27,14 @@ describe("HomeSetupGuide", () => {
     render(<HomeSetupGuide />);
 
     const note = await screen.findByRole("complementary", { name: "More you can set up" });
-    expect(note).toHaveTextContent("1 of 4 done.");
     expect(screen.getByRole("link", { name: "Set up sync" })).toHaveAttribute(
       "href",
       "#/settings/sync",
     );
     expect(screen.getByRole("heading", { name: "Who you need to reach, done" })).toBeVisible();
     // A done step drops its explanation; what is left keeps one.
-    expect(note).not.toHaveTextContent("Home marks when a clinic");
-    expect(note).toHaveTextContent("The Android app has the same two sleep buttons");
+    expect(note).not.toHaveTextContent("Home then shows when they are available");
+    expect(note).toHaveTextContent("The Android app can read them from your watch.");
     expect(screen.getByRole("link", { name: "Change" })).toHaveAttribute(
       "href",
       "#/settings/reaching",

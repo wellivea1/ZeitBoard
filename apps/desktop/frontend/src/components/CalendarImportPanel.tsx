@@ -83,7 +83,7 @@ function CalendarFileForm({
           onChange={onChoose}
         />
       </label>
-      {file && <small>{file.fileName} · stays on this computer</small>}
+      {file && <small>{file.fileName}</small>}
       <div className="calendar-import-actions">
         <button
           className="button secondary compact"
@@ -173,7 +173,7 @@ function CalDAVForm({
           />
         </label>
       </div>
-      <small>Used for this request only, then cleared. It is never stored.</small>
+      <small>The password is not kept.</small>
       <div className="calendar-import-actions">
         <button
           className="button secondary compact"
@@ -268,10 +268,8 @@ function SubscriptionForm({
         />
       </label>
       <small>
-        In Google Calendar, a calendar&apos;s settings give its secret address in iCal format. In
-        Outlook, publish the calendar and copy its ICS link. Anyone holding the address can read the
-        calendar, so ZeitBoard keeps it on this computer, shows only its host, and reads it again
-        every hour.
+        In Google Calendar, it is the secret address in iCal format, in the calendar&apos;s
+        settings. In Outlook, publish the calendar and copy its ICS link.
       </small>
       <div className="calendar-import-actions">
         <button

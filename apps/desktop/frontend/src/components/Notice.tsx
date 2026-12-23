@@ -32,7 +32,7 @@ export function Notice({
         className="notice-hide"
         type="button"
         aria-label={`Hide the note “${title}”`}
-        title="Hide this note. Settings › Display lists hidden notes."
+        title="Hide this note"
         onClick={hide}
       >
         <Icon name="close" />

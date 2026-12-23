@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { primaryNavigation, utilityNavigation, type NavItem } from "../navigation";
 import { usePendingApprovalsCount } from "../state/approvalQueue";
 import type { ScreenId } from "../types";
@@ -41,6 +41,7 @@ export function AppShell({ screen, children }: { screen: ScreenId; children: Rea
   const today = useToday();
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [assistantLoaded, setAssistantLoaded] = useState(false);
+  const assistantToggle = useRef<HTMLButtonElement>(null);
 
   const toggleAssistant = () => {
     if (!assistantOpen) setAssistantLoaded(true);
@@ -77,6 +78,7 @@ export function AppShell({ screen, children }: { screen: ScreenId; children: Rea
           <button
             className="assistant-toggle"
             type="button"
+            ref={assistantToggle}
             data-active={assistantOpen || undefined}
             aria-pressed={assistantOpen}
             onClick={toggleAssistant}
@@ -100,7 +102,13 @@ export function AppShell({ screen, children }: { screen: ScreenId; children: Rea
             ) : null
           }
         >
-          <AssistantRail open={assistantOpen} onClose={() => setAssistantOpen(false)} />
+          <AssistantRail
+            open={assistantOpen}
+            onClose={() => {
+              setAssistantOpen(false);
+              assistantToggle.current?.focus();
+            }}
+          />
         </Suspense>
       )}
     </div>

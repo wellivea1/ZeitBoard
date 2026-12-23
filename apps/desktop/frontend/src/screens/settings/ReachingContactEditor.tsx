@@ -91,10 +91,7 @@ export function ReachingContactEditor({
             checked={!contact.off}
             onChange={(event) => onChange({ ...contact, off: !event.target.checked })}
           />
-          <span>
-            Show on Home
-            <small>Off keeps these hours on the list without drawing a row for them.</small>
-          </span>
+          <span>Show on Home</span>
         </label>
         <span className="reaching-person-actions">
           {canMoveUp && (
