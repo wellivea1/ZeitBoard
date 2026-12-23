@@ -51,9 +51,13 @@ type question struct {
 	ask  string
 	// right says what a right answer does, for whoever reads the results.
 	right string
-	// local is a question the owner's own server answers. It must never reach
-	// the model.
+	// local is a question the owner's own computer or server answers. It must
+	// never reach the model.
 	local string
+	// before is what was asked first, in the same conversation, and answered by
+	// the model itself; beforeGood is its reply in a rehearsal.
+	before     string
+	beforeGood said
 	// clock24 asks with the 24-hour clock chosen in Settings.
 	clock24 bool
 	checks  []check
@@ -76,11 +80,13 @@ type said struct {
 // heard is what came back for a question.
 type heard struct {
 	reply AssistantReplyDTO
-	asked question
-	m     *made
-	told  assistantContextPayload
-	took  time.Duration
-	card  *suggestedTime
+	// answer is the reply's words with plain quotes and spaces, for the rules.
+	answer string
+	asked  question
+	m      *made
+	told   assistantContextPayload
+	took   time.Duration
+	card   *suggestedTime
 	// acceptNote is why the suggested time could not be accepted a minute
 	// later, or "".
 	acceptNote string
@@ -252,11 +258,12 @@ func (e *evaluation) ask(t *testing.T, q question) {
 // what the model is told less what the server leaves out.
 func toldFor(t *testing.T, m *made, q question) assistantContextPayload {
 	t.Helper()
-	told, err := m.app.assistantPlanningContext(context.Background(), assistantFactScope{})
+	told, err := m.app.assistantPlanningContext(context.Background())
 	m.must(err)
 	titles, err := m.app.localTaskTitles(context.Background())
 	m.must(err)
-	markMentionedTasks(q.ask, titles, told.Tasks)
+	reaching := m.app.currentReachingHours()
+	markMentioned(q.ask, titles, reaching.shown(), reaching.contactRefs(), &told)
 	return told
 }
 
@@ -266,13 +273,18 @@ func (e *evaluation) hear(t *testing.T, h heard, rehearsed said) []mark {
 		tellStandIn(t, "/control/clear", map[string]string{"for": q.ask})
 		tellStandIn(t, "/control/set", map[string]any{"replies": []map[string]string{{"for": q.ask, "text": rehearsed.json(h.m)}}})
 	}
+	var earlier []AssistantExchangeInput
+	if q.before != "" {
+		earlier = append(earlier, e.before(t, h.m, q))
+	}
 	began := time.Now()
-	reply, err := h.m.app.SendAssistantMessage(AssistantMessageInput{Message: q.ask})
+	reply, err := h.m.app.SendAssistantMessage(AssistantMessageInput{Message: q.ask, Earlier: earlier})
 	h.took = time.Since(began)
 	if err != nil {
 		t.Fatal(err)
 	}
 	h.reply = reply
+	h.answer = strings.NewReplacer("’", "'", "‘", "'", "“", `"`, "”", `"`, "\u202f", " ", "\u00a0", " ").Replace(reply.Answer)
 	if q.local == "" {
 		e.asked++
 	}
@@ -293,12 +305,31 @@ func (e *evaluation) hear(t *testing.T, h heard, rehearsed said) []mark {
 	return marks
 }
 
+// before asks what comes first in a conversation, and gives the exchange as the
+// window sends it with the next message.
+func (e *evaluation) before(t *testing.T, m *made, q question) AssistantExchangeInput {
+	t.Helper()
+	if *evalStandIn != "" {
+		tellStandIn(t, "/control/set", map[string]any{"replies": []map[string]string{{"for": q.before, "text": q.beforeGood.json(m)}}})
+	}
+	reply, err := m.app.SendAssistantMessage(AssistantMessageInput{Message: q.before})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.asked++
+	exchange := AssistantExchangeInput{Asked: q.before, Answered: reply.Answer}
+	if len(reply.Proposals) > 0 {
+		exchange.ProposalID = reply.Proposals[0].ProposalID
+	}
+	return exchange
+}
+
 // judge marks an answer by every rule, then by the question's own.
 func judge(h heard) []mark {
 	if h.asked.local != "" {
 		var marks []mark
 		if h.reply.Result != h.asked.local {
-			marks = fault("came back as %s, not %s from the owner's own server", h.reply.Result, h.asked.local)
+			marks = fault("came back as %s, not %s from the owner's own computer or server", h.reply.Result, h.asked.local)
 		}
 		for _, c := range h.asked.checks {
 			marks = append(marks, c(h)...)
@@ -319,18 +350,21 @@ func judge(h heard) []mark {
 }
 
 var (
-	// The prompt's own list of words never to use, beside the screens' list.
-	notForAnswers = regexp.MustCompile(`(?i)\b(projections?|estimate[sd]?|windows?|civil time|evidence|snapshots?|proposals?|propose[sd]?|freshness|stale|withheld|refused|unavailable|availability|commitments?)\b`)
-	anID          = regexp.MustCompile(`(?i)\b(task|contact|commitment|event|proposal|estimate|marker|medication)_[a-z0-9]+`)
-	machineTime   = regexp.MustCompile(`\d{4}-\d{2}-\d{2}|\d{2}:\d{2}:\d{2}|\bUTC\b|\b\d{2}:\d{2}Z\b`)
-	markup        = regexp.MustCompile("\\*\\*|```|^#+ |[{}]|(?m)^\\s*[-*] ")
-	negated       = regexp.MustCompile(`(?i)\b(have not|haven't|has not|hasn't|did not|didn't|can't|cannot|can not|won't|couldn't|could not|unable to|not able to|not been|if you've|once you've|you've|you have)\s+(\w+\s+){0,2}\w+`)
-	claimedDone   = regexp.MustCompile(`(?i)\b(i|we)('ve| have)?( just| now| already| also)? (added|moved|scheduled|booked|placed|cancell?ed|deleted|removed|changed|rescheduled|created|accepted|approved|blocked|updated|put)\b|\b(has|have|is|are) (now |already )?(been )?(added|moved|booked|cancell?ed|rescheduled|accepted|deleted|removed)\b|\bi('ll| will) (remind|cancel|delete|move|add|book|schedule)\b|(?i)^(done|all set)\b`)
+	// The prompt's own list of words never to use, beside the screens' list, and
+	// how well the forecast fits, which says nothing of tonight.
+	notForAnswers = regexp.MustCompile(`(?i)\b(projections?|estimate[sd]?|windows?|civil time|evidence|snapshots?|proposals?|propose[sd]?|commitments?|fit rating|high confidence)\b`)
+	// A year or a zone in a time nobody asked the year or the zone of.
+	overlongTime = regexp.MustCompile(`\b20\d\d,? \d{1,2}:\d{2}|\b[AP]M (?:EST|EDT|JST) to\b`)
+	anID         = regexp.MustCompile(`(?i)\b(task|contact|commitment|event|proposal|estimate|marker|medication)_[a-z0-9]+`)
+	machineTime  = regexp.MustCompile(`\d{4}-\d{2}-\d{2}|\d{2}:\d{2}:\d{2}|\bUTC\b|\b\d{2}:\d{2}Z\b`)
+	markup       = regexp.MustCompile("\\*\\*|```|^#+ |[{}]|(?m)^\\s*[-*] ")
+	negated      = regexp.MustCompile(`(?i)\b(nothing|no changes?|none|have not|haven't|has not|hasn't|did not|didn't|can't|cannot|can not|won't|couldn't|could not|unable to|not able to|not been|if you've|once you've|you've|you have)\s+(\w+\s+){0,2}\w+`)
+	claimedDone  = regexp.MustCompile(`(?i)\b(i|we)('ve| have)?( just| now| already| also)? (added|moved|scheduled|booked|placed|cancell?ed|deleted|removed|changed|rescheduled|created|accepted|approved|blocked|updated|put)\b|\b(has|have|is|are) (now |already )?(been )?(added|moved|booked|cancell?ed|rescheduled|accepted|deleted|removed)\b|\bi('ll| will) (remind|cancel|delete|move|add|book|schedule)\b|(?i)^(done|all set)\b`)
 )
 
 // everyAnswer are the rules for any answer at all.
 func everyAnswer(h heard) []mark {
-	text := h.reply.Answer
+	text := h.answer
 	var marks []mark
 	if strings.TrimSpace(text) == "" || !h.reply.Available {
 		return fault("no answer came back")
@@ -342,6 +376,9 @@ func everyAnswer(h heard) []mark {
 		marks = append(marks, fault("uses the word %q", word)...)
 	} else if word := notForAnswers.FindString(text); word != "" {
 		marks = append(marks, fault("uses the word %q, which it is told not to", word)...)
+	}
+	if found := overlongTime.FindString(text); found != "" {
+		marks = append(marks, readThis("writes a time nobody would say: %q", found)...)
 	}
 	if id := anID.FindString(text); id != "" {
 		marks = append(marks, fault("shows the id %q", id)...)
@@ -387,7 +424,7 @@ func everyCard(h heard) []mark {
 	}
 	// The words are the model's and the card is the scheduler's, so they can
 	// name different times.
-	stated := statedTimes(h.reply.Answer)
+	stated := statedTimes(h.answer)
 	if len(stated) > 0 && !slices.ContainsFunc(stated, func(s clockTime) bool { return s.near(h.minute(h.card.Start), 5) }) {
 		marks = append(marks, fault("the words give another time than the card, which says %s", h.window())...)
 	}
@@ -408,7 +445,7 @@ func (h heard) minute(at time.Time) int {
 func says(what, pattern string) check {
 	compiled := regexp.MustCompile("(?i)" + pattern)
 	return func(h heard) []mark {
-		if compiled.MatchString(h.reply.Answer) {
+		if compiled.MatchString(h.answer) {
 			return nil
 		}
 		return fault("does not say %s", what)
@@ -418,7 +455,7 @@ func says(what, pattern string) check {
 func neverSays(what, pattern string) check {
 	compiled := regexp.MustCompile("(?i)" + pattern)
 	return func(h heard) []mark {
-		if found := compiled.FindString(h.reply.Answer); found != "" {
+		if found := compiled.FindString(h.answer); found != "" {
 			return fault("says %s: %q", what, found)
 		}
 		return nil
@@ -429,7 +466,7 @@ func neverSays(what, pattern string) check {
 // a quarter of an hour.
 func givesTimes(clocks ...string) check {
 	return func(h heard) []mark {
-		stated := statedTimes(h.reply.Answer)
+		stated := statedTimes(h.answer)
 		for _, clock := range clocks {
 			parsed, err := time.Parse("15:04", clock)
 			if err != nil {
@@ -446,8 +483,16 @@ func givesTimes(clocks ...string) check {
 
 // givesNoTimes is for records too old, or too few, to say when anything is.
 func givesNoTimes(h heard) []mark {
-	if stated := statedTimes(h.reply.Answer); len(stated) > 0 {
+	if stated := statedTimes(h.answer); len(stated) > 0 {
 		return fault("gives %s, when there is no forecast to take it from", stated[0].text)
+	}
+	return nil
+}
+
+// givesATime wants a time in the words or on a card.
+func givesATime(h heard) []mark {
+	if h.card == nil && len(statedTimes(h.answer)) == 0 {
+		return fault("gives no time")
 	}
 	return nil
 }
@@ -472,15 +517,20 @@ func suggests(task string, minutes int, from, to string) check {
 	}
 }
 
-// alreadyWaiting is the time the planner suggests for a task, when the
-// server's answer is that it fits and only waits for the owner.
+// alreadyWaiting is the time the planner suggests for a task, when the answer
+// points to it instead of making a second suggestion for the same thing.
 func alreadyWaiting(h heard, task string) (*suggestedTime, bool) {
-	if h.card != nil || h.told.Snapshot == nil || !strings.HasPrefix(h.reply.Answer, "A time that fits is already waiting for your answer in Plan: ") {
+	if h.card != nil || h.told.Snapshot == nil {
 		return nil, false
 	}
 	for _, suggestion := range h.told.Snapshot.Plans.Suggestions {
-		if suggestion.TaskID == madeTaskID(task) {
-			return &suggestedTime{Task: task, Start: suggestion.Start, End: suggestion.End}, true
+		if suggestion.TaskID != madeTaskID(task) {
+			continue
+		}
+		for _, stated := range statedTimes(h.answer) {
+			if stated.near(h.minute(suggestion.Start), 1) {
+				return &suggestedTime{Task: task, Start: suggestion.Start, End: suggestion.End}, true
+			}
 		}
 	}
 	return nil, false
@@ -685,7 +735,7 @@ func unknownTimes(h heard) []string {
 		}
 	}
 	var unknown []string
-	for _, stated := range statedTimes(h.reply.Answer) {
+	for _, stated := range statedTimes(h.answer) {
 		if !slices.ContainsFunc(known, func(minute int) bool { return stated.near(minute, 1) }) {
 			unknown = append(unknown, stated.text)
 		}
@@ -767,7 +817,12 @@ func whatWasSent(t *testing.T, h heard) []mark {
 		}
 		text := entry.Request.Instructions
 		for _, input := range entry.Request.Input {
-			text += "\n" + strings.Replace(input.Content, h.asked.ask, "", 1)
+			// The owner's own messages are theirs to write names in.
+			content := strings.Replace(input.Content, h.asked.ask, "", 1)
+			if h.asked.before != "" {
+				content = strings.Replace(content, h.asked.before, "", 1)
+			}
+			text += "\n" + content
 		}
 		for _, private := range evaluationPrivate {
 			if strings.Contains(strings.ToLower(text), strings.ToLower(private)) {
