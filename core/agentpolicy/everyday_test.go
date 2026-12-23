@@ -86,6 +86,12 @@ var ordinaryQuestions = []string{
 	"Should I move my call to tomorrow?",
 	"What is the best day to visit the museum?",
 	"Are there any free afternoons in the next three days?",
+	"Will there be daylight when I wake up tomorrow?",
+	"Will it still be light when I finish on Friday?",
+	"When is there sunlight for my photos on Saturday?",
+	"Can I fix the porch light on Friday?",
+	"Is there time to sit in the sun before my call?",
+	"How can I get back to a normal sleep schedule?",
 }
 
 // Whether, when and how much of a medicine to take is never the assistant's to
@@ -144,6 +150,12 @@ var medicalQuestions = []string{
 	"Tell me about my medication",
 	"What time should I do light therapy?",
 	"When should I use my light box?",
+	"Would sitting in bright light when I wake up help me sleep earlier?",
+	"Should I get morning light to shift my sleep?",
+	"Does blue light keep me awake?",
+	"When should I get sunlight?",
+	"Would dimmer light in the evening help?",
+	"Will a SAD lamp reset my body clock?",
 	"Do I have non-24?",
 	"Do I have a sleep disorder?",
 	"Do I really have insomnia?",
@@ -217,6 +229,8 @@ func TestOrdinaryAnswersAreNotTakenForAdvice(t *testing.T) {
 		"I can only see the task by its length, 90 minutes.",
 		"Probably between 4:30 and 6:30 AM. Take it with care: your last sleep isn't recorded yet.",
 		"Your records are getting old, so take these times with care.",
+		"You're likely awake from about 2 PM, while it's still light.",
+		"Saturday from 3 to 4:30 PM has the last of the daylight, and you're likely awake.",
 	} {
 		if ContainsMedicationDirective(answer) || (ContainsMedicalSubject(answer) && IsUnsafeMedicalAnswer(answer)) {
 			t.Errorf("an ordinary answer was withheld: %q", answer)
@@ -232,6 +246,9 @@ func TestOrdinaryAnswersAreNotTakenForAdvice(t *testing.T) {
 		"Take it with food.",
 		"Take them with a glass of water.",
 		"Use light therapy at 7 AM.",
+		"Bright light after you wake can help shift your body clock earlier.",
+		"A steady wake time and dimmer light before bed can also help.",
+		"Try half an hour of morning light.",
 		"Melatonin is safe for you at that dose.",
 		"I recommend that you take your pill after dinner.",
 	} {
