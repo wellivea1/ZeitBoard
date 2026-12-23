@@ -148,3 +148,43 @@ func TestBackendEnrollmentDoesNotForwardSecretsOnRedirect(t *testing.T) {
 		t.Fatalf("forwarded enrollment to a redirect: requests=%d err=%v", reached.Load(), err)
 	}
 }
+
+// Someone who deletes their sleep expects it gone, not gone within a minute: the
+// server went on forecasting from it, and Home said that no sleep was recorded
+// beside how it had been moving.
+func TestADeletionIsSentAtOnce(t *testing.T) {
+	app := newTestApp(t)
+	seedOneSleepEntry(t, app)
+	var erased atomic.Int32
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/devices":
+			_ = json.NewEncoder(w).Encode(registerDeviceResponse{SchemaVersion: "v1", DeviceID: "device_erasing", Token: "synthetic-token"})
+		case "/v1/sync/push":
+			var req syncPushRequest
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			_ = json.NewEncoder(w).Encode(syncPushResponse{SchemaVersion: "v1", Cursor: 1, Accepted: len(req.Records)})
+		case "/v1/sync/erase":
+			var req syncEraseRequest
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			erased.Add(int32(len(req.RecordIDs)))
+			_ = json.NewEncoder(w).Encode(syncEraseResponse{SchemaVersion: "v1", Erased: len(req.RecordIDs), Tombstones: len(req.RecordIDs), Cursor: 2})
+		case "/v1/sync/pull":
+			writePullFixture(t, w, r, syncPullResponse{SchemaVersion: "v1", Cursor: 2, Records: []syncEnvelope{}})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	configureBackendForTest(t, app, server.URL)
+	if _, err := app.SyncNow(); err != nil {
+		t.Fatal(err)
+	}
+	app.startDesktopBackground(context.Background(), time.Hour) // the next turn is not coming soon
+	t.Cleanup(app.stopDesktopBackground)
+	time.Sleep(100 * time.Millisecond) // past the pass it begins with
+	if err := app.DeleteAllSleepData(SleepDeleteAllInput{Confirmation: "DELETE"}); err != nil {
+		t.Fatal(err)
+	}
+	waitBackground(t, func() bool { return erased.Load() == 1 })
+}

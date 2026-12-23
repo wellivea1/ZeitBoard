@@ -93,6 +93,7 @@ func (a *App) AddRhythmMarker(input RhythmMarkerInput) (RhythmMarkersDTO, error)
 }
 
 func (a *App) DeleteRhythmMarker(input RhythmMarkerDeleteInput) (RhythmMarkersDTO, error) {
+	defer a.wakeDesktopBackground() // gone from the server and other devices too, at once
 	if err := requireDeleteConfirmation(input.Confirmation); err != nil {
 		return RhythmMarkersDTO{}, err
 	}

@@ -602,10 +602,17 @@ func utf8Preview(value []byte, maxRunes int) (string, bool) {
 	return string(value[:end]), end < len(value)
 }
 
+// sleepErased follows an erasure: the forecast is worked out again without what
+// is gone, and the server and other devices are told now, not at the next minute.
+func (a *App) sleepErased() {
+	a.requestLocalAnalysis(recompute.ReasonErasure)
+	a.wakeDesktopBackground()
+}
+
 // DeleteSleepObservation erases one night for good. The views re-read their
 // own pages.
 func (a *App) DeleteSleepObservation(input SleepDeleteInput) error {
-	defer a.requestLocalAnalysis(recompute.ReasonErasure)
+	defer a.sleepErased()
 	if err := requireDeleteConfirmation(input.Confirmation); err != nil {
 		return err
 	}
@@ -617,7 +624,7 @@ func (a *App) DeleteSleepObservation(input SleepDeleteInput) error {
 }
 
 func (a *App) DeleteAllSleepData(input SleepDeleteAllInput) error {
-	defer a.requestLocalAnalysis(recompute.ReasonErasure)
+	defer a.sleepErased()
 	if err := requireDeleteConfirmation(input.Confirmation); err != nil {
 		return err
 	}

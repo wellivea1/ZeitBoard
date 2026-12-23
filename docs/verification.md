@@ -4456,6 +4456,12 @@ asked again after the last changes, and all eleven were right.
   clock ran through its hours; "6 PM" ran into the rim of a 24-hour dial; a day's strip judged what was
   left of today against the whole day; Plan offered "more suggestions (0 waiting)".
 
+- Last, all sleep was deleted with the app's own button. The nights were gone here at once. The server
+  held none of them after the next sync, only the markers that keep an old copy from coming back, and
+  the shared page said that availability cannot be estimated. Until that sync Home said that no sleep
+  was recorded beside how it had been moving, so a deletion is now sent when it is made.
+- Disconnecting ended it: "ZeitBoard holds no access to your ChatGPT account."
+
 About 750 questions of the owner's plan were used in all, the comparison included.
 
 ## The forecast on the owner's own nights — 2026-12-23
