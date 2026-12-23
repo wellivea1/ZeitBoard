@@ -604,8 +604,8 @@ out three ways.
   asleep in the sleep blue, the boundary the model cannot place hatched, likely
   awake left as paper. Ink, Black, Amber and High contrast are the same page at
   night; the contrast guard (`src/theme/contrast.test.ts`) still holds each pair.
-  *(ADR-0086, 2026-12-23: the sleep blue is two, dark for sleep that happened and
-  pale for the forecast.)*
+  *(ADR-0086, 2026-12-23: the sleep blue is two, a strong one for sleep that
+  happened and a faint one for the forecast.)*
 - **Two faces, bundled.** Newsreader for reading and Public Sans for controls,
   both variable and under the SIL Open Font License, shipped with each app and
   never fetched. The desktop carries Latin and Latin Extended WOFF2 (about

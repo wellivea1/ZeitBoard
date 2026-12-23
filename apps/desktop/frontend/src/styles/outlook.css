@@ -1,8 +1,8 @@
 /* The next three days (ADR-0034) as Home's figure: one axis, a row each for
  * the rhythm, reachable hours and fixed events, set between hairlines like a
  * printed chart. Colour carries only what the rhythm means: likely asleep in
- * the pale blue of every forecast, the uncertain boundary hatched, likely awake
- * left as paper. */
+ * the faint colour of every forecast, the uncertain boundary hatched, likely
+ * awake left as paper. */
 
 .outlook {
   margin-top: 34px;

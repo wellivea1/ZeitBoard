@@ -46,7 +46,7 @@
   --state-asleep: #2b3d5e;
   --state-uncertain: #9a6a1f;
   --state-uncertain-fill: #b17a2e;
-  /* Sleep, the same in every chart: dark happened, pale is forecast, hatched
+  /* Sleep, the same in every chart: strong happened, faint is forecast, hatched
      could go either way. The wash is the first over a large area. */
   --sleep-recorded: #2b3d5e;
   --sleep-recorded-wash: #586a94;

@@ -34,9 +34,10 @@ there, and the red that means now on Weeks ahead and in the assistant's strips.
    Before, both were for the next one, and links went on showing a status whose tick had been taken off.
 5. **The log draws its nights.** Each has a bar from midnight to midnight, on the computer and the phone, so
    that a list of nights shows the drift. A night left out of the forecast is drawn and not filled in.
-6. **One colour has one meaning in every chart.** Dark sleep happened, pale is forecast, and hatched could go
-   either way. An appointment is a quiet filled block with a firm edge, a time the owner accepted is outlined
-   in ink, and a suggestion is dashed. The colours are named for that in `styles.css` (`--sleep-recorded`,
+6. **One colour has one meaning in every chart.** Sleep that happened is the strong colour, forecast sleep is
+   the faint one, and hatched could go either way. Strong is dark on the light page and bright on the dark
+   ones. An appointment is a quiet filled block with a firm edge, a time the owner accepted is outlined in ink,
+   and a suggestion is dashed. The colours are named for that in `styles.css` (`--sleep-recorded`,
    `--sleep-forecast`, `--event-fill`, `--event-line`), and the phone's palette holds the same two blues.
 
 ## Consequences
