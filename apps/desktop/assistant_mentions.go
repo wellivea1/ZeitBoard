@@ -52,26 +52,26 @@ func singular(word string) string {
 	}
 }
 
-// markMentionedTasks marks the tasks whose titles the message comes closest
-// to, and puts them first. Half of a title's telling words is a mention. Less
-// is one only when no other title has the words that matched, so "the slides"
-// finds "Prepare slides for the quarterly review" and "the call" does not
-// choose between two calls.
+// markMentionedTasks marks the tasks the message names, and puts them first. A
+// task is named when no other title holds more of the words said, and enough of
+// its own were: a third, or as many as in the closest title. So "the slides"
+// finds "Prepare slides for the quarterly review", "paperwork and the tap"
+// finds both, and "my call" finds every call, however long its title, so that
+// the assistant asks which.
 func markMentionedTasks(message string, titles map[string]string, tasks []assistantTaskContext) {
 	said := tellingWords(message)
 	if len(said) == 0 {
 		return
 	}
-	holders := map[string]int{}
-	matched := make([][]string, len(tasks))
+	matched := make([]map[string]bool, len(tasks))
 	share := make([]float64, len(tasks))
 	best := 0.0
 	for i, task := range tasks {
 		words := tellingWords(titles[task.TaskID])
+		matched[i] = map[string]bool{}
 		for word := range words {
 			if said[word] {
-				matched[i] = append(matched[i], word)
-				holders[word]++
+				matched[i][word] = true
 			}
 		}
 		if len(words) > 0 {
@@ -79,18 +79,25 @@ func markMentionedTasks(message string, titles map[string]string, tasks []assist
 		}
 		best = max(best, share[i])
 	}
-	if best == 0 {
-		return
-	}
 	for i := range tasks {
-		if share[i] < best {
+		if len(matched[i]) == 0 {
 			continue
 		}
-		own := best >= 0.5
-		for _, word := range matched[i] {
-			own = own || holders[word] == 1
+		enough, outdone := share[i] >= 1.0/3, false
+		for j := range tasks {
+			enough = enough || share[j] == best && holdsAll(matched[i], matched[j])
+			outdone = outdone || len(matched[j]) > len(matched[i]) && holdsAll(matched[j], matched[i])
 		}
-		tasks[i].Mentioned = own
+		tasks[i].Mentioned = enough && !outdone
 	}
 	sort.SliceStable(tasks, func(i, j int) bool { return tasks[i].Mentioned && !tasks[j].Mentioned })
+}
+
+func holdsAll(words, wanted map[string]bool) bool {
+	for word := range wanted {
+		if !words[word] {
+			return false
+		}
+	}
+	return true
 }
