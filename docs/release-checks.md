@@ -8,7 +8,8 @@ to do, what passing looks like, and where the result is recorded. None of it is 
 owner.
 
 The completion plan's "Where the completion goal stands" keeps the overall picture; this is the
-how.
+how. [`setup-plan.md`](setup-plan.md) proposes one setup file in place of the scripts below; once it is
+built, sections 2 and 3 are rewritten with it.
 
 ## 1. Sign-in, sleep and wake on the owner's computer (C1)
 
