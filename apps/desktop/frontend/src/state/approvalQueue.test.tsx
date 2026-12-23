@@ -147,6 +147,36 @@ describe("shared approval queue", () => {
     expect(screen.queryByText("Is Tuesday possible?")).toBeNull();
   });
 
+  // The assistant had nothing waiting, and the queue offered "0 waiting" all the
+  // same, because there were older ones to fetch.
+  it("offers more in the queue only while more is waiting", async () => {
+    install({
+      GetBackendProposals: vi.fn(async () => ({
+        status: "ok",
+        proposals: [],
+        pendingCount: 0,
+        nextExpiryAt: "",
+        pagination: { nextCursor: "backend-page-2", hasMore: true },
+      })),
+    });
+    render(
+      <Providers>
+        <DecisionQueue />
+        <DecisionHistory />
+      </Providers>,
+    );
+    // Four wait and one of them is shown.
+    expect(
+      await screen.findByRole("button", { name: "Show more time requests (3 waiting)" }),
+    ).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /Show more of the assistant's/ })).toBeNull();
+    fireEvent.click(screen.getByText(/Past decisions/));
+    expect(
+      screen.getByRole("button", { name: "Show older suggestions from the assistant" }),
+    ).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Show older time requests" })).toBeNull();
+  });
+
   // One list, no filters: every origin is visible at once, and the count covers
   // pages that have not been loaded yet.
   // Suggested times are planned leaving room for each other, so several are

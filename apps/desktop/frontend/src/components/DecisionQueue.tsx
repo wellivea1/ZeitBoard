@@ -1,5 +1,5 @@
 import { decisionButton, decisionDone, decisionLabel, decisionState } from "../data/decisionWords";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { AgentProposalCard, AgentProposalHistoryRow } from "./AgentProposalCard";
 import { BatchReview } from "./BatchReview";
 import { PlanningPaceControl } from "./PlanningPaceControl";
@@ -116,50 +116,64 @@ function QueueErrors() {
   );
 }
 
-function QueuePagination() {
+/**
+ * Fetches what the server has not sent yet. In the queue that is offered while
+ * something further back still waits for an answer; what is only older belongs
+ * to the past decisions.
+ */
+function ShowMore({ of }: { of: "waiting" | "past" }) {
   const backend = useBackendProposals();
   const visitor = useVisitorRequests();
-  const moreProposals = backend.data.status !== "off" && backend.data.pagination.hasMore;
-  const moreRequests = visitor.data.status !== "off" && visitor.data.pagination.hasMore;
-  if (!moreProposals && !moreRequests && !backend.loadOlderError && !visitor.loadOlderError) {
-    return null;
-  }
+  const { now } = useApprovalQueue();
+  const sources = [
+    {
+      waitingMore: (count: number) => `Show more of the assistant's suggestions (${count} waiting)`,
+      older: "Show older suggestions from the assistant",
+      unseen:
+        backend.data.pendingCount -
+        backend.data.proposals.filter((item) => reviewIsPending(item, now)).length,
+      data: backend.data,
+      busy: backend.loading || backend.loadingOlder || backend.busyProposalId !== null,
+      loading: backend.loadingOlder,
+      load: backend.loadOlder,
+      error: backend.loadOlderError,
+    },
+    {
+      waitingMore: (count: number) => `Show more time requests (${count} waiting)`,
+      older: "Show older time requests",
+      unseen:
+        visitor.data.pendingCount -
+        visitor.data.requests.filter((item) => reviewIsPending(item, now)).length,
+      data: visitor.data,
+      busy: visitor.loading || visitor.loadingOlder || visitor.busyId !== null,
+      loading: visitor.loadingOlder,
+      load: visitor.loadOlder,
+      error: visitor.loadOlderError,
+    },
+  ].filter(
+    ({ data, unseen }) =>
+      data.status !== "off" && data.pagination.hasMore && unseen > 0 === (of === "waiting"),
+  );
+  if (sources.length === 0) return null;
   return (
     <div className="synced-proposal-pagination">
-      {backend.loadOlderError && <p role="alert">{backend.loadOlderError}</p>}
-      {moreProposals && (
-        <button
-          className="button secondary compact"
-          type="button"
-          disabled={
-            backend.loading ||
-            backend.loadingOlder ||
-            backend.busyProposalId !== null ||
-            backend.data.status !== "ok"
-          }
-          onClick={() => void backend.loadOlder()}
-        >
-          {backend.loadingOlder
-            ? "Loading more…"
-            : `Show more of the assistant's suggestions (${backend.data.pendingCount} waiting)`}
-        </button>
-      )}
-      {visitor.loadOlderError && <p role="alert">{visitor.loadOlderError}</p>}
-      {moreRequests && (
-        <button
-          className="button secondary compact"
-          type="button"
-          disabled={
-            visitor.loading ||
-            visitor.loadingOlder ||
-            visitor.busyId !== null ||
-            visitor.data.status !== "ok"
-          }
-          onClick={() => void visitor.loadOlder()}
-        >
-          {`Show more time requests (${visitor.data.pendingCount} waiting)`}
-        </button>
-      )}
+      {sources.map((source) => (
+        <Fragment key={source.older}>
+          {source.error && <p role="alert">{source.error}</p>}
+          <button
+            className="button secondary compact"
+            type="button"
+            disabled={source.busy || source.data.status !== "ok"}
+            onClick={() => void source.load()}
+          >
+            {source.loading
+              ? "Loading more…"
+              : of === "waiting"
+                ? source.waitingMore(source.unseen)
+                : source.older}
+          </button>
+        </Fragment>
+      ))}
     </div>
   );
 }
@@ -251,7 +265,7 @@ export function DecisionQueue() {
           ))}
         </div>
       )}
-      <QueuePagination />
+      <ShowMore of="waiting" />
       {local.unplaced.length > 0 && (
         <ul className="unplaced-list" aria-label="Tasks without a suggested time">
           {local.unplaced.map((item) => (
@@ -378,6 +392,7 @@ export function DecisionHistory() {
       {local.taskConflictHistory.map((item) => (
         <TaskConflictHistoryCard item={item} key={item.reviewToken} />
       ))}
+      <ShowMore of="past" />
       {/* Said only once every source has answered, as the queue above does. */}
       {summary.ready && !summary.incomplete && total === 0 && (
         <p className="plan-empty">No decisions yet.</p>
