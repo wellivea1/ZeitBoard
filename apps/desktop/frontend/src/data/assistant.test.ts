@@ -50,7 +50,7 @@ describe("assistant adapter", () => {
     const status = await loadAssistantStatus({});
     expect(status.enabled).toBe(false);
     expect(status.message).toContain("ZeitBoard app");
-    const reply = await sendAssistantMessage("hello", {});
+    const reply = await sendAssistantMessage("hello", [], {});
     expect(reply.available).toBe(false);
     expect(reply.result).toBe("unavailable");
   });
@@ -75,8 +75,15 @@ describe("assistant adapter", () => {
         },
       },
     };
-    const reply = await sendAssistantMessage("when should I take melatonin?", root);
-    expect(sent).toEqual({ message: "when should I take melatonin?" });
+    const reply = await sendAssistantMessage(
+      "when should I take melatonin?",
+      [{ asked: "hi", answered: "Hello." }],
+      root,
+    );
+    expect(sent).toEqual({
+      message: "when should I take melatonin?",
+      earlier: [{ asked: "hi", answered: "Hello." }],
+    });
     expect(reply.result).toBe("refused_medical");
     expect(reply.proposals).toEqual([]);
   });

@@ -550,6 +550,24 @@ func firstOnsetBandEnd(estimate domain.PhaseEstimate, now time.Time) (time.Time,
 	return time.Time{}, false
 }
 
+// OnsetUnderWay is when the sleep that should be under way now was likely to
+// begin. Someone still up at six in the morning, or lying awake, asks just that,
+// and what lies ahead no longer says it.
+func OnsetUnderWay(estimate domain.PhaseEstimate, now time.Time) (domain.TimeRange, bool) {
+	for _, window := range estimate.PredictedSleepWindows {
+		if !window.Interval.End.UTC.After(now) {
+			continue
+		}
+		end, ok := firstOnsetBandEnd(estimate, now)
+		if !ok || window.Interval.Start.UTC.After(now) {
+			return domain.TimeRange{}, false
+		}
+		last, err := domain.NewZonedInstant(end, window.Interval.Start.ZoneID)
+		return domain.TimeRange{Start: window.Interval.Start, End: last}, err == nil
+	}
+	return domain.TimeRange{}, false
+}
+
 type span struct {
 	start time.Time
 	stop  time.Time

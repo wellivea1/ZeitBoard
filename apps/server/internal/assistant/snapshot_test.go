@@ -72,17 +72,19 @@ func TestAssistantSnapshotReachesTheModelAsEnumsIdsAndCivilTime(t *testing.T) {
 	}
 	for _, required := range []string{
 		`"snapshot"`, `"presence":"awake"`, `"freshness":"current"`, `"sleep_likely_begins"`, `"waking_likely"`,
-		`"drift_minutes_per_cycle":50`, `"fit_rating":"medium"`, `"timeline"`, `"reachable_hours"`, `"contact":"contact_01"`,
-		`"ref":"commitment_01"`, `"accepted_time_of_task":"task_accepted_01"`, `"awaiting_decision"`,
-		`"proposal_pending_01"`, `"task_unplaced_01"`, `"task_conflicts":1`, `"needs_review":true`,
-		`Mar 5, 2026 6:00 PM EST`,
+		`"later_each_day_minutes":50`, `"timeline"`, `"people"`, `"person":"contact_01"`, `"suggested_times_waiting"`,
+		`"task_unplaced_01"`, `"task_conflicts":1`, `"needs_review":true`, `Thu Mar 5, 6:00 PM to 6:45 PM`,
 	} {
 		if !bytes.Contains(captured, []byte(required)) {
 			t.Fatalf("model context omitted %s: %s", required, captured)
 		}
 	}
-	if bytes.Contains(captured, []byte("CANARY")) || bytes.Contains(captured, []byte("2026-03-05T")) {
-		t.Fatalf("model context carried snapshot text or a raw instant: %s", captured)
+	// How well the forecast fits is no promise about tonight, and a model read
+	// it as one.
+	for _, unwanted := range []string{"CANARY", "2026-03-05T", "fit_rating", "confidence", "proposal_pending_01"} {
+		if bytes.Contains(captured, []byte(unwanted)) {
+			t.Fatalf("model context carried %q: %s", unwanted, captured)
+		}
 	}
 }
 
@@ -91,13 +93,12 @@ func TestSnapshotSanitizingDropsWhatAModelMustNotRead(t *testing.T) {
 	snapshot.Rhythm.Presence = "CANARY presence"
 	snapshot.Rhythm.Status = "CANARY status"
 	snapshot.Rhythm.DriftMinutesPerCycle = intPointer(99999)
-	snapshot.Plans.Commitments[0].Conflict = "CANARY conflict"
 	snapshot.Plans.Suggestions[0].TaskID = "CANARY task"
 	snapshot.Plans.Unplaced[0].Reason = "CANARY reason"
 	snapshot.Plans.Segments = append(snapshot.Plans.Segments, SnapshotSegment{
 		Presence: "awake", Start: fixedNow().Add(30 * 24 * time.Hour), End: fixedNow().Add(31 * 24 * time.Hour),
 	})
-	out := sanitizeSnapshot(snapshot, fixedNow(), ownerTimes{zoneID: "America/New_York"}, false)
+	out := sanitizeSnapshot(snapshot, nil, fixedNow(), ownerTimes{zoneID: "America/New_York"}, false)
 	encoded, err := json.Marshal(out)
 	if err != nil {
 		t.Fatal(err)
@@ -105,9 +106,8 @@ func TestSnapshotSanitizingDropsWhatAModelMustNotRead(t *testing.T) {
 	if strings.Contains(string(encoded), "CANARY") {
 		t.Fatalf("sanitized snapshot kept unreadable text: %s", encoded)
 	}
-	if out.Rhythm.Presence != "unknown" || out.Rhythm.Status != "unavailable" || out.Rhythm.DriftMinutesPerCycle != nil ||
-		len(out.Timeline) != 1 || len(out.ReachableHours) != 1 || len(out.Commitments) != 1 ||
-		len(out.AwaitingDecision) != 0 || len(out.Unplaced) != 0 {
+	if out.Rhythm.Presence != "unknown" || out.Rhythm.Status != "unavailable" || out.Rhythm.LaterEachDayMinutes != nil ||
+		len(out.Timeline) != 1 || len(out.People) != 1 || len(out.Suggested) != 0 || len(out.WithoutATime) != 0 {
 		t.Fatalf("sanitized snapshot = %s", encoded)
 	}
 
@@ -116,9 +116,9 @@ func TestSnapshotSanitizingDropsWhatAModelMustNotRead(t *testing.T) {
 	older := planningSnapshot()
 	older.Plans.ReachableHours = older.Plans.ReachableHours[:1]
 	older.Plans.ReachableHours[0].Contact = ""
-	if got := sanitizeSnapshot(older, fixedNow(), ownerTimes{zoneID: "America/New_York"}, false); len(got.ReachableHours) != 1 ||
-		got.ReachableHours[0].Contact != "" {
-		t.Fatalf("a window naming nobody became %+v", got.ReachableHours)
+	if got := sanitizeSnapshot(older, nil, fixedNow(), ownerTimes{zoneID: "America/New_York"}, false); len(got.People) != 1 ||
+		got.People[0].Person != "" {
+		t.Fatalf("a window naming nobody became %+v", got.People)
 	}
 
 	// An estimate that is not current states no current state, whatever the
@@ -126,15 +126,15 @@ func TestSnapshotSanitizingDropsWhatAModelMustNotRead(t *testing.T) {
 	for _, freshness := range []string{"stale", "withheld"} {
 		untrusted := planningSnapshot()
 		untrusted.Rhythm.Freshness = freshness
-		if got := sanitizeSnapshot(untrusted, fixedNow(), ownerTimes{zoneID: "America/New_York"}, false); got.Rhythm.Presence != "unknown" {
+		if got := sanitizeSnapshot(untrusted, nil, fixedNow(), ownerTimes{zoneID: "America/New_York"}, false); got.Rhythm.Presence != "unknown" {
 			t.Fatalf("%s estimate kept presence %q", freshness, got.Rhythm.Presence)
 		}
 	}
-	if sanitizeSnapshot(nil, fixedNow(), ownerTimes{zoneID: "UTC"}, false) != nil {
+	if sanitizeSnapshot(nil, nil, fixedNow(), ownerTimes{zoneID: "UTC"}, false) != nil {
 		t.Fatal("no snapshot became one")
 	}
-	compact := sanitizeSnapshot(planningSnapshot(), fixedNow(), ownerTimes{zoneID: "America/New_York"}, true)
-	if len(compact.Commitments) > 3 || len(compact.AwaitingDecision) > 2 {
+	compact := sanitizeSnapshot(planningSnapshot(), nil, fixedNow(), ownerTimes{zoneID: "America/New_York"}, true)
+	if len(compact.People) > 2 || len(compact.Suggested) > 2 {
 		t.Fatalf("compact snapshot kept too much: %+v", compact)
 	}
 }

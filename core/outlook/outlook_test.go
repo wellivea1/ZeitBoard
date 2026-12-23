@@ -1099,6 +1099,19 @@ func TestNoStretchIsShorterThanAMinute(t *testing.T) {
 	}
 }
 
+func TestSomeoneStillUpIsToldWhenSleepWasLikelyToBegin(t *testing.T) {
+	f := newFixture(t)
+	night := f.estimate.PredictedSleepWindows[0].Interval
+	if _, ok := outlook.OnsetUnderWay(f.estimate, night.Start.UTC.Add(-time.Hour)); ok {
+		t.Error("a sleep that is still ahead was said to be under way")
+	}
+	during := night.Start.UTC.Add(night.Duration() / 2)
+	onset, ok := outlook.OnsetUnderWay(f.estimate, during)
+	if !ok || !onset.Start.UTC.Equal(night.Start.UTC) || !onset.End.UTC.After(onset.Start.UTC) || onset.End.UTC.After(during) {
+		t.Errorf("in the middle of the night sleep was likely to begin %+v, %v", onset, ok)
+	}
+}
+
 // The forecast's last waking stretch had no sleep after it to end it, so it ran
 // on to where that sleep may begin at the latest: hours of likely sleep that a
 // visitor, the planner and the assistant all read as "likely awake".

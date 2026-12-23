@@ -63,8 +63,18 @@ export type AssistantResult =
   | "unknown"
   | "unavailable";
 
+/** One earlier exchange, sent along so that an answer to the assistant's own question makes sense. */
+export interface AssistantExchange {
+  asked: string;
+  answered: string;
+  /** The time it suggested with the answer, if it did. */
+  proposalId?: string;
+}
+
 export interface AssistantReply {
   available: boolean;
+  /** Answered from this computer's own records: no server or model was asked. */
+  local?: boolean;
   result: AssistantResult;
   answer: string;
   configured: boolean;
@@ -143,6 +153,7 @@ export function normalizeAssistantReply(value: unknown): AssistantReply | undefi
     available: value.available,
     result: result(value.result),
     answer,
+    ...(value.local === true ? { local: true } : {}),
     configured: value.configured === true,
     ...(provider ? { provider } : {}),
     ...(model ? { model } : {}),
@@ -168,6 +179,7 @@ export async function loadAssistantStatus(
 
 export async function sendAssistantMessage(
   message: string,
+  earlier: AssistantExchange[] = [],
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ): Promise<AssistantReply> {
   const method = findWailsMethod(root, ["SendAssistantMessage"]);
@@ -180,7 +192,7 @@ export async function sendAssistantMessage(
       proposals: [],
     };
   }
-  const normalized = normalizeAssistantReply(await method({ message }));
+  const normalized = normalizeAssistantReply(await method({ message, earlier }));
   if (!normalized) throw new Error("The assistant's answer could not be read. Ask again.");
   return normalized;
 }

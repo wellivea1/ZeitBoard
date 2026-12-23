@@ -67,6 +67,11 @@ func problemOf(err error) chatgpt.Problem {
 
 // A first sign-in registers a client, names ZeitBoard and this server's host,
 // and keeps a connection that shares the plan, with the plan's first model.
+// saying is a conversation of one message.
+func saying(text string) []map[string]string {
+	return []map[string]string{{"role": "user", "content": text}}
+}
+
 func TestASignInKeepsAConnectionThatSharesThePlan(t *testing.T) {
 	fake := chatgpttest.New(t)
 	path := filepath.Join(t.TempDir(), "zeitboardd.db")
@@ -145,7 +150,7 @@ func TestRespondStreamsTheModelsText(t *testing.T) {
 	if _, _, err := signIn(t, account, fake); err != nil {
 		t.Fatal(err)
 	}
-	text, err := account.Respond(ctx, "Synthetic instructions.", "Synthetic question.")
+	text, err := account.Respond(ctx, "Synthetic instructions.", saying("Synthetic question."))
 	if err != nil || text != fake.Reply {
 		t.Fatalf("answered %q, %v", text, err)
 	}
@@ -181,7 +186,7 @@ func TestARefreshRotatesTheTokenOnce(t *testing.T) {
 		wait.Add(1)
 		go func() {
 			defer wait.Done()
-			if _, err := account.Respond(ctx, "i", "q"); err != nil {
+			if _, err := account.Respond(ctx, "i", saying("q")); err != nil {
 				failures <- err
 			}
 		}()
@@ -214,7 +219,7 @@ func TestASpentRefreshTokenEndsTheSignIn(t *testing.T) {
 	fake.Lock()
 	fake.RefuseRefresh = "refresh_token_invalidated"
 	fake.Unlock()
-	if _, err := account.Respond(ctx, "i", "q"); problemOf(err) != chatgpt.SignInEnded {
+	if _, err := account.Respond(ctx, "i", saying("q")); problemOf(err) != chatgpt.SignInEnded {
 		t.Fatalf("a spent token answered %v", err)
 	}
 	if status := account.Status(); status.State != chatgpt.Ended || status.Email != "owner@example.com" || status.Problem != chatgpt.SignInEnded {
@@ -381,7 +386,7 @@ func TestDisconnectingWithdrawsTheGrant(t *testing.T) {
 		t.Fatal(err)
 	}
 	fake.ExpireAccess()
-	if _, err := account.Respond(ctx, "i", "q"); err != nil {
+	if _, err := account.Respond(ctx, "i", saying("q")); err != nil {
 		t.Fatalf("a refused access token was not renewed: %v", err)
 	}
 	refresh := fake.RefreshToken()
@@ -398,7 +403,7 @@ func TestDisconnectingWithdrawsTheGrant(t *testing.T) {
 	if status := account.Status(); status.State != chatgpt.Disconnected || status.Email != "" {
 		t.Errorf("after disconnecting: %+v", status)
 	}
-	if _, err := account.Respond(ctx, "i", "q"); problemOf(err) != chatgpt.SignInEnded {
+	if _, err := account.Respond(ctx, "i", saying("q")); problemOf(err) != chatgpt.SignInEnded {
 		t.Errorf("a disconnected account answered %v", err)
 	}
 	begun, _ := account.BeginSignIn(ctx, redirect)
@@ -439,7 +444,7 @@ func TestAFailedAnswerSaysWhy(t *testing.T) {
 			fake.Lock()
 			fake.Status, fake.Body, fake.Stream = tc.status, tc.body, tc.stream
 			fake.Unlock()
-			text, err := account.Respond(ctx, "i", "q")
+			text, err := account.Respond(ctx, "i", saying("q"))
 			if problemOf(err) != tc.want || text != "" {
 				t.Fatalf("answered %q, %v", text, err)
 			}
@@ -489,7 +494,7 @@ func TestAPlanWithdrawnOnARefreshAsksForConsentAgain(t *testing.T) {
 	fake.Lock()
 	fake.RefreshScope = "openid profile email offline_access"
 	fake.Unlock()
-	if _, err := account.Respond(ctx, "i", "q"); problemOf(err) != chatgpt.PlanNotShared {
+	if _, err := account.Respond(ctx, "i", saying("q")); problemOf(err) != chatgpt.PlanNotShared {
 		t.Fatalf("a plan withdrawn answered %v", err)
 	}
 	if fake.RefreshToken() != "" {
@@ -532,7 +537,7 @@ func TestARefusalInTheStreamEndsTheSignInToo(t *testing.T) {
 			fake.Lock()
 			fake.Status, fake.Body, fake.Stream = tc.status, tc.body, tc.stream
 			fake.Unlock()
-			if _, err := account.Respond(ctx, "i", "q"); problemOf(err) != tc.want {
+			if _, err := account.Respond(ctx, "i", saying("q")); problemOf(err) != tc.want {
 				t.Fatalf("answered %v", err)
 			}
 			if status := account.Status(); status.State != chatgpt.Ended || status.Problem != tc.want {
@@ -564,7 +569,7 @@ func TestARefreshThatKeepsItsTokenCarriesOn(t *testing.T) {
 	fake.KeepRefreshToken = true
 	fake.Unlock()
 	for range 2 {
-		if _, err := account.Respond(ctx, "i", "q"); err != nil {
+		if _, err := account.Respond(ctx, "i", saying("q")); err != nil {
 			t.Fatalf("a refresh that kept its token answered %v", err)
 		}
 	}

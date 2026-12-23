@@ -5,14 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
 
-	"non24.app/core/agentpolicy"
 	"non24.app/core/civilfmt"
 	"non24.app/core/domain"
+	"non24.app/core/outlook"
 	storage "non24.app/core/storage/sqlite"
 )
 
@@ -44,10 +43,23 @@ type AssistantStatusDTO struct {
 
 type AssistantMessageInput struct {
 	Message string `json:"message"`
+	// Earlier are the last few exchanges still on screen, oldest first.
+	Earlier []AssistantExchangeInput `json:"earlier"`
+}
+
+// AssistantExchangeInput is one exchange: what the owner wrote, the answer, and
+// the time suggested with it, if there was one.
+type AssistantExchangeInput struct {
+	Asked      string `json:"asked"`
+	Answered   string `json:"answered"`
+	ProposalID string `json:"proposalId"`
 }
 
 type AssistantReplyDTO struct {
-	Available  bool   `json:"available"`
+	Available bool `json:"available"`
+	// Local is an answer from this computer's own records, which no server and
+	// no model was asked for.
+	Local      bool   `json:"local,omitempty"`
 	Result     string `json:"result"`
 	Answer     string `json:"answer"`
 	Configured bool   `json:"configured"`
@@ -77,21 +89,31 @@ type assistantStatusResponse struct {
 type assistantMessageRequest struct {
 	SchemaVersion string                  `json:"schema_version"`
 	Message       string                  `json:"message"`
+	Earlier       []assistantExchange     `json:"earlier,omitempty"`
 	Context       assistantContextPayload `json:"context"`
 }
+
+type assistantExchange struct {
+	Asked      string `json:"asked"`
+	Answered   string `json:"answered"`
+	ProposalID string `json:"proposal_id,omitempty"`
+}
+
+// maxAssistantExchanges is how many earlier exchanges the server accepts.
+const maxAssistantExchanges = 3
 
 type assistantContextPayload struct {
 	ZoneID string    `json:"zone_id"`
 	Now    time.Time `json:"now"`
 	// Clock is the clock this window writes times on, "12" or "24".
-	Clock           string                       `json:"clock"`
-	EstimateID      string                       `json:"estimate_id,omitempty"`
-	Tasks           []assistantTaskContext       `json:"tasks,omitempty"`
-	Availability    []assistantAvailabilityEntry `json:"availability,omitempty"`
-	FixedEvents     []assistantFixedEventContext `json:"fixed_events,omitempty"`
-	MedicationFacts []assistantMedicationFact    `json:"medication_facts,omitempty"`
-	Markers         []assistantMarkerFact        `json:"markers,omitempty"`
-	Snapshot        *assistantSnapshot           `json:"snapshot,omitempty"`
+	Clock        string                       `json:"clock"`
+	EstimateID   string                       `json:"estimate_id,omitempty"`
+	Tasks        []assistantTaskContext       `json:"tasks,omitempty"`
+	Availability []assistantAvailabilityEntry `json:"availability,omitempty"`
+	FixedEvents  []assistantFixedEventContext `json:"fixed_events,omitempty"`
+	// MentionedPeople are those the message names, by their place in the list.
+	MentionedPeople []string           `json:"mentioned_people,omitempty"`
+	Snapshot        *assistantSnapshot `json:"snapshot,omitempty"`
 }
 
 type assistantTaskContext struct {
@@ -121,34 +143,10 @@ type assistantFixedEventContext struct {
 	StartAt time.Time `json:"start_at"`
 	EndAt   time.Time `json:"end_at"`
 	ZoneID  string    `json:"zone_id"`
-}
+	// Mentioned is whether the owner's message shares words with the title.
+	Mentioned bool `json:"mentioned,omitempty"`
 
-type assistantMedicationFact struct {
-	MedicationID             string `json:"medication_id"`
-	Active                   bool   `json:"active"`
-	ScheduleKind             string `json:"schedule_kind"`
-	ScheduledOccurrenceCount int    `json:"scheduled_occurrence_count"`
-	CollisionCount           int    `json:"collision_count"`
-	NextScheduledCivilDate   string `json:"next_scheduled_civil_date,omitempty"`
-	NextScheduledCivilTime   string `json:"next_scheduled_civil_time,omitempty"`
-	ScheduleZoneID           string `json:"schedule_zone_id,omitempty"`
-	LoggedEventCount         int    `json:"logged_event_count"`
-	LastLoggedStatus         string `json:"last_logged_status,omitempty"`
-	LastWakeRelation         string `json:"last_wake_relation,omitempty"`
-	LastSleepRelation        string `json:"last_sleep_relation,omitempty"`
-	Confidence               string `json:"confidence,omitempty"`
-}
-
-type assistantMarkerFact struct {
-	MarkerID       string `json:"marker_id"`
-	Kind           string `json:"kind"`
-	CivilStartDate string `json:"civil_start_date"`
-	CivilEndDate   string `json:"civil_end_date,omitempty"`
-}
-
-type assistantFactScope struct {
-	Medication bool
-	Markers    bool
+	title string // stays here
 }
 
 type assistantMessageResponse struct {
@@ -213,23 +211,24 @@ func (a *App) SendAssistantMessage(input AssistantMessageInput) (AssistantReplyD
 		return AssistantReplyDTO{Available: false, Result: "unavailable", Answer: serverErrorWords(err), Proposals: []BackendProposalDTO{}}, nil
 	}
 
-	ctx := a.applicationContext()
-	scope := assistantFactScope{}
-	// A prompt that will be refused does not need health facts to cross even
-	// the owner-controlled backend boundary.
-	if !agentpolicy.IsMedicalDecisionPrompt(message) {
-		scope.Medication = agentpolicy.ContainsMedicationFactSubject(message)
-		scope.Markers = agentpolicy.ContainsMarkerSubject(message)
+	if answer, ok, err := a.answerFromRecords(message); ok || err != nil {
+		return AssistantReplyDTO{Available: true, Local: true, Result: "answer_only", Answer: answer, Proposals: []BackendProposalDTO{}}, err
 	}
-	planning, err := a.assistantPlanningContext(ctx, scope)
+
+	ctx := a.applicationContext()
+	planning, err := a.assistantPlanningContext(ctx)
 	if err != nil {
 		return AssistantReplyDTO{}, err
 	}
 	titles, _ := a.localTaskTitles(ctx)
-	markMentionedTasks(message, titles, planning.Tasks)
+	reaching := a.currentReachingHours()
+	markMentioned(message, titles, reaching.shown(), reaching.contactRefs(), &planning)
 	client := a.newDesktopBackendClient(cfg, token).patient(assistantMessageTimeout)
 	var response assistantMessageResponse
 	request := assistantMessageRequest{SchemaVersion: "v1", Message: message, Context: planning}
+	for _, exchange := range input.Earlier[max(0, len(input.Earlier)-maxAssistantExchanges):] {
+		request.Earlier = append(request.Earlier, assistantExchange(exchange))
+	}
 	if err := client.postJSON(ctx, "/v1/assistant/message", request, &response); err != nil {
 		a.recordBackendSyncError(cfg, err)
 		return AssistantReplyDTO{Available: false, Result: "unavailable", Answer: serverErrorWords(err), Proposals: []BackendProposalDTO{}}, nil
@@ -257,9 +256,9 @@ func (a *App) SendAssistantMessage(input AssistantMessageInput) (AssistantReplyD
 // snapshot's planning view — what Home says about now, the night ahead, the
 // next three days and what awaits the owner. Titles never leave the device; the
 // message's own words are matched with them here (assistant_mentions.go), and
-// the rail re-attaches them locally for display. Medication and marker facts
-// are added only when the message is about them.
-func (a *App) assistantPlanningContext(ctx context.Context, scope assistantFactScope) (assistantContextPayload, error) {
+// the rail re-attaches them locally for display. Nothing here is about health:
+// what was logged or noted is answered on this computer (assistant_records.go).
+func (a *App) assistantPlanningContext(ctx context.Context) (assistantContextPayload, error) {
 	now := a.currentTime().UTC().Truncate(time.Minute)
 	payload := assistantContextPayload{ZoneID: localZoneID(), Now: now, Clock: clock12}
 	if displayClock() == civilfmt.TwentyFourHour {
@@ -281,22 +280,17 @@ func (a *App) assistantPlanningContext(ctx context.Context, scope assistantFactS
 	}
 	if state.Status == "estimated" {
 		addPlanningWindows(state, now, &payload)
+		if onset, ok := outlook.OnsetUnderWay(state.Estimate, now); ok && payload.Snapshot.Rhythm.SleepOnset == nil && planningEvidenceIsCurrent(state, now) {
+			clock := snapshotClock{location: loadLocationOrUTC(payload.ZoneID)}
+			begins := clock.span(onset)
+			payload.Snapshot.Rhythm.SleepOnset = &begins
+		}
 	}
 	if err := addPlannedEvents(ctx, store, &payload); err != nil {
 		return payload, err
 	}
 	if payload.Tasks, err = assistantTasks(ctx, store); err != nil {
 		return payload, err
-	}
-	if scope.Medication {
-		if payload.MedicationFacts, err = a.assistantMedicationFacts(ctx); err != nil {
-			return payload, err
-		}
-	}
-	if scope.Markers {
-		if payload.Markers, err = a.assistantMarkerFacts(ctx); err != nil {
-			return payload, err
-		}
 	}
 	return payload, nil
 }
@@ -344,12 +338,21 @@ func addPlannedEvents(ctx context.Context, store *storage.Store, payload *assist
 	if len(fixedEvents) > maxBackendAssistantFixedEvents {
 		fixedEvents = fixedEvents[:maxBackendAssistantFixedEvents]
 	}
+	titled, err := store.CalendarEvents(ctx, payload.Now, end)
+	if err != nil {
+		return err
+	}
+	titles := make(map[string]string, len(titled))
+	for _, event := range titled {
+		titles[event.EventID] = event.Title
+	}
 	for index, event := range fixedEvents {
 		payload.FixedEvents = append(payload.FixedEvents, assistantFixedEventContext{
 			EventID: fmt.Sprintf("event_%03d", index+1),
 			StartAt: event.Interval.Start.UTC,
 			EndAt:   event.Interval.End.UTC,
 			ZoneID:  zoneOr(event.Interval.Start.ZoneID, payload.ZoneID),
+			title:   titles[string(event.ID)],
 		})
 	}
 	return nil
@@ -393,72 +396,6 @@ func assistantTasks(ctx context.Context, store *storage.Store) ([]assistantTaskC
 		})
 	}
 	return tasks, nil
-}
-
-// assistantMedicationFacts are at most eight medications' timing facts, by
-// opaque id: never a name, a note or an amount.
-func (a *App) assistantMedicationFacts(ctx context.Context) ([]assistantMedicationFact, error) {
-	projection, err := a.agentMedicationProjection(ctx)
-	if err != nil {
-		return nil, err
-	}
-	medications := append([]agentMedicationDTO{}, projection.Medications...)
-	sort.Slice(medications, func(i, j int) bool {
-		return medications[i].MedicationID < medications[j].MedicationID
-	})
-	if len(medications) > 8 {
-		medications = medications[:8]
-	}
-	var facts []assistantMedicationFact
-	for _, medication := range medications {
-		fact := assistantMedicationFact{
-			MedicationID:     medication.MedicationID,
-			Active:           medication.Active,
-			ScheduleKind:     medication.ScheduleKind,
-			LoggedEventCount: medication.IncludedEventCount,
-		}
-		if medication.Schedule != nil {
-			fact.ScheduledOccurrenceCount = medication.Schedule.Forecast.CoveredCount
-			fact.CollisionCount = medication.Schedule.Forecast.CollisionCount
-			fact.ScheduleZoneID = medication.Schedule.ZoneID
-			if len(medication.Schedule.Forecast.Occurrences) > 0 {
-				next := medication.Schedule.Forecast.Occurrences[0]
-				fact.NextScheduledCivilDate = next.CivilDate
-				fact.NextScheduledCivilTime = next.CivilTime
-			}
-		}
-		if latest := medication.LogSummary.Latest; latest != nil {
-			fact.LastLoggedStatus = latest.Status
-			fact.LastWakeRelation = latest.WakeRelation
-			fact.LastSleepRelation = latest.SleepRelation
-			fact.Confidence = latest.Confidence
-		}
-		facts = append(facts, fact)
-	}
-	return facts, nil
-}
-
-// assistantMarkerFacts are at most twelve context markers by kind and dates:
-// never a note.
-func (a *App) assistantMarkerFacts(ctx context.Context) ([]assistantMarkerFact, error) {
-	projection, err := a.agentMarkerProjection(ctx)
-	if err != nil {
-		return nil, err
-	}
-	markers := append([]agentMarkerDTO{}, projection.Markers...)
-	if len(markers) > 12 {
-		markers = markers[:12]
-	}
-	var facts []assistantMarkerFact
-	for _, marker := range markers {
-		facts = append(facts, assistantMarkerFact{
-			MarkerID:       marker.MarkerID,
-			Kind:           marker.Kind,
-			CivilStartDate: marker.CivilStartDate,
-			CivilEndDate:   marker.CivilEndDate,
-		})
-	}
-	return facts, nil
 }
 
 func (a *App) localTaskTitles(ctx context.Context) (map[string]string, error) {

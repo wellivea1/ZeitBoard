@@ -6,11 +6,11 @@ import (
 	"strings"
 )
 
-// Task titles stay on this computer (ADR-0010), so a model asked to "find a
-// time for paperwork" sees seven tasks and no names, and picks by length. The
-// owner's own words say which one they mean. They are compared with the titles
-// here, and only the answer goes along: that this task shares words with the
-// message the model is reading anyway.
+// The names of tasks, events and people stay on this computer (ADR-0010), so a
+// model asked to "find a time for paperwork" sees seven tasks and no names, and
+// picks by length. The owner's own words say which one they mean. They are
+// compared with the names here, and only the answer goes along: that this one
+// shares words with the message the model is reading anyway.
 
 var titleWord = regexp.MustCompile(`[\pL\pN]+`)
 
@@ -26,7 +26,15 @@ func init() {
 		one two three four five six seven eight nine ten`) {
 		plainWords[word] = true
 	}
+	for _, word := range strings.Fields(`call ring phone email message text write speak talk meet see visit buy get pick
+		book pay order send check`) {
+		deedWords[word] = true
+	}
 }
+
+// deedWords say what is done as much as with whom. "Call Mum" names Mum and not
+// every call there is to make, but "my call" can only mean one of those.
+var deedWords = map[string]bool{}
 
 // tellingWords are the words of a text that can name a task, each in one form:
 // "Groceries" and "grocery" are the same word.
@@ -52,45 +60,58 @@ func singular(word string) string {
 	}
 }
 
-// markMentionedTasks marks the tasks the message names, and puts them first. A
-// task is named when no other title holds more of the words said, and enough of
-// its own were: a third, or as many as in the closest title. So "the slides"
-// finds "Prepare slides for the quarterly review", "paperwork and the tap"
-// finds both, and "my call" finds every call, however long its title, so that
-// the assistant asks which.
-func markMentionedTasks(message string, titles map[string]string, tasks []assistantTaskContext) {
+// namedIn says which names a message means. One is meant when no other holds
+// more of the words said, and enough of its own were: a third, or as many as in
+// the closest. So "the slides" finds "Prepare slides for the quarterly review",
+// "paperwork and the tap" finds both, and "my call" finds every call, however
+// long its name, so that the assistant asks which.
+func namedIn(message string, names []string) []bool {
+	named := make([]bool, len(names))
 	said := tellingWords(message)
-	if len(said) == 0 {
-		return
-	}
-	matched := make([]map[string]bool, len(tasks))
-	share := make([]float64, len(tasks))
-	best := 0.0
-	for i, task := range tasks {
-		words := tellingWords(titles[task.TaskID])
+	matched := make([]map[string]bool, len(names))
+	share := make([]float64, len(names))
+	telling := false
+	for i, name := range names {
+		words := tellingWords(name)
 		matched[i] = map[string]bool{}
 		for word := range words {
 			if said[word] {
 				matched[i][word] = true
+				telling = telling || !deedWords[word]
 			}
 		}
 		if len(words) > 0 {
 			share[i] = float64(len(matched[i])) / float64(len(words))
 		}
+	}
+	best := 0.0
+	for i := range names {
+		if telling && onlyDeeds(matched[i]) {
+			matched[i], share[i] = nil, 0
+		}
 		best = max(best, share[i])
 	}
-	for i := range tasks {
+	for i := range names {
 		if len(matched[i]) == 0 {
 			continue
 		}
 		enough, outdone := share[i] >= 1.0/3, false
-		for j := range tasks {
+		for j := range names {
 			enough = enough || share[j] == best && holdsAll(matched[i], matched[j])
 			outdone = outdone || len(matched[j]) > len(matched[i]) && holdsAll(matched[j], matched[i])
 		}
-		tasks[i].Mentioned = enough && !outdone
+		named[i] = enough && !outdone
 	}
-	sort.SliceStable(tasks, func(i, j int) bool { return tasks[i].Mentioned && !tasks[j].Mentioned })
+	return named
+}
+
+func onlyDeeds(words map[string]bool) bool {
+	for word := range words {
+		if !deedWords[word] {
+			return false
+		}
+	}
+	return true
 }
 
 func holdsAll(words, wanted map[string]bool) bool {
@@ -100,4 +121,36 @@ func holdsAll(words, wanted map[string]bool) bool {
 		}
 	}
 	return true
+}
+
+// markMentioned marks the tasks, events and people the message names, and puts
+// the named tasks first. All are compared together, so "my call with Priya" is
+// the event of that name and not a call that waits in Plan.
+func markMentioned(message string, taskTitles map[string]string, people []ReachingContactDTO, refs map[string]string, payload *assistantContextPayload) {
+	names := make([]string, 0, len(payload.Tasks)+len(payload.FixedEvents)+len(people))
+	for _, task := range payload.Tasks {
+		names = append(names, taskTitles[task.TaskID])
+	}
+	for _, event := range payload.FixedEvents {
+		names = append(names, event.title)
+	}
+	for _, person := range people {
+		names = append(names, person.Label)
+	}
+	named := namedIn(message, names)
+	for i := range payload.Tasks {
+		payload.Tasks[i].Mentioned = named[i]
+	}
+	named = named[len(payload.Tasks):]
+	for i := range payload.FixedEvents {
+		payload.FixedEvents[i].Mentioned = named[i]
+	}
+	named = named[len(payload.FixedEvents):]
+	payload.MentionedPeople = nil
+	for i, person := range people {
+		if named[i] {
+			payload.MentionedPeople = append(payload.MentionedPeople, refs[person.ID])
+		}
+	}
+	sort.SliceStable(payload.Tasks, func(i, j int) bool { return payload.Tasks[i].Mentioned && !payload.Tasks[j].Mentioned })
 }

@@ -98,6 +98,69 @@ it("answers a reply that could not be given with what to do about it", async () 
   );
 });
 
+// "Which call do you mean?" "The longer one." Without what came before, the
+// assistant asked what was meant by its own question.
+it("sends the last exchanges the model had with a new message, and no others", async () => {
+  const said = (answer: string, more = {}) => ({
+    available: true,
+    result: "answer_only",
+    answer,
+    configured: true,
+    provider: "chatgpt",
+    auth: "chatgpt_plan",
+    proposals: [],
+    ...more,
+  });
+  const answers = [
+    said("Hello."),
+    said("Which call do you mean, the 25-minute one or the 15-minute one?"),
+    said("Melatonin: taken yesterday at 9:32 PM.", { local: true }),
+    said("I can't help with medical decisions.", { result: "refused_medical" }),
+    reply("busy", "The assistant's service is not answering right now."),
+    said("Tomorrow from 2:15 PM is free."),
+    said("Friday is free too."),
+    said("Done with that."),
+  ];
+  const send = vi.fn(async () => answers.shift());
+  install({ GetAssistantStatus: async () => planStatus, SendAssistantMessage: send });
+  render(<AssistantRail open onClose={() => undefined} />);
+  const composer = await screen.findByRole("textbox", { name: "Message the assistant" });
+  const ask = async (message: string, answer: string) => {
+    fireEvent.change(composer, { target: { value: message } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText(answer)).toBeVisible();
+  };
+  await ask("hi", "Hello.");
+  await ask(
+    "Find a time for my call",
+    "Which call do you mean, the 25-minute one or the 15-minute one?",
+  );
+  await ask("Did I take my melatonin?", "Melatonin: taken yesterday at 9:32 PM.");
+  await ask("Should I take more?", "I can't help with medical decisions.");
+  await ask("Hello?", "The assistant's service is not answering right now.");
+  await ask("The longer one", "Tomorrow from 2:15 PM is free.");
+  expect(send).toHaveBeenLastCalledWith({
+    message: "The longer one",
+    earlier: [
+      { asked: "hi", answered: "Hello." },
+      {
+        asked: "Find a time for my call",
+        answered: "Which call do you mean, the 25-minute one or the 15-minute one?",
+      },
+    ],
+  });
+  await ask("And Friday?", "Friday is free too.");
+  await ask("Thanks", "Done with that.");
+  const last = send.mock.lastCall as unknown as [{ earlier: { asked: string }[] }];
+  expect(last[0].earlier.map((exchange) => exchange.asked)).toEqual([
+    "Find a time for my call",
+    "The longer one",
+    "And Friday?",
+  ]);
+  // An answer from this computer says nothing of the plan.
+  expect(screen.getByText("ChatGPT plan")).toBeVisible();
+});
+
 // An API key's limit is the operator's to raise: nothing is offered, and
 // no empty row is left where an action would be.
 it("offers nothing for a limit the owner's plan does not set", async () => {

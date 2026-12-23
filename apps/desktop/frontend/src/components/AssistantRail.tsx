@@ -9,6 +9,7 @@ import {
   openAssistantPage,
   sendAssistantMessage,
   usesChatGPTPlan,
+  type AssistantExchange,
   type AssistantReason,
   type AssistantReply,
   type AssistantStatus,
@@ -28,6 +29,33 @@ interface ChatMessage {
   /** Why the assistant could not answer, when the owner can act on it. */
   reason?: AssistantReason;
   proposals?: BackendProposal[];
+  /** When it was said, for an answer the model gave and may be reminded of. */
+  modelSaidAt?: number;
+}
+
+/** How much of the conversation goes with a new message, and for how long. */
+const rememberedExchanges = 3;
+const rememberedForMs = 60 * 60 * 1000;
+
+/**
+ * The last few exchanges the model had, so that "the longer one" and "what
+ * about Friday instead?" make sense. Refusals, failures and what this computer
+ * answered itself were never the model's, and stay out.
+ */
+function rememberedFrom(messages: ChatMessage[], now: number): AssistantExchange[] {
+  const exchanges: AssistantExchange[] = [];
+  messages.forEach((message, index) => {
+    const asked = messages[index - 1];
+    if (!message.modelSaidAt || now - message.modelSaidAt > rememberedForMs) return;
+    if (asked?.role !== "user") return;
+    const proposalId = message.proposals?.[0]?.proposalId;
+    exchanges.push({
+      asked: asked.text,
+      answered: message.text,
+      ...(proposalId ? { proposalId } : {}),
+    });
+  });
+  return exchanges.slice(-rememberedExchanges);
 }
 
 const examplePrompts = [
@@ -159,7 +187,9 @@ function ActionCard({
             </button>
           </>
         ) : (
-          <span className="task-chip">{decisionState(reviewStatus(proposal))}</span>
+          <span className="task-chip">
+            {decisionState(proposal.undoneHere ? "undone" : reviewStatus(proposal))}
+          </span>
         )}
       </footer>
     </article>
@@ -260,8 +290,12 @@ export function AssistantRail({ open, onClose }: { open: boolean; onClose: () =>
       refusal: reply.result === "refused_medical",
       ...(reply.reason ? { reason: reply.reason } : {}),
       ...(reply.proposals.length > 0 ? { proposals: reply.proposals } : {}),
+      ...(reply.available && !reply.local && !reply.reason && reply.result !== "refused_medical"
+        ? { modelSaidAt: Date.now() }
+        : {}),
     });
-    if (reply.available) {
+    // An answer from this computer's records says nothing of the server's.
+    if (reply.available && !reply.local) {
       // A reply does not say what a sign-in still needs; that is kept until
       // the status is read again.
       setStatus((previous) => ({
@@ -284,7 +318,7 @@ export function AssistantRail({ open, onClose }: { open: boolean; onClose: () =>
     appendMessage({ role: "user", text: message });
     setDraft("");
     setBusy(true);
-    sendAssistantMessage(message)
+    sendAssistantMessage(message, rememberedFrom(messages, Date.now()))
       .then(applyReply)
       .catch((error: unknown) => {
         appendMessage({

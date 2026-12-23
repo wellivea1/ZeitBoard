@@ -15,9 +15,7 @@ func (c anthropicClient) Complete(ctx context.Context, input Request) (Response,
 		"model":      c.model,
 		"max_tokens": 1200,
 		"system":     input.System,
-		"messages": []map[string]string{
-			{"role": "user", "content": prompt(input)},
-		},
+		"messages":   conversation(input),
 	}
 	req, err := jsonRequest(http.MethodPost, c.endpoint, body)
 	if err != nil {

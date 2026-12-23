@@ -84,15 +84,16 @@ func (s *Service) HandleMessage(ctx context.Context, device store.Device, req Me
 	if agentpolicy.IsMedicalDecisionPrompt(req.Message) {
 		return s.answer(ResultRefused, "answer_only", agentpolicy.MedicalRefusal), nil
 	}
-	if agentpolicy.ContainsMedicalSubject(req.Message) || agentpolicy.ContainsMarkerSubject(req.Message) {
-		answer := factualHealthAnswer(req.Message, req.Context)
-		if strings.TrimSpace(answer) == "" {
-			return s.answer(ResultRefused, "answer_only", agentpolicy.MedicalRefusal), nil
-		}
-		return s.answer(ResultAnswerOnly, "answer_only", answer), nil
+	// What was logged of a medicine is answered on the owner's computer, which
+	// has the records. A question about one that comes here is not for a model.
+	if agentpolicy.ContainsMedicalSubject(req.Message) {
+		return s.answer(ResultRefused, "answer_only", agentpolicy.MedicalRefusal), nil
 	}
 	if err := validatePlanningContext(req.Context); err != nil {
 		return MessageResponse{}, err
+	}
+	if len(req.Earlier) > maxEarlierExchanges {
+		return MessageResponse{}, errors.New("too many earlier exchanges")
 	}
 	if status := s.llm.Status(); !status.Configured {
 		if status.Problem != "" {
@@ -135,16 +136,69 @@ func (s *Service) callModel(ctx context.Context, req MessageRequest, compact boo
 	if err != nil {
 		return modelAction{}, err
 	}
-	resp, err := s.llm.Complete(ctx, provider.Request{
+	request := provider.Request{
 		System:  assistantSystemPrompt(s.llm.Status()),
 		User:    req.Message,
 		Context: redacted,
 		Schema:  actionSchemaPrompt(),
-	})
+	}
+	if !compact {
+		request.Earlier = s.earlierTurns(ctx, req)
+	}
+	resp, err := s.llm.Complete(ctx, request)
 	if err != nil {
 		return modelAction{}, err
 	}
 	return parseModelAction(resp.Text)
+}
+
+// maxEarlierExchanges is how much of a conversation goes with a message: enough
+// for "the longer one" and "what about Friday instead?".
+const maxEarlierExchanges = 3
+
+// earlierTurns are the exchanges before this message as the model had them: its
+// own replies as the actions they were, with the task and the time it suggested.
+// One about a medicine is left out, question and answer, since no model was
+// asked it.
+func (s *Service) earlierTurns(ctx context.Context, req MessageRequest) []provider.Turn {
+	var turns []provider.Turn
+	for _, exchange := range req.Earlier {
+		asked, answered := strings.TrimSpace(exchange.Asked), strings.TrimSpace(exchange.Answered)
+		if asked == "" || answered == "" || utf8.RuneCountInString(asked) > 2000 || utf8.RuneCountInString(answered) > 2000 ||
+			answered == agentpolicy.MedicalRefusal || agentpolicy.IsMedicalDecisionPrompt(asked) || agentpolicy.ContainsMedicalSubject(asked) {
+			continue
+		}
+		action := modelAction{SchemaVersion: SchemaVersion, RecommendedAction: "answer_only", Answer: answered}
+		if suggested, ok := s.suggestedBefore(ctx, exchange.ProposalID); ok {
+			action.RecommendedAction, action.Target = suggested.ActionID, suggested.target(timesFor(req.Context))
+		}
+		reply, err := json.Marshal(action)
+		if err != nil {
+			continue
+		}
+		turns = append(turns, provider.Turn{User: asked, Assistant: string(reply)})
+	}
+	return turns
+}
+
+// suggestedBefore reads a suggestion made earlier in the conversation.
+func (s *Service) suggestedBefore(ctx context.Context, proposalID string) (storedProposalPayload, bool) {
+	var payload storedProposalPayload
+	if !contextIdentifierPattern.MatchString(proposalID) {
+		return payload, false
+	}
+	record, err := s.store.ProposalByID(ctx, proposalID)
+	if err != nil || json.Unmarshal(record.Payload, &payload) != nil {
+		return payload, false
+	}
+	return payload, len(payload.ScheduleProposals.Proposals) == 1 && agentactions.IsScheduleProposal(payload.ActionID, agentactions.ChatAssistant)
+}
+
+// target is the time suggested, as a model names one: on the owner's own clock.
+func (p storedProposalPayload) target(times ownerTimes) *ActionTarget {
+	proposal := p.ScheduleProposals.Proposals[0]
+	start, end := times.local(proposal.StartAt), times.local(proposal.EndAt)
+	return &ActionTarget{TaskID: proposal.TaskID, EarliestStartAt: &start, LatestFinishAt: &end}
 }
 
 func parseModelAction(text string) (modelAction, error) {
@@ -252,7 +306,7 @@ func (s *Service) resolveAction(ctx context.Context, device store.Device, req Me
 		// A second decision for a time the owner is already deciding on
 		// would only repeat it.
 		return s.answer(ResultAnswerOnly, "answer_only", "A time that fits is already waiting for your answer in Plan: "+
-			timesFor(req.Context).plainSpan(proposal.Window.Start.UTC, proposal.Window.End.UTC)+"."), nil
+			timesFor(req.Context).span(proposal.Window.Start.UTC, proposal.Window.End.UTC)+"."), nil
 	}
 	return s.storePendingProposal(ctx, device, action, proposal, "assistant")
 }
@@ -453,6 +507,13 @@ var unavailableAnswers = map[provider.Reason]string{
 	provider.ReasonModelNeeded:      "Choose a model for the assistant under Settings › Sync.",
 	provider.ReasonModelUnavailable: "Your plan no longer offers the assistant's model. Choose another under Settings › Sync.",
 	provider.ReasonRefused:          "The assistant's service refused that.",
+}
+
+func countWords(count int, noun string) string {
+	if count != 1 {
+		noun += "s"
+	}
+	return fmt.Sprintf("%d %s", count, noun)
 }
 
 func taskByID(tasks []TaskContext, id string) (TaskContext, bool) {

@@ -84,10 +84,18 @@ func (u Unavailable) Is(target error) bool {
 }
 
 type Request struct {
-	System  string
+	System string
+	// Earlier are the exchanges before this one, oldest first.
+	Earlier []Turn
 	User    string
 	Context json.RawMessage
 	Schema  json.RawMessage
+}
+
+// Turn is one earlier exchange: what the owner wrote, and the reply to it.
+type Turn struct {
+	User      string
+	Assistant string
 }
 
 type Response struct {
@@ -263,6 +271,18 @@ func jsonRequest(method, url string, body any) (*http.Request, error) {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	return req, nil
+}
+
+// conversation is the request as messages, each with its role: the exchanges
+// before it, then the owner's message with its context.
+func conversation(req Request) []map[string]string {
+	messages := make([]map[string]string, 0, 2*len(req.Earlier)+1)
+	for _, turn := range req.Earlier {
+		messages = append(messages,
+			map[string]string{"role": "user", "content": turn.User},
+			map[string]string{"role": "assistant", "content": turn.Assistant})
+	}
+	return append(messages, map[string]string{"role": "user", "content": prompt(req)})
 }
 
 func prompt(req Request) string {

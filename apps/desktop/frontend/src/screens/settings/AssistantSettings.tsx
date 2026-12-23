@@ -99,10 +99,11 @@ function WhatIsSent() {
       OpenAI is sent what you write to the assistant and the facts it needs to plan: the time, when
       you are likely to be awake or asleep, when you are busy, and how long each task takes. It is
       never sent the names of your tasks, events or medications, your notes or your sleep records.
-      When ZeitBoard recognises a question about medication or a disruption, your own server answers
-      it and nothing is sent. What is sent falls under your ChatGPT account and its terms. OpenAI's
-      sign-in documentation does not say how long it keeps such requests; ZeitBoard asks it to keep
-      none.
+      The last few messages go along with a new one, for an hour. When ZeitBoard recognises a
+      question about medication or a disruption, this computer answers it or your server refuses it,
+      and OpenAI is not sent it. What is sent falls under your ChatGPT account and its terms.
+      OpenAI's sign-in documentation does not say how long it keeps such requests; ZeitBoard asks it
+      to keep none.
     </p>
   );
 }

@@ -2,6 +2,7 @@ package assistant
 
 import (
 	"regexp"
+	"slices"
 	"time"
 )
 
@@ -113,54 +114,44 @@ type SnapshotNeedsYou struct {
 // What the model reads of the snapshot.
 
 type redactedSnapshot struct {
-	Rhythm           redactedRhythm       `json:"rhythm"`
-	Timeline         []redactedSegment    `json:"timeline,omitempty"`
-	ReachableHours   []redactedReachable  `json:"reachable_hours,omitempty"`
-	Commitments      []redactedCommitment `json:"commitments,omitempty"`
-	AwaitingDecision []redactedSuggestion `json:"awaiting_decision,omitempty"`
-	Unplaced         []redactedUnplaced   `json:"unplaced,omitempty"`
-	NeedsYou         SnapshotNeedsYou     `json:"needs_you"`
+	Rhythm       redactedRhythm       `json:"rhythm"`
+	Timeline     []redactedSegment    `json:"timeline,omitempty"`
+	People       []redactedPerson     `json:"people,omitempty"`
+	Suggested    []redactedSuggestion `json:"suggested_times_waiting,omitempty"`
+	WithoutATime []redactedUnplaced   `json:"tasks_without_a_time,omitempty"`
+	NeedsYou     SnapshotNeedsYou     `json:"needs_you"`
 }
 
+// redactedRhythm leaves out how well the forecast fits the records. It has not
+// ranked forecasts reliably, and a model took "high" for a promise about
+// tonight.
 type redactedRhythm struct {
-	Status               string `json:"status"`
-	Presence             string `json:"presence"`
-	Freshness            string `json:"freshness"`
-	FreshnessReason      string `json:"freshness_reason,omitempty"`
-	SleepLikelyBegins    string `json:"sleep_likely_begins,omitempty"`
-	WakingLikely         string `json:"waking_likely,omitempty"`
-	CycleMinutes         *int   `json:"cycle_minutes,omitempty"`
-	DriftMinutesPerCycle *int   `json:"drift_minutes_per_cycle,omitempty"`
-	TypicalSleepMinutes  *int   `json:"typical_sleep_minutes,omitempty"`
-	FitRating            string `json:"fit_rating,omitempty"`
+	Status              string `json:"status"`
+	Presence            string `json:"presence"`
+	Freshness           string `json:"freshness"`
+	FreshnessReason     string `json:"freshness_reason,omitempty"`
+	SleepLikelyBegins   string `json:"sleep_likely_begins,omitempty"`
+	WakingLikely        string `json:"waking_likely,omitempty"`
+	LaterEachDayMinutes *int   `json:"later_each_day_minutes,omitempty"`
+	UsualSleepMinutes   *int   `json:"usual_sleep_minutes,omitempty"`
 }
 
 type redactedSegment struct {
 	Presence string `json:"presence"`
-	Window   string `json:"window"`
+	When     string `json:"when"`
 }
 
-type redactedReachable struct {
-	Contact     string   `json:"contact,omitempty"`
-	Window      string   `json:"window"`
-	Status      string   `json:"status"`
-	LikelyAwake []string `json:"likely_awake,omitempty"`
-	Uncertain   []string `json:"uncertain,omitempty"`
-}
-
-type redactedCommitment struct {
-	Ref      string `json:"ref"`
-	Window   string `json:"window"`
-	AllDay   bool   `json:"all_day,omitempty"`
-	Conflict string `json:"conflict"`
-	TaskID   string `json:"accepted_time_of_task,omitempty"`
+type redactedPerson struct {
+	Person           string   `json:"person,omitempty"`
+	CanBeReached     string   `json:"can_be_reached"`
+	OwnerLikelyAwake []string `json:"owner_likely_awake,omitempty"`
+	OwnerMayBeAwake  []string `json:"owner_may_be_awake,omitempty"`
+	Mentioned        bool     `json:"mentioned,omitempty"`
 }
 
 type redactedSuggestion struct {
-	ProposalID string `json:"proposal_id"`
-	TaskID     string `json:"task_id"`
-	Window     string `json:"window"`
-	Confidence string `json:"confidence"`
+	TaskID string `json:"task_id"`
+	When   string `json:"when"`
 }
 
 type redactedUnplaced struct {
@@ -168,15 +159,11 @@ type redactedUnplaced struct {
 	Reason string `json:"reason"`
 }
 
-var (
-	commitmentRefPattern = regexp.MustCompile(`^commitment_[0-9]{2,4}$`)
-	contactRefPattern    = regexp.MustCompile(`^contact_[0-9]{2}$`)
-)
+var contactRefPattern = regexp.MustCompile(`^contact_[0-9]{2}$`)
 
 const (
 	maxSnapshotSegments    = 48
 	maxSnapshotReachable   = 24
-	maxSnapshotCommitments = 64
 	maxSnapshotSuggestions = 32
 	maxSnapshotUnplaced    = 32
 	maxSnapshotCount       = 1000
@@ -184,8 +171,9 @@ const (
 
 // sanitizeSnapshot keeps what the model may read: allowlisted values, ranges
 // that make sense near now, and ids in the identifier format. Anything else is
-// dropped rather than passed on.
-func sanitizeSnapshot(input *SnapshotContext, now time.Time, times ownerTimes, compact bool) *redactedSnapshot {
+// dropped rather than passed on. mentioned are the people the owner's message
+// names, by their place in the list.
+func sanitizeSnapshot(input *SnapshotContext, mentioned []string, now time.Time, times ownerTimes, compact bool) *redactedSnapshot {
 	if input == nil {
 		return nil
 	}
@@ -197,11 +185,10 @@ func sanitizeSnapshot(input *SnapshotContext, now time.Time, times ownerTimes, c
 			Suggestions:   boundedCount(input.NeedsYou.Suggestions),
 			TaskConflicts: boundedCount(input.NeedsYou.TaskConflicts),
 		},
-		Timeline:         keep.timeline(plans.Segments),
-		ReachableHours:   keep.reachableHours(plans.ReachableHours),
-		Commitments:      keep.commitments(plans.Commitments),
-		AwaitingDecision: keep.suggestions(plans.Suggestions),
-		Unplaced:         keep.unplaced(plans.Unplaced),
+		Timeline:     keep.timeline(plans.Segments),
+		People:       keep.people(plans.ReachableHours, mentioned),
+		Suggested:    keep.suggestions(plans.Suggestions),
+		WithoutATime: keep.unplaced(plans.Unplaced),
 	}
 }
 
@@ -247,14 +234,12 @@ var freshnessReasons = []string{"no_evidence", "evidence_aging", "evidence_stale
 // now is said only on current evidence, as Home says it.
 func (k snapshotSanitizer) rhythm(rhythm SnapshotRhythm) redactedRhythm {
 	out := redactedRhythm{
-		Status:               allowedValue(rhythm.Status, "estimated", "empty", "refused", "unavailable"),
-		Presence:             allowedValue(rhythm.Presence, "awake", "asleep", "unknown"),
-		Freshness:            allowedValue(rhythm.Freshness, "current", "stale", "withheld"),
-		FreshnessReason:      allowedValue(rhythm.FreshnessReason, freshnessReasons...),
-		CycleMinutes:         boundedValue(rhythm.CycleMinutes, 60, 4320),
-		DriftMinutesPerCycle: boundedValue(rhythm.DriftMinutesPerCycle, -1440, 1440),
-		TypicalSleepMinutes:  boundedValue(rhythm.TypicalSleepMinutes, 1, 1440),
-		FitRating:            allowedValue(rhythm.FitRating, "low", "medium", "high"),
+		Status:              allowedValue(rhythm.Status, "estimated", "empty", "refused", "unavailable"),
+		Presence:            allowedValue(rhythm.Presence, "awake", "asleep", "unknown"),
+		Freshness:           allowedValue(rhythm.Freshness, "current", "stale", "withheld"),
+		FreshnessReason:     allowedValue(rhythm.FreshnessReason, freshnessReasons...),
+		LaterEachDayMinutes: boundedValue(rhythm.DriftMinutesPerCycle, -1440, 1440),
+		UsualSleepMinutes:   boundedValue(rhythm.TypicalSleepMinutes, 1, 1440),
 	}
 	if out.Status == "" {
 		out.Status = "unavailable"
@@ -282,28 +267,29 @@ func (k snapshotSanitizer) timeline(segments []SnapshotSegment) []redactedSegmen
 		}
 		presence := allowedValue(segment.Presence, "awake", "asleep", "uncertain", "unknown")
 		if span, ok := k.window(SnapshotRange{Start: segment.Start, End: segment.End}); ok && presence != "" {
-			out = append(out, redactedSegment{Presence: presence, Window: span})
+			out = append(out, redactedSegment{Presence: presence, When: span})
 		}
 	}
 	return out
 }
 
-// reachableHours keeps each contact's hours by its opaque reference.
-func (k snapshotSanitizer) reachableHours(hours []SnapshotReachable) []redactedReachable {
-	var out []redactedReachable
+// people keeps the hours each person can be reached, by their place in the
+// owner's list.
+func (k snapshotSanitizer) people(hours []SnapshotReachable, mentioned []string) []redactedPerson {
+	var out []redactedPerson
 	for _, reachable := range hours {
 		if len(out) == k.limit(maxSnapshotReachable, 2) {
 			break
 		}
-		status := allowedValue(reachable.Status, "reachable", "partial", "unreachable")
 		span, ok := k.window(SnapshotRange{Start: reachable.Start, End: reachable.End})
-		if !ok || status == "" || (reachable.Contact != "" && !contactRefPattern.MatchString(reachable.Contact)) {
+		if !ok || (reachable.Contact != "" && !contactRefPattern.MatchString(reachable.Contact)) {
 			continue
 		}
-		entry := redactedReachable{Contact: reachable.Contact, Window: span, Status: status}
-		entry.LikelyAwake = k.windows(reachable.Reachable)
-		entry.Uncertain = k.windows(reachable.Possible)
-		out = append(out, entry)
+		out = append(out, redactedPerson{
+			Person: reachable.Contact, CanBeReached: span,
+			OwnerLikelyAwake: k.windows(reachable.Reachable), OwnerMayBeAwake: k.windows(reachable.Possible),
+			Mentioned: reachable.Contact != "" && slices.Contains(mentioned, reachable.Contact),
+		})
 	}
 	return out
 }
@@ -319,42 +305,17 @@ func (k snapshotSanitizer) windows(ranges []SnapshotRange) []string {
 	return out
 }
 
-// commitments keeps each commitment by its opaque reference: never a title.
-func (k snapshotSanitizer) commitments(commitments []SnapshotCommitment) []redactedCommitment {
-	var out []redactedCommitment
-	for _, commitment := range commitments {
-		if len(out) == k.limit(maxSnapshotCommitments, 3) {
-			break
-		}
-		conflict := allowedValue(commitment.Conflict, "none", "inside_predicted_sleep", "overlaps_predicted_sleep", "near_uncertain_boundary")
-		span, ok := k.window(SnapshotRange{Start: commitment.Start, End: commitment.End})
-		if !ok || conflict == "" || !commitmentRefPattern.MatchString(commitment.Ref) ||
-			(commitment.TaskID != "" && !contextIdentifierPattern.MatchString(commitment.TaskID)) {
-			continue
-		}
-		out = append(out, redactedCommitment{
-			Ref: commitment.Ref, Window: span, AllDay: commitment.AllDay, Conflict: conflict, TaskID: commitment.TaskID,
-		})
-	}
-	return out
-}
-
-// suggestions keeps the suggested times awaiting the owner, by id.
+// suggestions keeps the suggested times awaiting the owner.
 func (k snapshotSanitizer) suggestions(suggestions []SnapshotSuggestion) []redactedSuggestion {
 	var out []redactedSuggestion
 	for _, suggestion := range suggestions {
 		if len(out) == k.limit(maxSnapshotSuggestions, 2) {
 			break
 		}
-		confidence := allowedValue(suggestion.Confidence, "low", "medium", "high")
 		span, ok := k.window(SnapshotRange{Start: suggestion.Start, End: suggestion.End})
-		if !ok || confidence == "" || !contextIdentifierPattern.MatchString(suggestion.ProposalID) ||
-			!contextIdentifierPattern.MatchString(suggestion.TaskID) {
-			continue
+		if ok && contextIdentifierPattern.MatchString(suggestion.TaskID) {
+			out = append(out, redactedSuggestion{TaskID: suggestion.TaskID, When: span})
 		}
-		out = append(out, redactedSuggestion{
-			ProposalID: suggestion.ProposalID, TaskID: suggestion.TaskID, Window: span, Confidence: confidence,
-		})
 	}
 	return out
 }

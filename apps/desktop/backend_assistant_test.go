@@ -179,7 +179,7 @@ func TestTheAssistantIsToldWhatIsPlannedWithoutAForecast(t *testing.T) {
 				StartLocal: start.Format("2006-01-02T15:04"), EndLocal: start.Add(time.Hour).Format("2006-01-02T15:04")}); err != nil {
 				t.Fatal(err)
 			}
-			told, err := app.assistantPlanningContext(context.Background(), assistantFactScope{})
+			told, err := app.assistantPlanningContext(context.Background())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -202,7 +202,7 @@ func TestTheAssistantIsToldWhichClockTheOwnerReads(t *testing.T) {
 		if _, err := app.SaveClockSetting(ClockSettingInput{Preference: chosen, BaseRevision: current.Revision}); err != nil {
 			t.Fatal(err)
 		}
-		told, err := app.assistantPlanningContext(context.Background(), assistantFactScope{})
+		told, err := app.assistantPlanningContext(context.Background())
 		if err != nil {
 			t.Fatal(err)
 		}

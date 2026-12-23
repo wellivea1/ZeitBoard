@@ -136,9 +136,9 @@ func (a *Account) ChooseModel(ctx context.Context, deviceID, slug string) (Statu
 }
 
 // Respond asks the chosen model for text: instructions, as a system prompt
-// is, and one user message. It streams, as the DevKit does, and asks OpenAI
+// is, and the conversation, each message with its role. It streams, as the DevKit does, and asks OpenAI
 // to keep nothing of it (store is false).
-func (a *Account) Respond(ctx context.Context, instructions, input string) (string, error) {
+func (a *Account) Respond(ctx context.Context, instructions string, conversation []map[string]string) (string, error) {
 	status := a.Status()
 	if status.State != Connected {
 		return "", fail(SignInEnded, "not_connected")
@@ -150,7 +150,7 @@ func (a *Account) Respond(ctx context.Context, instructions, input string) (stri
 	body, err := json.Marshal(map[string]any{
 		"model":        model,
 		"instructions": instructions,
-		"input":        []map[string]string{{"role": "user", "content": input}},
+		"input":        conversation,
 		"store":        false,
 		"stream":       true,
 	})

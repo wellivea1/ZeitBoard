@@ -29,7 +29,7 @@ func NewChatGPT(account *chatgpt.Account) LLM {
 func (c chatGPTClient) Complete(ctx context.Context, input Request) (Response, error) {
 	ctx, cancel := context.WithTimeout(ctx, chatGPTTimeout)
 	defer cancel()
-	text, err := c.account.Respond(ctx, input.System, prompt(input))
+	text, err := c.account.Respond(ctx, input.System, conversation(input))
 	var failed *chatgpt.Error
 	if errors.As(err, &failed) && failed.Problem == chatgpt.TooLarge {
 		// As with any provider, the assistant asks once more with less.

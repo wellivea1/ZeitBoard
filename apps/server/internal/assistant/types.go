@@ -13,9 +13,20 @@ import (
 const SchemaVersion = "v1"
 
 type MessageRequest struct {
-	SchemaVersion string          `json:"schema_version"`
-	Message       string          `json:"message"`
-	Context       PlanningContext `json:"context"`
+	SchemaVersion string `json:"schema_version"`
+	Message       string `json:"message"`
+	// Earlier are the last few exchanges still on the owner's screen, oldest
+	// first, so that an answer to the assistant's own question makes sense.
+	Earlier []EarlierExchange `json:"earlier,omitempty"`
+	Context PlanningContext   `json:"context"`
+}
+
+// EarlierExchange is something the owner asked, what the assistant answered, and
+// the time it suggested with it, if it did.
+type EarlierExchange struct {
+	Asked      string `json:"asked"`
+	Answered   string `json:"answered"`
+	ProposalID string `json:"proposal_id,omitempty"`
 }
 
 type PlanningContext struct {
@@ -29,9 +40,11 @@ type PlanningContext struct {
 	Availability []AvailabilityContext `json:"availability,omitempty"`
 	// FixedEvents are everything planned in the next seven days at least,
 	// with a forecast or without one.
-	FixedEvents     []FixedEventContext       `json:"fixed_events,omitempty"`
-	MedicationFacts []MedicationFactContext   `json:"medication_facts,omitempty"`
-	Markers         []RhythmMarkerFactContext `json:"markers,omitempty"`
+	FixedEvents []FixedEventContext `json:"fixed_events,omitempty"`
+	// MentionedPeople are those the owner's message names, by their place in
+	// the owner's list as the snapshot gives it. Their names stay on the
+	// owner's computer.
+	MentionedPeople []string `json:"mentioned_people,omitempty"`
 	// Snapshot is the desktop's assistant snapshot in its planning view
 	// (ADR-0049): now, the night ahead, the next three days and what awaits
 	// the owner. It never carries a sleep record or health context.
@@ -66,29 +79,9 @@ type FixedEventContext struct {
 	StartAt time.Time `json:"start_at"`
 	EndAt   time.Time `json:"end_at"`
 	ZoneID  string    `json:"zone_id"`
-}
-
-type MedicationFactContext struct {
-	MedicationID             string `json:"medication_id"`
-	Active                   bool   `json:"active"`
-	ScheduleKind             string `json:"schedule_kind"`
-	ScheduledOccurrenceCount int    `json:"scheduled_occurrence_count"`
-	CollisionCount           int    `json:"collision_count"`
-	NextScheduledCivilDate   string `json:"next_scheduled_civil_date,omitempty"`
-	NextScheduledCivilTime   string `json:"next_scheduled_civil_time,omitempty"`
-	ScheduleZoneID           string `json:"schedule_zone_id,omitempty"`
-	LoggedEventCount         int    `json:"logged_event_count"`
-	LastLoggedStatus         string `json:"last_logged_status,omitempty"`
-	LastWakeRelation         string `json:"last_wake_relation,omitempty"`
-	LastSleepRelation        string `json:"last_sleep_relation,omitempty"`
-	Confidence               string `json:"confidence,omitempty"`
-}
-
-type RhythmMarkerFactContext struct {
-	MarkerID       string `json:"marker_id"`
-	Kind           string `json:"kind"`
-	CivilStartDate string `json:"civil_start_date"`
-	CivilEndDate   string `json:"civil_end_date,omitempty"`
+	// Mentioned is whether the owner's message shares words with its title,
+	// which stays on their computer.
+	Mentioned bool `json:"mentioned,omitempty"`
 }
 
 type MessageResponse struct {
