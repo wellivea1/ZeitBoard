@@ -7,6 +7,10 @@ Companion to [`ui-ux-design.md`](ui-ux-design.md) (master product design) and
 It is **placement-first**: every component carries an explicit `Placement` block
 and a measured wireframe, because layout is where interpretation goes wrong.
 
+> **How ZeitBoard looks today** is in [`ui-refactor-plan.md`](ui-refactor-plan.md) §14 and §15. The
+> colours, radii, panels and placements below are June 2026's and are not to be reused. What this says
+> about behaviour stands unless a later decision changed it.
+
 > Read §1 before building anything. It defines the coordinate system, units, and
 > the exact zones every later component refers to. Do not place an element "near"
 > or "beside" something — place it in a named zone, at a grid span or pixel size,
@@ -14,11 +18,11 @@ and a measured wireframe, because layout is where interpretation goes wrong.
 
 ---
 
-## 0. Source-of-truth values (use these literally)
+## 0. The values of June 2026
 
-These are the **implemented** desktop values from `apps/desktop/frontend/src/styles.css`.
-New screens MUST reuse them so they visually match the existing app. Do not invent
-new colors or radii.
+They are kept so that the wireframes below can be read. The ones in use are in
+`apps/desktop/frontend/src/styles.css`, and new screens take theirs from there. Do not
+invent new colors or radii.
 
 ```
 Color (CSS vars already defined in :root)

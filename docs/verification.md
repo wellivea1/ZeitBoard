@@ -4524,3 +4524,25 @@ can show was listed from its source, about 700, with the phone's, and each was r
   window places both by them. The desktop now fills them in from its own nights
   (`TestAChartFromTheServerIsInItsNightsTimeZones`).
 - **Not checked:** the phone's screens were compiled and tested, and not looked at on a phone.
+
+## Rows, one meaning for a colour, and settings at once, 2026-12-23
+
+The decision is [ADR-0086](decisions/0086-one-row-for-one-thing.md). Its sketches were drawn from the screens
+as they were and chosen by the owner.
+
+- **Looked at in the running window**, on a made-up profile connected to a throwaway server: every page with
+  what its rows open, light and dark; the Week board and the log in all five themes; and three pages at 900
+  pixels wide. Requests of every kind were drawn from made-up answers, since the profile has few of them.
+- **Looked at on an emulator**: the phone's Now and Log screens with a server's nights, light and dark, and at
+  twice the text size, where the bars go under the hours.
+- **Contrast** is held for the two sleep blues and the appointment's fill and edge in all five themes
+  (`contrast.test.ts`).
+- **Tests that held the old layout** were changed one at a time. Each still holds what it was for: what is said
+  before a choice, the typed word before a deletion, and a state that cannot be read never shown as off.
+- **Faults found on the way**, each with a test that fails without its fix:
+  - a status already showing on share links went on showing after its tick was taken off, on the computer and
+    on the phone (`TestSharingAStandingStatusStopsAtOnceAndKeepsItsEnd`, `BackendSyncRepositoryTest`);
+  - a night that had changed before its correction was saved could not be corrected for up to a minute, because
+    the log still held the old one (`SleepLogPanel.test.tsx`);
+  - why a setting could not be changed was wiped by the next reading of it (`useSystemStatus.test.tsx`).
+- **Not checked:** a real phone, a real ChatGPT sign-in, and a screen reader.

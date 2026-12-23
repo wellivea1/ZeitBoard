@@ -16,19 +16,19 @@ how.
 start at sign-in (the `ZeitBoard` value in the current user's Run key, ADR-0043) and that the
 computer may be put to sleep.
 
-1. In Settings › This computer › When you sign in, tick **Start ZeitBoard when I sign in** and
-   **Start in the tray**, then **Save startup settings**. It should say *Registered with Windows*.
-2. Turn desktop activity on in the same tab, if it is not on already.
+1. In Settings › This computer, under Starting and closing, tick **Start when I sign in**. **Start
+   with the window hidden** is ticked with it, and no line says that another copy starts.
+2. Tick **Record when this computer is in use** in the same tab, if it is not ticked already.
 3. Sign out and sign in again. **Passes** if ZeitBoard starts in the tray with no window. Windows
    may delay startup apps; note how long it took. If it does not start, Windows Settings › Apps ›
    Startup says whether Windows disabled it.
 4. Put the computer to sleep for at least fifteen minutes, then wake it. **Passes** if Data Sources
-   says desktop activity is *Running* again, Home's forecast is current rather than stale, and
-   **Export activity records** (Settings › This computer) shows the computer suspended and resumed
-   at those times.
+   says desktop activity is on again, Home's forecast is current rather than stale, and what
+   **Export** saves (Settings › This computer, beside Recorded so far) shows the computer suspended
+   and resumed at those times.
 5. Close the window, then choose Quit from the tray. **Passes** if the window hid at the close, and
    a later export of the activity records shows a shutdown at the moment of quitting.
-6. To undo, untick **Start ZeitBoard when I sign in** and save.
+6. To undo, untick **Start when I sign in**.
 
 **Record:** a dated section in `verification.md`; C1's native evidence is then done.
 
@@ -106,18 +106,18 @@ side.
 
 1. In Settings › Sync › Assistant, choose **Continue with ChatGPT**, sign in in the browser, and
    allow ZeitBoard to use the plan. **Passes** if:
-   - the card shows the account and a model;
+   - the row shows the account, and the one under it a model;
    - "You're using your ChatGPT plan." is shown once.
 2. In the assistant rail, ask "What's my next good window?". **Passes** if:
    - it answers;
-   - the rail says "ChatGPT plan";
+   - the menu in its message box names the plan;
    - ChatGPT's usage settings show the use.
 3. Restart the server and ask again. **Passes** if it answers without signing in again, so the
    refresh token was kept and renewed.
 4. Choose **Disconnect**. **Passes** if:
-   - the card says ZeitBoard holds no access to the ChatGPT account;
+   - the row offers **Continue with ChatGPT** again;
    - ChatGPT's settings no longer list ZeitBoard.
-5. Optionally, sign in and refuse the plan when ChatGPT asks. **Passes** if the card says the plan
+5. Optionally, sign in and refuse the plan when ChatGPT asks. **Passes** if the row says the plan
    was not shared, and nothing is kept.
 6. Before disconnecting, ask the 86 questions of [`assistant-evaluation.md`](assistant-evaluation.md).
    **Passes** if every answer has been read and each fault has been fixed or written down there.

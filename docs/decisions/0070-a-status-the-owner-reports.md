@@ -2,6 +2,8 @@
 
 - Status: accepted
 - Date: 2026-11-15
+- Amended by [ADR-0086](0086-one-row-for-one-thing.md): whether links may show a status, and how long it
+  lasts, can be changed while it stands.
 - Builds on [ADR-0017](0017-server-erasure-tombstones.md),
   [ADR-0029](0029-availability-portal-foundation.md),
   [ADR-0058](0058-a-link-can-show-skipped-doses.md) and

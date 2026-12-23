@@ -109,16 +109,16 @@ stop. The verification log has what it said.
 
 ## The assistant's ChatGPT sign-in — 2026-10-24
 
-The card in Settings › Sync and the one-time welcome (ADR-0066) follow the same rules.
+The rows in Settings › Sync and the one-time welcome (ADR-0066) follow the same rules.
 
-- **Labelled.** The card is a region named by its heading. The model is chosen with a labelled
+- **Labelled.** The rows are in a region named by its heading. The model is chosen with a labelled
   native select.
 - **Spoken.** Waiting for the browser is a status line that names its Cancel. Errors are alerts and
   outcomes are a polite status, so a screen reader hears them where they happen.
 - **The welcome is a modal dialog.** It is named by its title and described by its sentence, and
   its one button takes the focus when it opens. Tab stays on that button and Escape closes it.
   Closing returns the focus to where it was. When that control is gone, as the sign-in button is
-  once the plan is connected, the focus goes to the card's heading.
+  once the plan is connected, the focus goes to the name of the row it became.
 - **The rail.** A reply that says why the assistant could not answer shows what to do beside it, as
   a button or a link with its own name: Manage usage, Sign in under Settings, Choose a model or
   Learn more.
@@ -126,3 +126,18 @@ The card in Settings › Sync and the one-time welcome (ADR-0066) follow the sam
   Escape closes it and gives the button its focus back, and the level in use is the checked item, where
   the keys begin. Opening the panel puts the focus in the message box, and closing it gives the focus back
   to the Assistant link.
+
+## Rows
+
+Lists and settings are rows (ADR-0086), and a row's short words are named in full.
+
+- **Named for their row.** "Accept" is read as "Accept the suggested time for Groceries", and "Edit" as "Edit
+  Sun, Dec 20, 9:47 PM – 6:24 AM". The word on the screen begins the name, so voice control finds it.
+- **A setting** is a field labelled by its row's name and described by the line under it, so what it records,
+  sends or deletes is read with it.
+- **What opens under a row** is announced by its button's expanded state, and the same button closes it. What
+  asks before a deletion takes the focus. Home's status closes on Escape and gives its line the focus back.
+- **The bars in the log** are hidden from a screen reader: the hours beside each say the same.
+- **On the phone** a night is one stop, read as its day, its hours and what sets it apart. A line that opens
+  says whether it is open. At large text the bars go under the hours, and two buttons on a line become one over
+  the other.

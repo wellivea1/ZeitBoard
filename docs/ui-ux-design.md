@@ -4,6 +4,8 @@
 **Audience:** Codex (implementation), core/contract authors, future usability research.
 **Scope:** Windows desktop (Wails + React), Android companion (Kotlin/Compose), trusted-person web view (static, mobile-first).
 **Not in scope:** Production code, visual mockup PNGs, brand wordmark.
+**How it looks today:** [`ui-refactor-plan.md`](ui-refactor-plan.md) §14 and §15, which replaced the
+colours, cards and layouts drawn here.
 **Companion:** build-ready, placement-first specs for the calendar sync + approval queue,
 sleep-chart visualizer, and conversational assistant live in
 [`ui-ux-feature-specs.md`](ui-ux-feature-specs.md); phasing is in [`roadmap.md`](roadmap.md).
@@ -889,7 +891,7 @@ Key components:
   faded/hatched), refused (absent + inline note), stale (greyed + timestamp).
 
 - **`ProposalCard`** — suggested · accepted · rejected · superseded. Its reasons are in the Week board's
-  inspector; a row says only what differs from the others (ADR-0085).
+  inspector; it is one row, which says only what differs from the others (ADR-0085, ADR-0086).
 
 - **`BurdenChip`** — low/moderate/high; always carries reason; never red for "high" (uses
   attention-amber + label + icon).
