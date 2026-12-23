@@ -210,7 +210,10 @@ export interface AssistantModel {
   displayName: string;
 }
 
-/** Sent when the sign-in or its model changes, so an open rail reads again. */
+/**
+ * Sent when the sign-in or its model changes, or an answer says that it has, so
+ * that an open rail and an open settings card both read again.
+ */
 export const assistantConnectionChangedEvent = "zeitboard:assistant-connection-changed";
 
 function connectionState(value: unknown): AssistantConnectionState | undefined {

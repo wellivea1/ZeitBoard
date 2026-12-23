@@ -150,6 +150,25 @@ it("offers signing in again to an ended sign-in", async () => {
   expect(screen.getByRole("button", { name: "Disconnect" })).toBeVisible();
 });
 
+it("offers signing in again when an answer says that the sign-in has ended", async () => {
+  let connection: unknown = disconnected;
+  install({
+    GetAssistantConnection: async () => connection,
+    ConnectChatGPT: async () => connected,
+    ListAssistantModels: async () => models,
+  });
+  window.localStorage.setItem("zeitboard.assistant.chatgptWelcomed", "true");
+  render(<AssistantSettings syncKey="true device" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Continue with ChatGPT" }));
+  expect(await screen.findByText("The assistant is signed in to owner@example.com.")).toBeVisible();
+
+  // The rail, open beside the card, is told so by the server.
+  connection = { ...connected, state: "sign_in_ended", problem: "sign_in_ended" };
+  fireEvent(window, new Event("zeitboard:assistant-connection-changed"));
+  expect(await screen.findByRole("button", { name: "Sign in again" })).toBeVisible();
+  expect(screen.queryByText(/The assistant is signed in to/)).toBeNull();
+});
+
 it("says what stands in the way when there is nothing to sign in to", async () => {
   install({
     GetAssistantConnection: async () => ({

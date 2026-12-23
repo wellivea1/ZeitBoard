@@ -273,8 +273,9 @@ export function AssistantRail({ open, onClose }: { open: boolean; onClose: () =>
         ...(!reply.configured && previous?.problem ? { problem: previous.problem } : {}),
       }));
     }
-    // A sign-in that ended or a model gone changes what the header says.
-    if (reply.reason) void loadAssistantStatus().then(setStatus);
+    // A sign-in that ended or a model gone changes what the header says, and
+    // what the settings card offers when it is open beside this.
+    if (reply.reason) window.dispatchEvent(new Event(assistantConnectionChangedEvent));
   };
 
   const send = (text: string) => {

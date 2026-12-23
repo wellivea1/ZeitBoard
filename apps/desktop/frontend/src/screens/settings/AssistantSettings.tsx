@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import {
+  assistantConnectionChangedEvent,
   cancelChatGPTSignIn,
   chooseAssistantModel,
   connectChatGPT,
@@ -157,8 +158,9 @@ export function AssistantSettings({ syncKey }: { syncKey: string }) {
     set,
     reload,
   } = useLoaded<AssistantConnection | null>(() => loadAssistantConnection(), {
-    // Only this card changes the sign-in, and it keeps what each change
-    // returns; the event is for the rail.
+    // This card keeps what each change of its own returns. The event also
+    // comes from the rail, when an answer says that the sign-in has ended.
+    events: [assistantConnectionChangedEvent],
     key: syncKey,
     fallback: () => unreadable,
   });
@@ -371,7 +373,8 @@ export function AssistantSettings({ syncKey }: { syncKey: string }) {
         </p>
       )}
       <p className="form-status" role="status" aria-live="polite">
-        {message}
+        {/* "Signed in" is no longer so once the sign-in has ended. */}
+        {connection?.state === "sign_in_ended" ? "" : message}
       </p>
       {welcome && (
         <PlanWelcome
