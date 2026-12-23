@@ -97,7 +97,7 @@ func TestSnapshotSanitizingDropsWhatAModelMustNotRead(t *testing.T) {
 	snapshot.Plans.Segments = append(snapshot.Plans.Segments, SnapshotSegment{
 		Presence: "awake", Start: fixedNow().Add(30 * 24 * time.Hour), End: fixedNow().Add(31 * 24 * time.Hour),
 	})
-	out := sanitizeSnapshot(snapshot, fixedNow(), "America/New_York", false)
+	out := sanitizeSnapshot(snapshot, fixedNow(), ownerTimes{zoneID: "America/New_York"}, false)
 	encoded, err := json.Marshal(out)
 	if err != nil {
 		t.Fatal(err)
@@ -116,7 +116,7 @@ func TestSnapshotSanitizingDropsWhatAModelMustNotRead(t *testing.T) {
 	older := planningSnapshot()
 	older.Plans.ReachableHours = older.Plans.ReachableHours[:1]
 	older.Plans.ReachableHours[0].Contact = ""
-	if got := sanitizeSnapshot(older, fixedNow(), "America/New_York", false); len(got.ReachableHours) != 1 ||
+	if got := sanitizeSnapshot(older, fixedNow(), ownerTimes{zoneID: "America/New_York"}, false); len(got.ReachableHours) != 1 ||
 		got.ReachableHours[0].Contact != "" {
 		t.Fatalf("a window naming nobody became %+v", got.ReachableHours)
 	}
@@ -126,14 +126,14 @@ func TestSnapshotSanitizingDropsWhatAModelMustNotRead(t *testing.T) {
 	for _, freshness := range []string{"stale", "withheld"} {
 		untrusted := planningSnapshot()
 		untrusted.Rhythm.Freshness = freshness
-		if got := sanitizeSnapshot(untrusted, fixedNow(), "America/New_York", false); got.Rhythm.Presence != "unknown" {
+		if got := sanitizeSnapshot(untrusted, fixedNow(), ownerTimes{zoneID: "America/New_York"}, false); got.Rhythm.Presence != "unknown" {
 			t.Fatalf("%s estimate kept presence %q", freshness, got.Rhythm.Presence)
 		}
 	}
-	if sanitizeSnapshot(nil, fixedNow(), "UTC", false) != nil {
+	if sanitizeSnapshot(nil, fixedNow(), ownerTimes{zoneID: "UTC"}, false) != nil {
 		t.Fatal("no snapshot became one")
 	}
-	compact := sanitizeSnapshot(planningSnapshot(), fixedNow(), "America/New_York", true)
+	compact := sanitizeSnapshot(planningSnapshot(), fixedNow(), ownerTimes{zoneID: "America/New_York"}, true)
 	if len(compact.Commitments) > 3 || len(compact.AwaitingDecision) > 2 {
 		t.Fatalf("compact snapshot kept too much: %+v", compact)
 	}

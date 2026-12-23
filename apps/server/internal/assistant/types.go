@@ -19,11 +19,16 @@ type MessageRequest struct {
 }
 
 type PlanningContext struct {
-	ZoneID          string                    `json:"zone_id"`
-	Now             time.Time                 `json:"now"`
-	EstimateID      string                    `json:"estimate_id,omitempty"`
-	Tasks           []TaskContext             `json:"tasks,omitempty"`
-	Availability    []AvailabilityContext     `json:"availability,omitempty"`
+	ZoneID string    `json:"zone_id"`
+	Now    time.Time `json:"now"`
+	// Clock is the clock the owner reads times on: "24", or "12" or nothing for
+	// the twelve-hour one.
+	Clock        string                `json:"clock,omitempty"`
+	EstimateID   string                `json:"estimate_id,omitempty"`
+	Tasks        []TaskContext         `json:"tasks,omitempty"`
+	Availability []AvailabilityContext `json:"availability,omitempty"`
+	// FixedEvents are everything planned in the next seven days at least,
+	// with a forecast or without one.
 	FixedEvents     []FixedEventContext       `json:"fixed_events,omitempty"`
 	MedicationFacts []MedicationFactContext   `json:"medication_facts,omitempty"`
 	Markers         []RhythmMarkerFactContext `json:"markers,omitempty"`

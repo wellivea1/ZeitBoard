@@ -442,8 +442,8 @@ an API key.
 
 - **What is sent** is the same minimized, redacted planning context as with any provider. It holds
   the message itself, windows, durations, counts and opaque ids, and marks the tasks whose titles
-  share words with the message (ADR-0077). It never holds titles, notes, labels, doses, disruptions
-  or sleep records. The owner's server answers a message it recognises as being about medication or
+  share words with the message (ADR-0077). Times are written on the clock the owner chose. It never
+  holds titles, notes, labels, doses, disruptions or sleep records. The owner's server answers a message it recognises as being about medication or
   a disruption by itself, and no provider is asked.
 - **Whom it is tied to.** The requests reach OpenAI tied to the owner's ChatGPT account, not to an
   API organisation. ZeitBoard asks OpenAI to keep none of them (`store: false`).

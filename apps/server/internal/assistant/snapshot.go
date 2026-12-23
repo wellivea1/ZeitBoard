@@ -185,11 +185,11 @@ const (
 // sanitizeSnapshot keeps what the model may read: allowlisted values, ranges
 // that make sense near now, and ids in the identifier format. Anything else is
 // dropped rather than passed on.
-func sanitizeSnapshot(input *SnapshotContext, now time.Time, zoneID string, compact bool) *redactedSnapshot {
+func sanitizeSnapshot(input *SnapshotContext, now time.Time, times ownerTimes, compact bool) *redactedSnapshot {
 	if input == nil {
 		return nil
 	}
-	keep := snapshotSanitizer{now: now, zoneID: zoneID, compact: compact}
+	keep := snapshotSanitizer{now: now, times: times, compact: compact}
 	plans := input.Plans
 	return &redactedSnapshot{
 		Rhythm: keep.rhythm(input.Rhythm),
@@ -209,7 +209,7 @@ func sanitizeSnapshot(input *SnapshotContext, now time.Time, zoneID string, comp
 // near now and in the owner's zone, fewer of each when compact.
 type snapshotSanitizer struct {
 	now     time.Time
-	zoneID  string
+	times   ownerTimes
 	compact bool
 }
 
@@ -227,7 +227,7 @@ func (k snapshotSanitizer) window(value SnapshotRange) (string, bool) {
 	if !value.End.After(value.Start) || value.Start.Before(k.now.Add(-48*time.Hour)) || value.End.After(k.now.Add(8*24*time.Hour)) {
 		return "", false
 	}
-	return civilRange(value.Start, value.End, k.zoneID), true
+	return k.times.span(value.Start, value.End), true
 }
 
 func boundedValue(value *int, low, high int) *int {

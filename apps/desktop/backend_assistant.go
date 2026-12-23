@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"non24.app/core/agentpolicy"
+	"non24.app/core/civilfmt"
 	"non24.app/core/domain"
 	storage "non24.app/core/storage/sqlite"
 )
@@ -80,8 +81,10 @@ type assistantMessageRequest struct {
 }
 
 type assistantContextPayload struct {
-	ZoneID          string                       `json:"zone_id"`
-	Now             time.Time                    `json:"now"`
+	ZoneID string    `json:"zone_id"`
+	Now    time.Time `json:"now"`
+	// Clock is the clock this window writes times on, "12" or "24".
+	Clock           string                       `json:"clock"`
 	EstimateID      string                       `json:"estimate_id,omitempty"`
 	Tasks           []assistantTaskContext       `json:"tasks,omitempty"`
 	Availability    []assistantAvailabilityEntry `json:"availability,omitempty"`
@@ -258,7 +261,10 @@ func (a *App) SendAssistantMessage(input AssistantMessageInput) (AssistantReplyD
 // are added only when the message is about them.
 func (a *App) assistantPlanningContext(ctx context.Context, scope assistantFactScope) (assistantContextPayload, error) {
 	now := a.currentTime().UTC().Truncate(time.Minute)
-	payload := assistantContextPayload{ZoneID: localZoneID(), Now: now}
+	payload := assistantContextPayload{ZoneID: localZoneID(), Now: now, Clock: clock12}
+	if displayClock() == civilfmt.TwentyFourHour {
+		payload.Clock = clock24
+	}
 	store, err := a.requireStore()
 	if err != nil {
 		return payload, err
@@ -274,9 +280,10 @@ func (a *App) assistantPlanningContext(ctx context.Context, scope assistantFactS
 		return payload, err
 	}
 	if state.Status == "estimated" {
-		if err := addPlanningWindows(ctx, store, state, now, &payload); err != nil {
-			return payload, err
-		}
+		addPlanningWindows(state, now, &payload)
+	}
+	if err := addPlannedEvents(ctx, store, &payload); err != nil {
+		return payload, err
 	}
 	if payload.Tasks, err = assistantTasks(ctx, store); err != nil {
 		return payload, err
@@ -294,9 +301,9 @@ func (a *App) assistantPlanningContext(ctx context.Context, scope assistantFactS
 	return payload, nil
 }
 
-// addPlanningWindows adds an estimate's zone and id, its availability
-// windows, and the busy events among them, each named only by its place.
-func addPlanningWindows(ctx context.Context, store *storage.Store, state localEstimateState, now time.Time, payload *assistantContextPayload) error {
+// addPlanningWindows adds an estimate's zone and id, and its availability
+// windows.
+func addPlanningWindows(state localEstimateState, now time.Time, payload *assistantContextPayload) {
 	if zoneID := strings.TrimSpace(state.Estimate.AsOf.ZoneID); zoneID != "" {
 		payload.ZoneID = zoneID
 	}
@@ -314,11 +321,23 @@ func addPlanningWindows(ctx context.Context, store *storage.Store, state localEs
 			Confidence: string(window.Confidence.Level),
 		})
 	}
-	start, end, ok := planningSnapshotRange(availability)
-	if !ok {
-		return nil
+}
+
+// assistantCalendarAhead is how far ahead the assistant is told what is
+// planned. The server tells its model that it sees seven days.
+const assistantCalendarAhead = 8 * 24 * time.Hour
+
+// addPlannedEvents adds what is planned in the coming days, each named only by
+// its place. It does not wait for a forecast: in the first week, or with old
+// records, "Do I have anything on Thursday?" was answered "no".
+func addPlannedEvents(ctx context.Context, store *storage.Store, payload *assistantContextPayload) error {
+	end := payload.Now.Add(assistantCalendarAhead)
+	for _, window := range payload.Availability {
+		if window.EndAt.After(end) {
+			end = window.EndAt
+		}
 	}
-	fixedEvents, _, err := store.BusyDomainEvents(ctx, start, end, payload.ZoneID)
+	fixedEvents, _, err := store.BusyDomainEvents(ctx, payload.Now, end, payload.ZoneID)
 	if err != nil {
 		return err
 	}

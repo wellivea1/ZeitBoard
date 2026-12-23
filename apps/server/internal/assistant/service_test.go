@@ -116,7 +116,7 @@ func TestATimeAlreadyAwaitingDecisionIsNotProposedAgain(t *testing.T) {
 				t.Fatalf("answered %+v, %v", resp, err)
 			}
 			if test.proposals == 0 && (resp.Result != ResultAnswerOnly ||
-				resp.Answer != "A time that fits is already waiting for your answer in Plan.") {
+				resp.Answer != "A time that fits is already waiting for your answer in Plan: Thu Mar 5, 10:00 AM to 10:30 AM.") {
 				t.Errorf("answered %+v", resp)
 			}
 			if count, err := st.CountProposals(context.Background()); err != nil || count != test.proposals {
@@ -133,15 +133,20 @@ func TestATimeAlreadyAwaitingDecisionIsNotProposedAgain(t *testing.T) {
 func TestAProposalNotMadeIsNotDescribedAsMade(t *testing.T) {
 	noEstimate := planningContext()
 	noEstimate.EstimateID, noEstimate.Availability = "", nil
+	// Fifteen hours is longer than any waking window the context holds.
+	allDay := planningContext()
+	allDay.Tasks[0].DurationMinutes = 900
 	for name, test := range map[string]struct {
 		context PlanningContext
 		target  string
 		want    string
 	}{
 		"nothing to plan against": {noEstimate, `{"task_id":"task_flexible_01"}`, "There is no forecast to plan with just now, so I suggested nothing."},
-		// Fifteen hours is longer than any waking window the context holds.
-		"no window fits":  {planningContext(), `{"task_id":"task_flexible_01","duration_minutes":900}`, "I found no time that fits while you are likely to be awake, so I suggested nothing."},
-		"a task not held": {planningContext(), `{"task_id":"task_missing_01"}`, "I could not tell which of your tasks that is, so I suggested nothing. Try the words you gave it in Plan."},
+		"no window fits":          {allDay, `{"task_id":"task_flexible_01"}`, "I found no time that fits while you are likely to be awake, so I suggested nothing."},
+		// An accepted time is the whole task, so a shorter one could only be
+		// refused when the owner accepted it.
+		"not the task's length": {planningContext(), `{"task_id":"task_flexible_01","duration_minutes":15}`, "That task takes 30 minutes, and a time for it has to be that long, so I suggested nothing. You can change how long it takes in Plan."},
+		"a task not held":       {planningContext(), `{"task_id":"task_missing_01"}`, "I could not tell which of your tasks that is, so I suggested nothing. Try the words you gave it in Plan."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			st, device := testStoreAndDevice(t)
@@ -406,7 +411,7 @@ func TestAssistantMedicationFactsAreDeterministicAndProviderFree(t *testing.T) {
 		t.Fatal(err)
 	}
 	if resp.Result != ResultAnswerOnly || len(resp.Proposals) != 0 ||
-		!strings.Contains(resp.Answer, "Fri Mar 6 at 20:00") ||
+		!strings.Contains(resp.Answer, "Fri Mar 6 at 8:00 PM") ||
 		!strings.Contains(resp.Answer, "not advice about taking anything") {
 		t.Fatalf("deterministic medication answer = %#v", resp)
 	}
@@ -741,6 +746,115 @@ func TestAProposalKeepsToATasksOpenHours(t *testing.T) {
 	}
 	if want := fmt.Sprintf(`"only_during":"%.3s %s-%s (UTC)"`, open.Weekday(), open.Format("15:04"), open.Add(time.Hour).Format("15:04")); !strings.Contains(string(fake.requests[0].Context), want) {
 		t.Errorf("the model was not told %s in %s", want, fake.requests[0].Context)
+	}
+}
+
+// Asked at ten past three for time "before Friday", the scheduler took ten past
+// three. The owner accepted it a minute later and read that it had already
+// begun. A suggested time starts no sooner than it stops waiting for them.
+func TestASuggestedTimeHasNotBegunWhenItIsAccepted(t *testing.T) {
+	st, device := testStoreAndDevice(t)
+	planning := planningContext()
+	planning.Now = planning.Availability[0].StartAt.Add(10 * time.Minute)
+	planning.Tasks[0].EarliestStartAt, planning.FixedEvents = nil, nil
+	fake := &fakeProvider{responses: []provider.Response{{Text: `{"schema_version":"v1","recommended_action":"propose_place_task","target":{"task_id":"task_flexible_01"},"answer":"I found a time."}`}}}
+	service := New(fake, st)
+	service.now = func() time.Time { return planning.Now }
+	resp, err := service.HandleMessage(context.Background(), device, MessageRequest{SchemaVersion: SchemaVersion, Message: "Find a time for paperwork", Context: planning})
+	if err != nil || len(resp.Proposals) != 1 {
+		t.Fatalf("answered %+v, %v", resp, err)
+	}
+	var payload storedProposalPayload
+	if err := json.Unmarshal(resp.Proposals[0].Payload, &payload); err != nil {
+		t.Fatal(err)
+	}
+	start := payload.ScheduleProposals.Proposals[0].StartAt
+	if start.Before(payload.ExpiresAt) {
+		t.Errorf("starts at %s, while it still waits for the owner until %s", start, payload.ExpiresAt)
+	}
+	if start.Minute()%15 != 0 {
+		t.Errorf("starts at %s, not on a quarter of an hour", start)
+	}
+}
+
+// Times are written on the clock the owner chose, for the model, which writes
+// them back the same way, and in the server's own sentences.
+func TestTimesAreWrittenOnTheOwnersClock(t *testing.T) {
+	st, device := testStoreAndDevice(t)
+	for clock, want := range map[string]struct{ now, dose string }{
+		"":   {`"now":"Thu Mar 5, 2026 8:00 AM EST"`, "Fri Mar 6 at 8:00 PM"},
+		"12": {`"now":"Thu Mar 5, 2026 8:00 AM EST"`, "Fri Mar 6 at 8:00 PM"},
+		"24": {`"now":"Thu Mar 5, 2026 08:00 EST"`, "Fri Mar 6 at 20:00"},
+	} {
+		planning := planningContext()
+		planning.ZoneID, planning.Clock = "America/New_York", clock
+		planning.Now = time.Date(2026, 3, 5, 13, 0, 0, 0, time.UTC)
+		planning.MedicationFacts = []MedicationFactContext{{MedicationID: "med_opaque_01", ScheduleKind: "fixed_clock",
+			NextScheduledCivilDate: "2026-03-06", NextScheduledCivilTime: "20:00", ScheduleZoneID: "America/New_York"}}
+		fake := &fakeProvider{responses: []provider.Response{{Text: `{"schema_version":"v1","recommended_action":"answer_only","answer":"Yes."}`}}}
+		service := New(fake, st)
+		service.now = fixedNow
+		for _, message := range []string{"Am I free this evening?", "When is my next scheduled dose?"} {
+			resp, err := service.HandleMessage(context.Background(), device, MessageRequest{SchemaVersion: SchemaVersion, Message: message, Context: planning})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(message, "dose") && !strings.Contains(resp.Answer, want.dose) {
+				t.Errorf("clock %q: answered %q, without %q", clock, resp.Answer, want.dose)
+			}
+		}
+		if len(fake.requests) != 1 || !strings.Contains(string(fake.requests[0].Context), want.now) {
+			t.Errorf("clock %q: the model was sent %s, without %s", clock, fake.requests[0].Context, want.now)
+		}
+	}
+	planning := planningContext()
+	planning.Clock = "decimal"
+	if _, err := New(nil, st).HandleMessage(context.Background(), device, MessageRequest{SchemaVersion: SchemaVersion, Message: "hello", Context: planning}); err == nil {
+		t.Error("a clock nobody has was accepted")
+	}
+}
+
+// Asked about a day it had no events for, the model said nothing was planned.
+// It is told how far it sees, and when even that is cut short.
+func TestTheModelIsToldHowMuchOfTheCalendarItSees(t *testing.T) {
+	planning := planningContext()
+	planning.EstimateID, planning.Availability = "", nil
+	day := planning.Now.Truncate(24 * time.Hour)
+	planning.FixedEvents = nil
+	for i := range 4 {
+		start := day.Add(time.Duration(24*(i+1)+18) * time.Hour)
+		planning.FixedEvents = append(planning.FixedEvents, FixedEventContext{
+			EventID: fmt.Sprintf("event_%03d", i+1), StartAt: start, EndAt: start.Add(time.Hour), ZoneID: "UTC",
+		})
+	}
+	whole, err := buildRedactedContext(planning, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(string(whole), `"event_id"`) != 4 || !strings.Contains(string(whole), "you cannot see that far, never that nothing is planned") {
+		t.Errorf("without a forecast the model is sent %s", whole)
+	}
+	shortened, err := buildRedactedContext(planning, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(shortened), "everything planned") || !strings.Contains(string(shortened), "there may be more in the calendar") {
+		t.Errorf("with events left out the model is sent %s", shortened)
+	}
+}
+
+// Asked who can read the chat, a model that was not told would guess, and
+// "only you" would be false.
+func TestTheModelIsToldWhereMessagesGo(t *testing.T) {
+	for name, want := range map[provider.Name]string{
+		provider.ChatGPT:          "OpenAI, under their ChatGPT account",
+		provider.Anthropic:        "Anthropic",
+		provider.OpenAICompatible: "the service it is set up to ask",
+	} {
+		prompt := assistantSystemPrompt(provider.Status{Provider: string(name)})
+		if !strings.Contains(prompt, "goes to their own ZeitBoard server, and from there to "+want) {
+			t.Errorf("%s: the model is not told that messages go to %s", name, want)
+		}
 	}
 }
 

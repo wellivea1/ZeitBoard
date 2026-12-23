@@ -26,11 +26,23 @@ const (
 	ResultRefused    = "refused_medical"
 	ResultProposal   = "proposal_pending"
 
+	// proposalTTL is how long a suggested time waits for the owner, and so how
+	// soon one may start: a time that began while they read it could not be
+	// accepted.
 	proposalTTL = 15 * time.Minute
+	// proposalStep starts a suggested time on a quarter of an hour, as the
+	// planner's own are (ADR-0078).
+	proposalStep = 15 * time.Minute
 )
 
 // errTaskNotFound is a proposal for a task the planning context does not hold.
 var errTaskNotFound = errors.New("task not found")
+
+// errTaskLength is a time shorter or longer than its task. An accepted time is
+// the whole task (ADR-0067), so such a one could only be refused later.
+type errTaskLength struct{ minutes int }
+
+func (e errTaskLength) Error() string { return fmt.Sprintf("the task takes %d minutes", e.minutes) }
 
 type Service struct {
 	llm   provider.LLM
@@ -124,7 +136,7 @@ func (s *Service) callModel(ctx context.Context, req MessageRequest, compact boo
 		return modelAction{}, err
 	}
 	resp, err := s.llm.Complete(ctx, provider.Request{
-		System:  assistantSystemPrompt(),
+		System:  assistantSystemPrompt(s.llm.Status()),
 		User:    req.Message,
 		Context: redacted,
 		Schema:  actionSchemaPrompt(),
@@ -239,7 +251,8 @@ func (s *Service) resolveAction(ctx context.Context, device store.Device, req Me
 	if awaitsDecision(req.Context.Snapshot, proposal) {
 		// A second decision for a time the owner is already deciding on
 		// would only repeat it.
-		return s.answer(ResultAnswerOnly, "answer_only", "A time that fits is already waiting for your answer in Plan."), nil
+		return s.answer(ResultAnswerOnly, "answer_only", "A time that fits is already waiting for your answer in Plan: "+
+			timesFor(req.Context).plainSpan(proposal.Window.Start.UTC, proposal.Window.End.UTC)+"."), nil
 	}
 	return s.storePendingProposal(ctx, device, action, proposal, "assistant")
 }
@@ -263,7 +276,10 @@ func awaitsDecision(snapshot *SnapshotContext, proposal scheduling.Proposal) boo
 
 // unresolvedAnswer says why a proposal the model asked for was not made.
 func unresolvedAnswer(input PlanningContext, err error) string {
+	var length errTaskLength
 	switch {
+	case errors.As(err, &length):
+		return "That task takes " + countWords(length.minutes, "minute") + ", and a time for it has to be that long, so I suggested nothing. You can change how long it takes in Plan."
 	case errors.Is(err, errTaskNotFound):
 		return "I could not tell which of your tasks that is, so I suggested nothing. Try the words you gave it in Plan."
 	case errors.Is(err, scheduling.ErrNoReliableWindow) && len(input.Availability) == 0:
@@ -358,8 +374,8 @@ func (s *Service) resolveProposal(input PlanningContext, action modelAction) (sc
 	if !ok {
 		return scheduling.Proposal{}, errTaskNotFound
 	}
-	if action.Target.DurationMinutes > 0 {
-		task.DurationMinutes = action.Target.DurationMinutes
+	if asked := action.Target.DurationMinutes; asked > 0 && asked != task.DurationMinutes {
+		return scheduling.Proposal{}, errTaskLength{minutes: task.DurationMinutes}
 	}
 	if action.Target.EarliestStartAt != nil {
 		task.EarliestStartAt = action.Target.EarliestStartAt
@@ -386,7 +402,8 @@ func (s *Service) resolveProposal(input PlanningContext, action modelAction) (sc
 		Task:         domainTask,
 		Availability: availability,
 		Events:       events,
-		Now:          input.Now.UTC(),
+		Now:          input.Now.UTC().Add(proposalTTL),
+		Step:         proposalStep,
 	})
 }
 

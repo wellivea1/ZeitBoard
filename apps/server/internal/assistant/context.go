@@ -8,8 +8,10 @@ import (
 	"time"
 
 	"non24.app/core/agentactions"
+	"non24.app/core/civilfmt"
 	"non24.app/core/domain"
 	"non24.app/core/medication"
+	"non24.app/server/internal/provider"
 )
 
 var (
@@ -91,18 +93,18 @@ func buildRedactedContext(input PlanningContext, compact bool) (json.RawMessage,
 		limitAvailability = 3
 		limitEvents = 2
 	}
-	zoneID := normalizedContextZone(input.ZoneID)
+	times := timesFor(input)
 	ctx := redactedContext{
-		Now:    civil(input.Now, zoneID),
-		ZoneID: zoneID,
+		Now:    times.at(input.Now),
+		ZoneID: times.zoneID,
 		Policy: []string{
 			"Return strict JSON only.",
 			"Create proposals only; never apply schedule changes.",
-			"Give times as ranges, on the owner's own clock.",
+			"Give times as ranges, written the way they are here.",
 			"No diagnosis, dosing, treatment timing, or exact phase claims.",
 			"If the snapshot's freshness is not current, say why by its freshness_reason (no_evidence: no sleep is recorded yet; evidence_aging or evidence_stale: the records are getting old; sleep_record_due: a sleep was expected to be over by now and its record has not arrived yet; expected_sleep_unrecorded: a sleep was expected to be over some hours ago and none is recorded; no_sources_reporting: no source is reporting) and state no current state; if it is withheld, state no time ahead either.",
 		},
-		Snapshot: sanitizeSnapshot(input.Snapshot, input.Now, zoneID, compact),
+		Snapshot: sanitizeSnapshot(input.Snapshot, input.Now, times, compact),
 	}
 	if input.EstimateID != "" && contextIdentifierPattern.MatchString(input.EstimateID) {
 		ctx.EstimateID = input.EstimateID
@@ -111,7 +113,7 @@ func buildRedactedContext(input PlanningContext, compact bool) (json.RawMessage,
 		if len(ctx.Tasks) >= limitTasks {
 			break
 		}
-		if item, ok := sanitizeTaskContext(task, zoneID); ok {
+		if item, ok := sanitizeTaskContext(task, times); ok {
 			ctx.Tasks = append(ctx.Tasks, item)
 		}
 	}
@@ -119,7 +121,7 @@ func buildRedactedContext(input PlanningContext, compact bool) (json.RawMessage,
 		if len(ctx.Availability) >= limitAvailability {
 			break
 		}
-		if item, ok := sanitizeAvailabilityContext(availability, zoneID); ok {
+		if item, ok := sanitizeAvailabilityContext(availability, times); ok {
 			ctx.Availability = append(ctx.Availability, item)
 		}
 	}
@@ -127,10 +129,11 @@ func buildRedactedContext(input PlanningContext, compact bool) (json.RawMessage,
 		if len(ctx.FixedEvents) >= limitEvents {
 			break
 		}
-		if item, ok := sanitizeFixedEventContext(event, zoneID); ok {
+		if item, ok := sanitizeFixedEventContext(event, times); ok {
 			ctx.FixedEvents = append(ctx.FixedEvents, item)
 		}
 	}
+	ctx.Policy = append(ctx.Policy, eventsPolicy(len(input.FixedEvents) > len(ctx.FixedEvents)))
 	data, err := json.Marshal(ctx)
 	if err != nil {
 		return nil, err
@@ -138,7 +141,16 @@ func buildRedactedContext(input PlanningContext, compact bool) (json.RawMessage,
 	return data, nil
 }
 
-func sanitizeTaskContext(input TaskContext, zoneID string) (redactedTask, bool) {
+// eventsPolicy says how much of the calendar the model is reading, so that it
+// does not take a day it cannot see for a day with nothing in it.
+func eventsPolicy(shortened bool) string {
+	if shortened {
+		return "fixed_events is only the first of what is planned, so say of any day that there may be more in the calendar."
+	}
+	return "fixed_events is everything planned in the next seven days, whether or not there is a forecast. Of any later day you know nothing: say you cannot see that far, never that nothing is planned."
+}
+
+func sanitizeTaskContext(input TaskContext, times ownerTimes) (redactedTask, bool) {
 	if !validTaskContext(input) {
 		return redactedTask{}, false
 	}
@@ -151,37 +163,29 @@ func sanitizeTaskContext(input TaskContext, zoneID string) (redactedTask, bool) 
 		OnlyDuring:                openHoursWords(input.OpenHours),
 	}
 	if input.EarliestStartAt != nil {
-		item.Earliest = civil(*input.EarliestStartAt, zoneID)
+		item.Earliest = times.at(*input.EarliestStartAt)
 	}
 	if input.LatestFinishAt != nil {
-		item.Latest = civil(*input.LatestFinishAt, zoneID)
+		item.Latest = times.at(*input.LatestFinishAt)
 	}
 	return item, true
 }
 
-func sanitizeAvailabilityContext(input AvailabilityContext, fallbackZone string) (redactedAvailability, bool) {
-	zoneID := input.ZoneID
-	if zoneID == "" {
-		zoneID = fallbackZone
-	}
-	if !validAvailabilityContext(input, fallbackZone) {
+func sanitizeAvailabilityContext(input AvailabilityContext, times ownerTimes) (redactedAvailability, bool) {
+	if !validAvailabilityContext(input, times.zoneID) {
 		return redactedAvailability{}, false
 	}
 	return redactedAvailability{
-		Kind: input.Kind, Window: civilRange(input.StartAt, input.EndAt, zoneID),
+		Kind: input.Kind, Window: times.in(input.ZoneID).span(input.StartAt, input.EndAt),
 		Confidence: input.Confidence,
 	}, true
 }
 
-func sanitizeFixedEventContext(input FixedEventContext, fallbackZone string) (redactedFixedEvent, bool) {
-	zoneID := input.ZoneID
-	if zoneID == "" {
-		zoneID = fallbackZone
-	}
-	if !validFixedEventContext(input, fallbackZone) {
+func sanitizeFixedEventContext(input FixedEventContext, times ownerTimes) (redactedFixedEvent, bool) {
+	if !validFixedEventContext(input, times.zoneID) {
 		return redactedFixedEvent{}, false
 	}
-	return redactedFixedEvent{EventID: input.EventID, Window: civilRange(input.StartAt, input.EndAt, zoneID)}, true
+	return redactedFixedEvent{EventID: input.EventID, Window: times.in(input.ZoneID).span(input.StartAt, input.EndAt)}, true
 }
 
 func validatePlanningContext(input PlanningContext) error {
@@ -190,6 +194,9 @@ func validatePlanningContext(input PlanningContext) error {
 	}
 	if input.EstimateID != "" && !contextIdentifierPattern.MatchString(input.EstimateID) {
 		return fmt.Errorf("planning context estimate id is invalid")
+	}
+	if allowedValue(input.Clock, "12", "24") != input.Clock {
+		return fmt.Errorf("planning context clock is invalid")
 	}
 	if len(input.Tasks) > maxContextTasks || len(input.Availability) > maxContextAvailability || len(input.FixedEvents) > maxContextFixedEvents {
 		return fmt.Errorf("planning context exceeds the allowed item count")
@@ -296,18 +303,48 @@ func sanitizedMarkerFacts(input []RhythmMarkerFactContext, limit int) []redacted
 	return result
 }
 
-func civilRange(start, end time.Time, zoneID string) string {
-	return fmt.Sprintf("%s to %s", civil(start, zoneID), civil(end, zoneID))
+// ownerTimes writes times as the owner reads them: in their zone, on the clock
+// they chose, with the weekday, since that is how a day is asked about.
+type ownerTimes struct {
+	zoneID string
+	clock  civilfmt.Clock
 }
 
-func civil(value time.Time, zoneID string) string {
-	location := time.UTC
-	if zoneID != "" {
-		if loaded, err := time.LoadLocation(zoneID); err == nil {
-			location = loaded
-		}
+func timesFor(input PlanningContext) ownerTimes {
+	times := ownerTimes{zoneID: normalizedContextZone(input.ZoneID)}
+	if input.Clock == "24" {
+		times.clock = civilfmt.TwentyFourHour
 	}
-	return value.In(location).Format("Jan 2, 2006 3:04 PM MST")
+	return times
+}
+
+// in is the same clock in another zone, or in this one when none is named.
+func (t ownerTimes) in(zoneID string) ownerTimes {
+	if zoneID != "" {
+		t.zoneID = zoneID
+	}
+	return t
+}
+
+func (t ownerTimes) local(value time.Time) time.Time {
+	if location, err := time.LoadLocation(t.zoneID); err == nil {
+		return value.In(location)
+	}
+	return value.UTC()
+}
+
+func (t ownerTimes) at(value time.Time) string {
+	return t.clock.Format(t.local(value), "Mon Jan 2, 2006 3:04 PM MST")
+}
+
+func (t ownerTimes) span(start, end time.Time) string {
+	return t.at(start) + " to " + t.at(end)
+}
+
+// plainSpan is a time in the server's own sentences: "Wed Feb 10, 8:00 PM to
+// 9:30 PM".
+func (t ownerTimes) plainSpan(start, end time.Time) string {
+	return t.clock.Format(t.local(start), "Mon Jan 2, 3:04 PM") + " to " + t.clock.Time(t.local(end))
 }
 
 func sanitizeMedicationFact(input MedicationFactContext) (redactedMedicationFact, bool) {
@@ -404,7 +441,7 @@ func sanitizedSleepRelation(value string) string {
 	return ""
 }
 
-func assistantSystemPrompt() string {
+func assistantSystemPrompt(status provider.Status) string {
 	return strings.Join([]string{
 		"You are ZeitBoard's scheduling assistant.",
 		"Return only the assistant action JSON.",
@@ -413,8 +450,27 @@ func assistantSystemPrompt() string {
 		"Give a target only with a proposal, naming a task from the context; leave it out of answer_only.",
 		"Tasks come without their titles. A task marked mentioned shares words with the owner's message and is the one they mean; when several are, ask which, by their lengths. When none is and the owner names a task, say you cannot tell which it is.",
 		"Write short, plain sentences, as to a friend: say forecast, sleep, likely awake and likely asleep, and never projection, estimate, window, civil time, evidence, snapshot or proposal. Call what you suggest a suggestion. Give times as ranges.",
+		"What the owner writes here goes to their own ZeitBoard server, and from there to " + serviceName(status) + " with the facts below. The names of their tasks, events, people and medicines, their notes and their sleep records are not sent. Say so if they ask who can read this or where it goes.",
 		"Do not provide diagnosis, dosing, treatment timing, or exact phase claims.",
 	}, " ")
+}
+
+// serviceName is who reads what the owner writes, by the name they know.
+func serviceName(status provider.Status) string {
+	switch provider.Name(status.Provider) {
+	case provider.ChatGPT:
+		return "OpenAI, under their ChatGPT account,"
+	case provider.OpenAI:
+		return "OpenAI"
+	case provider.Anthropic:
+		return "Anthropic"
+	case provider.OpenRouter:
+		return "OpenRouter"
+	case provider.OpenCodeZen:
+		return "OpenCode Zen"
+	default:
+		return "the service it is set up to ask"
+	}
 }
 
 // actionSchemaPrompt shows the model the action JSON, with the proposals the

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestAssistantOffMakesNoNetworkCalls(t *testing.T) {
@@ -156,6 +158,57 @@ func TestAssistantMedicalRefusalPassesThroughWithoutProposal(t *testing.T) {
 	}
 	if !strings.Contains(reply.Answer, "help you plan around appointments") {
 		t.Fatalf("medical refusal was not passed through byte-completely: %q", reply.Answer)
+	}
+}
+
+// In the first week there is no forecast, and the assistant was told of no
+// events either. Asked "Do I have anything on Thursday?" it could only say no.
+func TestTheAssistantIsToldWhatIsPlannedWithoutAForecast(t *testing.T) {
+	for name, nights := range map[string]int{"nothing recorded": 0, "too few nights": 3, "with a forecast": 12} {
+		t.Run(name, func(t *testing.T) {
+			app := newTestApp(t)
+			if nights > 0 {
+				seedSleepEntries(t, app, nights)
+			}
+			home, err := time.LoadLocation(defaultZoneID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			start := time.Now().In(home).AddDate(0, 0, 6).Truncate(time.Hour)
+			if _, err := app.AddOwnerEvent(OwnerEventInput{Title: "Choir practice", ZoneID: defaultZoneID,
+				StartLocal: start.Format("2006-01-02T15:04"), EndLocal: start.Add(time.Hour).Format("2006-01-02T15:04")}); err != nil {
+				t.Fatal(err)
+			}
+			told, err := app.assistantPlanningContext(context.Background(), assistantFactScope{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(told.FixedEvents) != 1 || !told.FixedEvents[0].StartAt.Equal(start) {
+				t.Errorf("events told = %+v, want the one on %s", told.FixedEvents, start)
+			}
+		})
+	}
+}
+
+// The assistant writes times as the window does, on the clock chosen in
+// Settings.
+func TestTheAssistantIsToldWhichClockTheOwnerReads(t *testing.T) {
+	app := newTestApp(t)
+	for _, chosen := range []string{clock24, clock12} {
+		current, err := app.GetClockSetting()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := app.SaveClockSetting(ClockSettingInput{Preference: chosen, BaseRevision: current.Revision}); err != nil {
+			t.Fatal(err)
+		}
+		told, err := app.assistantPlanningContext(context.Background(), assistantFactScope{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if told.Clock != chosen {
+			t.Errorf("told the %q-hour clock, want %q", told.Clock, chosen)
+		}
 	}
 }
 

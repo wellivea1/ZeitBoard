@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"non24.app/core/agentpolicy"
+	"non24.app/core/civilfmt"
 )
 
 // factualHealthAnswer is deliberately template-based. Medication and marker
@@ -14,7 +15,7 @@ import (
 func factualHealthAnswer(message string, input PlanningContext) string {
 	sections := make([]string, 0, 2)
 	if agentpolicy.ContainsMedicationFactSubject(message) {
-		sections = append(sections, medicationFactAnswer(input.MedicationFacts))
+		sections = append(sections, medicationFactAnswer(input.MedicationFacts, timesFor(input).clock))
 	}
 	if agentpolicy.ContainsMarkerSubject(message) {
 		sections = append(sections, markerFactAnswer(input.Markers))
@@ -22,7 +23,7 @@ func factualHealthAnswer(message string, input PlanningContext) string {
 	return strings.Join(sections, " ")
 }
 
-func medicationFactAnswer(input []MedicationFactContext) string {
+func medicationFactAnswer(input []MedicationFactContext, clock civilfmt.Clock) string {
 	facts := sanitizedMedicationFacts(input, maxContextMedications)
 	if len(facts) == 0 {
 		return "I have no doses or set times of yours to go by. A dose nobody logged is not counted as missed."
@@ -34,7 +35,7 @@ func medicationFactAnswer(input []MedicationFactContext) string {
 		}
 		said := []string{fmt.Sprintf("Medication %d %s, and you have logged %s of it.", index+1, scheduleWords(fact.ScheduleKind), countWords(fact.LoggedEventCount, "dose"))}
 		if fact.NextScheduled != "" {
-			said = append(said, "The next time you set is "+plainTime(fact.NextScheduled)+".")
+			said = append(said, "The next time you set is "+plainTime(fact.NextScheduled, clock)+".")
 		}
 		if fact.ScheduledOccurrenceCount > 0 {
 			said = append(said, fmt.Sprintf("Of the next %s, %d would come while you are likely to be asleep.", countWords(fact.ScheduledOccurrenceCount, "dose"), fact.CollisionCount))
@@ -88,16 +89,16 @@ func plainDate(date string) string {
 	return date
 }
 
-// plainTime is "Fri Mar 6 at 20:00, New York time" for the context's
-// "2026-03-06 20:00 America/New_York".
-func plainTime(text string) string {
+// plainTime is "Fri Mar 6 at 8:00 PM, New York time" for the context's
+// "2026-03-06 20:00 America/New_York", on the clock the owner reads.
+func plainTime(text string, clock civilfmt.Clock) string {
 	date, rest, _ := strings.Cut(text, " ")
-	clock, zone, _ := strings.Cut(rest, " ")
+	timeOfDay, zone, _ := strings.Cut(rest, " ")
 	day, err := time.Parse(time.DateOnly, date)
 	if err != nil {
 		return text
 	}
-	words := day.Format("Mon Jan 2") + " at " + clock
+	words := day.Format("Mon Jan 2") + " at " + clock.Civil(timeOfDay)
 	if slash := strings.LastIndex(zone, "/"); slash >= 0 {
 		words += ", " + strings.ReplaceAll(zone[slash+1:], "_", " ") + " time"
 	}
