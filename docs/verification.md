@@ -4539,9 +4539,10 @@ as they were and chosen by the owner.
   (`contrast.test.ts`).
 - **Tests that held the old layout** were changed one at a time. Each still holds what it was for: what is said
   before a choice, the typed word before a deletion, and a state that cannot be read never shown as off.
+- **A status can be taken off share links at once.** The tick for that, and how long a status lasts, were for
+  the next one, as both apps said. Each now changes the status that stands
+  (`TestSharingAStandingStatusStopsAtOnceAndKeepsItsEnd`, `BackendSyncRepositoryTest`).
 - **Faults found on the way**, each with a test that fails without its fix:
-  - a status already showing on share links went on showing after its tick was taken off, on the computer and
-    on the phone (`TestSharingAStandingStatusStopsAtOnceAndKeepsItsEnd`, `BackendSyncRepositoryTest`);
   - a night that had changed before its correction was saved could not be corrected for up to a minute, because
     the log still held the old one (`SleepLogPanel.test.tsx`);
   - why a setting could not be changed was wiped by the next reading of it (`useSystemStatus.test.tsx`).
