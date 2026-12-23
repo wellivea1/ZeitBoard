@@ -1,6 +1,7 @@
 package estimation
 
 import (
+	"fmt"
 	"math"
 	"time"
 
@@ -134,6 +135,46 @@ func describeDriftSegment(episodes []domain.SleepSession) (DriftSegment, error) 
 		FromAt:       episodes[0].Intervals[0].Interval.Start.UTC,
 		ToAt:         episodes[len(episodes)-1].Intervals[0].Interval.Start.UTC,
 		Drift:        period - 24*time.Hour,
-		Confidence:   assessConfidence(episodes, residualMAD, segmentedSlopeChange(x, y)),
+		Confidence:   lineConfidence(episodes, residualMAD, segmentedSlopeChange(x, y)),
 	}, nil
+}
+
+// lineConfidence is how well nights keep to a straight line.
+func lineConfidence(episodes []domain.SleepSession, residualMADHours, slopeChangeHours float64) domain.InferenceConfidence {
+	confirmed := 0
+	for _, episode := range episodes {
+		interval := episode.Intervals[0]
+		if interval.StartEvidence.Status == domain.StatusUserConfirmed {
+			confirmed++
+		}
+	}
+	reasons := []string{fmt.Sprintf("%d nights of main sleep are used", len(episodes))}
+	if confirmed > 0 {
+		reasons = append(reasons, fmt.Sprintf("you entered or confirmed %d of them", confirmed))
+	}
+	reasons = append(reasons, fmt.Sprintf("they fall within about %d minutes of a steady rhythm", int(hoursDuration(residualMADHours).Round(5*time.Minute)/time.Minute)))
+	level := domain.ConfidenceLow
+	if len(episodes) >= 12 && residualMADHours <= 0.5 {
+		level = domain.ConfidenceHigh
+	} else if len(episodes) >= 8 && residualMADHours <= 1.5 {
+		level = domain.ConfidenceMedium
+	}
+	if !math.IsNaN(slopeChangeHours) && slopeChangeHours >= 0.5 {
+		level = domain.ConfidenceLow
+		reasons = append(reasons, fmt.Sprintf("your rhythm has changed speed by about %d minutes a day", int(hoursDuration(slopeChangeHours).Round(5*time.Minute)/time.Minute)))
+	} else if !math.IsNaN(slopeChangeHours) && slopeChangeHours >= 0.25 && level == domain.ConfidenceHigh {
+		level = domain.ConfidenceMedium
+		reasons = append(reasons, "your rhythm has changed speed a little")
+	}
+	return domain.InferenceConfidence{Level: level, Reasons: reasons}
+}
+
+func segmentedSlopeChange(x, y []float64) float64 {
+	if len(x) < 10 {
+		return math.NaN()
+	}
+	middle := len(x) / 2
+	left := theilSenSlope(x[:middle], y[:middle])
+	right := theilSenSlope(x[middle:], y[middle:])
+	return math.Abs(right - left)
 }

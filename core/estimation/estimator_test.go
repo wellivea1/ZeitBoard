@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"math"
-	"strings"
 	"testing"
 	"time"
 
@@ -131,7 +130,7 @@ func TestDSTDoesNotCreateArtificialDrift(t *testing.T) {
 	}
 }
 
-func TestTemporaryEntrainmentThenRenewedDriftLowersConfidence(t *testing.T) {
+func TestTemporaryEntrainmentThenRenewedDriftIsTrustedLess(t *testing.T) {
 	start := time.Date(2026, 5, 1, 3, 0, 0, 0, time.UTC)
 	periods := []time.Duration{
 		24 * time.Hour, 24 * time.Hour, 24 * time.Hour, 24 * time.Hour, 24 * time.Hour, 24 * time.Hour, 24 * time.Hour,
@@ -151,17 +150,22 @@ func TestTemporaryEntrainmentThenRenewedDriftLowersConfidence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if estimate.Confidence.Level != domain.ConfidenceLow {
-		t.Fatalf("confidence = %s, reasons = %v", estimate.Confidence.Level, estimate.Confidence.Reasons)
+	steady, err := (RobustEstimator{}).Estimate(context.Background(), syntheticSessions(len(sessions), start, 24*time.Hour, 8*time.Hour, "UTC"), time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
 	}
-	foundReason := false
-	for _, reason := range estimate.Confidence.Reasons {
-		if strings.Contains(reason, "changed speed") {
-			foundReason = true
+	if estimate.Confidence.Level == domain.ConfidenceHigh {
+		t.Errorf("confidence = %s, reasons = %v", estimate.Confidence.Level, estimate.Confidence.Reasons)
+	}
+	for index, sleep := range estimate.PredictedSleepWindows {
+		if width := steady.PredictedSleepWindows[index].Begins.Duration(); sleep.Begins.Duration() <= width {
+			t.Errorf("sleep %d is given a range of %s, and one of a rhythm that never changed %s", index+1, sleep.Begins.Duration(), width)
 		}
 	}
-	if !foundReason {
-		t.Fatalf("missing change explanation: %v", estimate.Confidence.Reasons)
+	// It goes with the days as they are now, not with the middle of the two.
+	begins := estimate.PredictedSleepWindows[0].Begins
+	if step := begins.Start.UTC.Add(begins.Duration() / 2).Sub(current); step < 25*time.Hour || step > 26*time.Hour {
+		t.Errorf("the next sleep is forecast %s after the last; the last eight days were 25.5 hours long", step)
 	}
 }
 

@@ -4391,3 +4391,48 @@ server. The phone's own reader took the same download. Nothing ran on a phone.
 
 **Automated, all passing.** Core, the server, the desktop (308 tests) and its tools; the window (751
 tests), lint, formatting and types.
+
+## The forecast on the owner's own nights — 2026-12-23
+
+The owner pointed to their sleep history: Fitbit exports from October 2021 to April 2024 and
+handwritten charts from the months before. It was read in place and never changed. The copies made to
+work on stayed outside the repository, nothing of it went to the assistant or any service, and the
+copies were deleted afterwards. The decision is
+[ADR-0084](decisions/0084-a-forecast-at-the-persons-own-pace.md).
+
+**Every morning was replayed** through the app's own code: what Home, the timeline and Weeks ahead
+would have said from the nights before it, against what followed. The forecast then in use held its
+ranges 56 to 64% of the time and missed the next sleep by more than "the same time as last night" did.
+It was replaced, and the same mornings replayed again.
+
+The aggregate backtest, on 1,030 sleeps from March 2021 to April 2024. The first two rows count a sleep
+that began anywhere in the forecast sleep; the last only one that began in the range given for it:
+
+| | Forecasts | Refusals | Coverage | Median error | Mean error | P90 error | Hit rate | Mean window |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `theil-sen-sleep-start/v2` | 1,005 | 15 | 0.985 | 1.74 h | 2.43 h | 5.47 h | 0.80 | 14.87 h |
+| `/v3` (ADR-0075) | 1,015 | 5 | 0.995 | 1.74 h | 2.43 h | 5.48 h | 0.80 | 14.91 h |
+| `own-pace/v4` (ADR-0084) | 1,015 | 5 | 0.995 | 0.97 h | 1.23 h | 2.53 h | 0.80 | 3.84 h |
+
+And by how many sleeps ahead, with `own-pace/v4`:
+
+| Sleeps ahead | Forecasts | Began when likely | Ended when likely | Median error | P90 error | Usual range |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 999 | 0.80 | 0.82 | 0.97 h | 2.51 h | 3.6 h |
+| 2 | 996 | 0.80 | 0.81 | 1.33 h | 3.20 h | 4.8 h |
+| 3 | 992 | 0.79 | 0.81 | 1.50 h | 3.81 h | 5.8 h |
+| 4 | 989 | 0.79 | 0.80 | 1.70 h | 4.55 h | 6.6 h |
+| 5 | 987 | 0.79 | 0.80 | 1.89 h | 5.24 h | 7.7 h |
+| 6 | 985 | 0.80 | 0.79 | 2.11 h | 6.00 h | 8.5 h |
+| 7 | 981 | 0.78 | 0.78 | 2.28 h | 6.93 h | 9.4 h |
+
+**The filter behind it** was checked against a dense solution of the same equations on random steps,
+with and without breaks in the record: the place, the pace, the hour's say and their variances agree to
+eight decimal places.
+
+**Tests added**, on made-up rhythms only: `core/estimation/pace_test.go` holds the forecast to coming at
+least as near as counting on from the last sleep, and its ranges to what they say, for seven kinds of
+rhythm. The backtest is compared, forecast by forecast, with an estimate asked for each morning.
+
+**Not known.** This is one person's history. Whether other rhythms are forecast as well waits for other
+people's nights.

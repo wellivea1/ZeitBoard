@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"time"
 
@@ -13,12 +14,12 @@ import (
 	"non24.app/core/domain"
 )
 
-// AlgorithmVersion names the fit. v2 counts the cycles between two recorded
-// sleeps against the rhythm's own period, where v1 counted them against 24
-// hours, and fits the nights since a gap it cannot count across. v3 gives the
-// same forecasts, and one more kind: across a night that broke the count,
-// where v2 gave none (breaks.go).
-const AlgorithmVersion = "theil-sen-sleep-start/v3"
+// AlgorithmVersion names the way the forecast is made. The first three drew a
+// line through the last three weeks and read the next sleeps off it. This one
+// counts on from the last sleep at the person's own pace, with ranges measured
+// on their own nights (pace.go, replay.go). The line still says how the sleep
+// has been moving, and breaks.go still says what an odd night did to it.
+const AlgorithmVersion = "own-pace/v4"
 
 type RefusalCode string
 
@@ -87,36 +88,65 @@ type RobustEstimator struct {
 }
 
 func (e RobustEstimator) Estimate(ctx context.Context, sessions []domain.SleepSession, asOf time.Time) (domain.PhaseEstimate, error) {
-	_, estimate, _, err := e.estimateWithFit(ctx, sessions, asOf)
-	return estimate, err
+	read, err := e.read(ctx, sessions, configWithDefaults(e.Config).ForecastCycles)
+	if err != nil {
+		return domain.PhaseEstimate{}, err
+	}
+	return read.estimate(asOf)
 }
 
-// estimateWithFit reads the recent nights and fits them once. It gives the nights it
-// read, the estimate, and the fit behind it, so a chart of the estimate draws
-// the fit itself instead of making another.
-func (e RobustEstimator) estimateWithFit(ctx context.Context, sessions []domain.SleepSession, asOf time.Time) ([]domain.SleepSession, domain.PhaseEstimate, fittedEpisodeModel, error) {
-	fail := func(err error) ([]domain.SleepSession, domain.PhaseEstimate, fittedEpisodeModel, error) {
-		return nil, domain.PhaseEstimate{}, fittedEpisodeModel{}, err
-	}
+// reading is one reading of the records: the nights, the line through the latest
+// of them, and the sleeps to come. The estimate, the weeks ahead and the charts
+// are all drawn from it, so none of them can say something the others do not.
+type reading struct {
+	config Config
+	// recent are the latest nights, as many as the line is drawn through, and
+	// used how many nights the forecast rests on.
+	recent []domain.SleepSession
+	used   []domain.SleepSession
+	model  fittedEpisodeModel
+	coming comingSleeps
+}
+
+func (e RobustEstimator) read(ctx context.Context, sessions []domain.SleepSession, cycles int) (reading, error) {
 	select {
 	case <-ctx.Done():
-		return fail(ctx.Err())
+		return reading{}, ctx.Err()
 	default:
 	}
 	config, err := normalizedConfig(e.Config)
 	if err != nil {
-		return fail(err)
+		return reading{}, err
 	}
 	every, err := mainSleeps(sessions)
 	if err != nil {
-		return fail(err)
+		return reading{}, err
 	}
-	episodes := boundedEpisodeWindow(oneOnsetPerCycle(every), config.MaximumEpisodes)
-	estimate, model, err := estimateOrderedEpisodes(episodes, every, asOf, config)
+	return readNights(oneOnsetPerCycle(every), every, config, cycles, nil)
+}
+
+// readNights reads main sleeps, one to a cycle; every holds them all, before one
+// was chosen for each. past, when there is one, has walked the same nights
+// before, and saves making their forecasts again.
+func readNights(nights, every []domain.SleepSession, config Config, cycles int, past *replay) (reading, error) {
+	recent := boundedEpisodeWindow(nights, config.MaximumEpisodes)
+	model, err := fitOrderedEpisodes(recent, every, config)
 	if err != nil {
-		return fail(err)
+		return reading{}, err
 	}
-	return episodes, estimate, model, nil
+	used := nightsBehind(nights, model)
+	result := reading{config: config, recent: recent, used: boundedEpisodeWindow(used, paceNights), model: model}
+	if past != nil && sameNights(used, nights) {
+		past.through(len(nights) - 1)
+		result.coming = past.coming(model, sleepStart(nights[0]))
+	} else {
+		result.coming = forecastSleeps(used, model, config, cycles)
+	}
+	return result, nil
+}
+
+func sameNights(left, right []domain.SleepSession) bool {
+	return slices.EqualFunc(left, right, func(a, b domain.SleepSession) bool { return a.ID == b.ID })
 }
 
 func configWithDefaults(config Config) Config {
@@ -137,28 +167,16 @@ func normalizedConfig(config Config) (Config, error) {
 	return config, nil
 }
 
-// fitOnsetTrend is the shared bounded-window fit used by estimate generation and
-// holdout scoring.
+// onsetFit is a straight line through sleep starts, one for each cycle.
 type onsetFit struct {
-	base           time.Time
-	slope          float64
-	intercept      float64
-	lastIndex      int
-	residualMAD    float64
-	durationMedian float64
-	durationMAD    float64
-	slopeChange    float64
+	base        time.Time
+	slope       float64
+	intercept   float64
+	lastIndex   int
+	residualMAD float64
 	// shiftUncertainty is how many hours more either way a forecast allows
 	// when the newest sleeps may or may not have moved the rhythm.
 	shiftUncertainty float64
-}
-
-func fitOnsetTrend(episodes []domain.SleepSession) (onsetFit, error) {
-	indices, err := cycleIndices(episodes)
-	if err != nil {
-		return onsetFit{}, err
-	}
-	return fitIndexedOnsets(episodes, indices), nil
 }
 
 // fitIndexedOnsets fits sleep starts whose cycles have been counted.
@@ -166,11 +184,9 @@ func fitIndexedOnsets(episodes []domain.SleepSession, indices []int) onsetFit {
 	base := episodes[0].Intervals[0].Interval.Start.UTC
 	x := make([]float64, len(episodes))
 	y := make([]float64, len(episodes))
-	durations := make([]float64, len(episodes))
 	for i, episode := range episodes {
 		x[i] = float64(indices[i])
 		y[i] = episode.Intervals[0].Interval.Start.UTC.Sub(base).Hours()
-		durations[i] = sleepSpan(episode).Hours()
 	}
 	slope := theilSenSlope(x, y)
 	intercepts := make([]float64, len(x))
@@ -182,20 +198,12 @@ func fitIndexedOnsets(episodes []domain.SleepSession, indices []int) onsetFit {
 	for i := range x {
 		residuals[i] = math.Abs(y[i] - (intercept + slope*x[i]))
 	}
-	durationMedian := median(durations)
-	durationDeviations := make([]float64, len(durations))
-	for i, value := range durations {
-		durationDeviations[i] = math.Abs(value - durationMedian)
-	}
 	return onsetFit{
-		base:           base,
-		slope:          slope,
-		intercept:      intercept,
-		lastIndex:      indices[len(indices)-1],
-		residualMAD:    median(residuals),
-		durationMedian: durationMedian,
-		durationMAD:    median(durationDeviations),
-		slopeChange:    segmentedSlopeChange(x, y),
+		base:        base,
+		slope:       slope,
+		intercept:   intercept,
+		lastIndex:   indices[len(indices)-1],
+		residualMAD: median(residuals),
 	}
 }
 
@@ -203,70 +211,55 @@ func (f onsetFit) onsetAt(index int) time.Time {
 	return f.base.Add(hoursDuration(f.intercept + f.slope*float64(index)))
 }
 
-// estimateOrderedEpisodes estimates from an already filtered, chronological,
-// bounded principal-episode window. Keeping this path selection-free lets
-// backtesting walk one ordered history without rescanning each growing prefix.
-// every holds the main sleeps before one was chosen for each cycle.
-func estimateOrderedEpisodes(episodes, every []domain.SleepSession, asOf time.Time, config Config) (domain.PhaseEstimate, fittedEpisodeModel, error) {
-	model, err := fitOrderedEpisodes(episodes, every, config)
+// estimate is the reading as every screen, the planner and the server take it.
+func (r reading) estimate(asOf time.Time) (domain.PhaseEstimate, error) {
+	model := r.model
+	newest := model.episodes[len(model.episodes)-1]
+	zoneID := newest.Intervals[0].Interval.Start.ZoneID
+	characteristic, err := domain.NewZonedInstant(model.onset.onsetAt(model.onset.lastIndex), zoneID)
 	if err != nil {
-		return domain.PhaseEstimate{}, fittedEpisodeModel{}, err
-	}
-	// The fit may rest on fewer nights than it was offered: those since a gap
-	// the cycles could not be counted across. The estimate names the nights
-	// it used.
-	episodes = model.episodes
-	zoneID := episodes[len(episodes)-1].Intervals[0].Interval.Start.ZoneID
-	characteristicInstant, err := domain.NewZonedInstant(model.onset.onsetAt(model.onset.lastIndex), zoneID)
-	if err != nil {
-		return domain.PhaseEstimate{}, fittedEpisodeModel{}, err
+		return domain.PhaseEstimate{}, err
 	}
 	asOfInstant, err := domain.NewZonedInstant(asOf.UTC(), zoneID)
 	if err != nil {
-		return domain.PhaseEstimate{}, fittedEpisodeModel{}, err
+		return domain.PhaseEstimate{}, err
 	}
-	id := estimateID(episodes, asOf)
 	estimate := domain.PhaseEstimate{
-		ID:                       id,
+		ID:                       estimateID(r.used, asOf),
 		AsOf:                     asOfInstant,
-		CharacteristicSleepStart: characteristicInstant,
+		CharacteristicSleepStart: characteristic,
 		ObservedCycleLength:      model.period,
 		ObservedDriftPerCycle:    model.period - 24*time.Hour,
-		TypicalSleepDuration:     hoursDuration(model.onset.durationMedian),
-		Confidence:               model.confidence,
+		TypicalSleepDuration:     r.coming.usual,
+		Confidence:               r.confidence(),
 		Shift:                    model.shift,
 		AlgorithmVersion:         AlgorithmVersion,
 		CreatedAt:                time.Now().UTC(),
 	}
-	for _, episode := range episodes {
-		estimate.InputSessionIDs = append(estimate.InputSessionIDs, episode.ID)
+	for _, night := range r.used {
+		estimate.InputSessionIDs = append(estimate.InputSessionIDs, night.ID)
 	}
-	for horizon := 1; horizon <= config.ForecastCycles; horizon++ {
-		sleepInterval, wakeInterval := forecastIntervals(model, config, horizon, zoneID)
-		estimate.PredictedSleepWindows = append(estimate.PredictedSleepWindows, domain.AvailabilityWindow{
-			ID:          domain.AvailabilityWindowID(fmt.Sprintf("%s-sleep-%d", id, horizon)),
-			Kind:        domain.AvailabilityPredictedSleep,
-			Interval:    sleepInterval,
-			Confidence:  model.confidence,
-			EstimateID:  id,
-			Explanation: "Likely sleep. The range widens the further ahead it is.",
-		})
-		estimate.PredictedWakingWindows = append(estimate.PredictedWakingWindows, domain.AvailabilityWindow{
-			ID:          domain.AvailabilityWindowID(fmt.Sprintf("%s-wake-%d", id, horizon)),
-			Kind:        domain.AvailabilityPredictedWake,
-			Interval:    wakeInterval,
-			Confidence:  model.confidence,
-			EstimateID:  id,
-			Explanation: "Likely awake, leaving out the hours that could go either way.",
-		})
+	for index := range r.coming.sleeps {
+		sleep, waking := r.coming.windows(index, zoneID)
+		number := index + 1
+		sleep.ID = domain.AvailabilityWindowID(fmt.Sprintf("%s-sleep-%d", estimate.ID, number))
+		waking.ID = domain.AvailabilityWindowID(fmt.Sprintf("%s-wake-%d", estimate.ID, number))
+		for _, window := range []*domain.AvailabilityWindow{&sleep, &waking} {
+			window.Confidence, window.EstimateID = estimate.Confidence, estimate.ID
+		}
+		estimate.PredictedSleepWindows = append(estimate.PredictedSleepWindows, sleep)
+		estimate.PredictedWakingWindows = append(estimate.PredictedWakingWindows, waking)
 	}
-	return estimate, model, nil
+	return estimate, nil
 }
 
 type fittedEpisodeModel struct {
-	onset      onsetFit
-	period     time.Duration
-	confidence domain.InferenceConfidence
+	onset  onsetFit
+	period time.Duration
+	// most is the most a forecast from this fit may be trusted, where an odd
+	// night says less than usual, and because says why.
+	most    domain.ConfidenceLevel
+	because string
 	// episodes are the nights the fit rests on: all it was offered, or those
 	// since the last gap the cycles could not be counted across. indices are
 	// their cycle numbers, as the fit counted them.
@@ -302,7 +295,7 @@ func fitOrderedEpisodes(episodes, every []domain.SleepSession, config Config) (f
 	// the gap left the fitting window, about three weeks later. The nights
 	// since the gap are a record of the rhythm in their own right, so once
 	// there are enough of them they are fitted alone.
-	offered, offeredEpisodes := len(episodes), episodes
+	offered := episodes
 	counted, err := countCycles(episodes)
 	if err != nil {
 		return fittedEpisodeModel{}, err
@@ -322,7 +315,7 @@ func fitOrderedEpisodes(episodes, every []domain.SleepSession, config Config) (f
 		}
 		if counted.uncountedAt > 0 {
 			// The nights since the gap read differently on their own.
-			if model, ok := fitAcrossBreak(contenders(offeredEpisodes, every), whole, config); ok {
+			if model, ok := fitAcrossBreak(contenders(offered, every), whole, config); ok {
 				return model, nil
 			}
 			return fittedEpisodeModel{}, refuseGap(counted.uncountedGap, counted.period, len(episodes)-counted.uncountedAt, config.MinimumEpisodes)
@@ -337,36 +330,7 @@ func fitOrderedEpisodes(episodes, every []domain.SleepSession, config Config) (f
 				period.Hours(), config.MinimumPeriod.Hours(), config.MaximumPeriod.Hours()),
 		}
 	}
-	confidence := assessConfidence(episodes, fit.residualMAD, fit.slopeChange)
-	if len(episodes) < offered {
-		confidence.Reasons = append(confidence.Reasons,
-			fmt.Sprintf("only the %d nights since a gap in your records are used", len(episodes)))
-	}
-	return fittedEpisodeModel{onset: fit, period: period, confidence: confidence, episodes: episodes, indices: counted.indices}, nil
-}
-
-func forecastIntervals(model fittedEpisodeModel, config Config, horizon int, zoneID string) (domain.TimeRange, domain.TimeRange) {
-	return forecastWithin(model, config, horizon, zoneID, forecastUncertainty(model.onset, config, horizon))
-}
-
-// forecastUncertainty is how far a cycle's sleep may begin from its middle,
-// either way: the spread of the recent nights, and more with every cycle.
-func forecastUncertainty(fit onsetFit, config Config, horizon int) time.Duration {
-	baseUncertaintyHours := config.UncertaintyScale * math.Max(config.BaseUncertainty.Hours(), 1.4826*fit.residualMAD)
-	return hoursDuration(baseUncertaintyHours + config.UncertaintyScale*float64(horizon)*math.Max(0.25, fit.residualMAD*0.35) + fit.shiftUncertainty)
-}
-
-// forecastWithin gives a cycle's sleep and waking windows for a start that may
-// be off by so much either way.
-func forecastWithin(model fittedEpisodeModel, config Config, horizon int, zoneID string, uncertainty time.Duration) (domain.TimeRange, domain.TimeRange) {
-	fit := model.onset
-	center := fit.onsetAt(fit.lastIndex + horizon)
-	durationUncertainty := hoursDuration(config.UncertaintyScale * math.Max(0.25, 1.4826*fit.durationMAD))
-	sleepStart, _ := domain.NewZonedInstant(center.Add(-uncertainty), zoneID)
-	sleepEnd, _ := domain.NewZonedInstant(center.Add(hoursDuration(fit.durationMedian)).Add(uncertainty+durationUncertainty), zoneID)
-	wakeStart, _ := domain.NewZonedInstant(center.Add(hoursDuration(fit.durationMedian)).Add(-uncertainty-durationUncertainty), zoneID)
-	wakeEnd, _ := domain.NewZonedInstant(center.Add(model.period).Add(uncertainty), zoneID)
-	return domain.TimeRange{Start: sleepStart, End: sleepEnd}, domain.TimeRange{Start: wakeStart, End: wakeEnd}
+	return fittedEpisodeModel{onset: fit, period: period, most: domain.ConfidenceHigh, episodes: episodes, indices: counted.indices}, nil
 }
 
 func selectEpisodes(sessions []domain.SleepSession, maximum int) ([]domain.SleepSession, error) {
@@ -626,43 +590,36 @@ func hoursDuration(hours float64) time.Duration {
 	return time.Duration(math.Round(hours * float64(time.Hour)))
 }
 
-func assessConfidence(episodes []domain.SleepSession, residualMADHours, slopeChangeHours float64) domain.InferenceConfidence {
+// confidence is how far to trust the forecast: how near the next sleep it has
+// been coming, on this person's own nights.
+func (r reading) confidence() domain.InferenceConfidence {
 	confirmed := 0
-	for _, episode := range episodes {
-		interval := episode.Intervals[0]
-		if interval.StartEvidence.Status == domain.StatusUserConfirmed {
+	for _, night := range r.used {
+		if night.Intervals[0].StartEvidence.Status == domain.StatusUserConfirmed {
 			confirmed++
 		}
 	}
-	reasons := []string{fmt.Sprintf("%d nights of main sleep are used", len(episodes))}
+	next := r.coming.sleeps[0]
+	reasons := []string{fmt.Sprintf("%d nights of main sleep are used", len(r.used))}
 	if confirmed > 0 {
 		reasons = append(reasons, fmt.Sprintf("you entered or confirmed %d of them", confirmed))
 	}
-	reasons = append(reasons, fmt.Sprintf("they fall within about %d minutes of a steady rhythm", int(hoursDuration(residualMADHours).Round(5*time.Minute)/time.Minute)))
+	if next.checked >= forecastsToSay {
+		reasons = append(reasons, fmt.Sprintf("sleep has begun within about %s of its forecast %s", durationLabel(next.beginsWithin.Round(5*time.Minute)), likelyWords))
+	} else {
+		reasons = append(reasons, "there are too few nights yet to check the forecast against")
+	}
 	level := domain.ConfidenceLow
-	if len(episodes) >= 12 && residualMADHours <= 0.5 {
+	if len(r.used) >= 12 && next.beginsWithin <= time.Hour {
 		level = domain.ConfidenceHigh
-	} else if len(episodes) >= 8 && residualMADHours <= 1.5 {
+	} else if len(r.used) >= 8 && next.beginsWithin <= 2*time.Hour {
 		level = domain.ConfidenceMedium
 	}
-	if !math.IsNaN(slopeChangeHours) && slopeChangeHours >= 0.5 {
-		level = domain.ConfidenceLow
-		reasons = append(reasons, fmt.Sprintf("your rhythm has changed speed by about %d minutes a day", int(hoursDuration(slopeChangeHours).Round(5*time.Minute)/time.Minute)))
-	} else if !math.IsNaN(slopeChangeHours) && slopeChangeHours >= 0.25 && level == domain.ConfidenceHigh {
-		level = domain.ConfidenceMedium
-		reasons = append(reasons, "your rhythm has changed speed a little")
+	confidence := domain.InferenceConfidence{Level: level, Reasons: reasons}
+	if r.model.because != "" {
+		lowerConfidence(&confidence, r.model.most, r.model.because)
 	}
-	return domain.InferenceConfidence{Level: level, Reasons: reasons}
-}
-
-func segmentedSlopeChange(x, y []float64) float64 {
-	if len(x) < 10 {
-		return math.NaN()
-	}
-	middle := len(x) / 2
-	left := theilSenSlope(x[:middle], y[:middle])
-	right := theilSenSlope(x[middle:], y[middle:])
-	return math.Abs(right - left)
+	return confidence
 }
 
 func estimateID(episodes []domain.SleepSession, asOf time.Time) domain.PhaseEstimateID {

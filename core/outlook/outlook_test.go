@@ -127,8 +127,8 @@ func TestTheTimelineCoversTheHorizonWithoutGaps(t *testing.T) {
 // TestTheBoundaryIsUncertainRatherThanSharp is the honesty requirement.
 //
 // The estimator's sleep and waking envelopes overlap on purpose, and collapsing
-// them into a two-state timetable would draw a confident line where the
-// measured P90 onset error is 5.41 hours. Every wake and every onset inside the
+// them into a two-state timetable would draw a confident line where one night in
+// ten is hours off (ADR-0084). Every wake and every onset inside the
 // horizon must therefore have a stretch that says so.
 func TestTheBoundaryIsUncertainRatherThanSharp(t *testing.T) {
 	f := newFixture(t)
@@ -1125,9 +1125,9 @@ func TestTheLastWakingStretchIsNoLongerThanTheOnesBeforeIt(t *testing.T) {
 	if last > before+15*time.Minute {
 		t.Errorf("the last stretch is %s long, and the one before it %s", last, before)
 	}
-	sleeps := f.estimate.PredictedSleepWindows
-	if end := outlook.ForecastEnd(f.estimate); !end.Equal(sleeps[len(sleeps)-1].Interval.Start.UTC.Add(f.estimate.ObservedCycleLength)) {
-		t.Errorf("the forecast ends at %s, not a cycle after its last sleep may begin", end)
+	waking := f.estimate.PredictedWakingWindows[len(f.estimate.PredictedWakingWindows)-1]
+	if end := outlook.ForecastEnd(f.estimate); !end.Equal(waking.Ends.Start.UTC) || !end.Before(waking.Interval.End.UTC) {
+		t.Errorf("the forecast ends at %s; the sleep after it may begin at %s", end, waking.Ends.Start.UTC)
 	}
 }
 

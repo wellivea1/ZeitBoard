@@ -11,20 +11,39 @@ import (
 )
 
 // BacktestReport answers the question the rest of the app cannot: is the estimate
-// any good? It walks the observation history forward, refits at each step, predicts
-// the next sleep onset, and scores the prediction against what actually happened,
-// reporting error, forecast-window hit-rate, and whether the confidence levels are
-// calibrated. It is a measurement of the core engine, not a new estimate.
+// any good? It walks the observation history forward, forecasts from each night
+// out of the nights before it alone, and scores the forecast against what
+// actually happened: how far off it was, how often sleep began inside the range
+// it gave, and whether the confidence levels mean anything. It is a measurement
+// of the core engine, not a new estimate.
 type BacktestReport struct {
-	Evaluations         int                 `json:"evaluations"`
-	Refusals            int                 `json:"refusals"`
-	MedianAbsErrorHours float64             `json:"medianAbsErrorHours"`
-	MeanAbsErrorHours   float64             `json:"meanAbsErrorHours"`
-	P90AbsErrorHours    float64             `json:"p90AbsErrorHours"`
-	HitRate             float64             `json:"hitRate"`
-	Calibration         []CalibrationBucket `json:"calibration"`
-	Points              []BacktestPoint     `json:"-"`
-	RefusalPoints       []BacktestRefusal   `json:"-"`
+	Evaluations         int     `json:"evaluations"`
+	Refusals            int     `json:"refusals"`
+	MedianAbsErrorHours float64 `json:"medianAbsErrorHours"`
+	MeanAbsErrorHours   float64 `json:"meanAbsErrorHours"`
+	P90AbsErrorHours    float64 `json:"p90AbsErrorHours"`
+	// HitRate is the share of sleeps that began when the forecast said they were
+	// likely to. Until the fourth version it was the share that began anywhere in
+	// the forecast sleep, some fifteen hours wide, which flattered it.
+	HitRate       float64             `json:"hitRate"`
+	Calibration   []CalibrationBucket `json:"calibration"`
+	Points        []BacktestPoint     `json:"-"`
+	RefusalPoints []BacktestRefusal   `json:"-"`
+	// Distances is the same by how many sleeps ahead the forecast was made.
+	Distances []BacktestDistance `json:"-"`
+}
+
+// BacktestDistance scores the forecasts made so many sleeps ahead.
+type BacktestDistance struct {
+	SleepsAhead int
+	Count       int
+	// HitRate and WakeHitRate are the shares that began and ended when they were
+	// said to be likely to, and MedianWidthHours the usual width of the first.
+	HitRate             float64
+	WakeHitRate         float64
+	MedianAbsErrorHours float64
+	P90AbsErrorHours    float64
+	MedianWidthHours    float64
 }
 
 // CalibrationBucket groups evaluations by the confidence the estimator reported, so
@@ -58,10 +77,13 @@ type BacktestRefusal struct {
 }
 
 // Backtest evaluates the estimator against its own observation history by
-// walk-forward validation: for each prefix of the principal sleep episodes it
-// refits, predicts the onset of the next actual episode, and scores it.
+// walk-forward validation: from each night on it forecasts out of the nights so
+// far, exactly as Estimate would have that morning, and scores what followed.
 func (e RobustEstimator) Backtest(ctx context.Context, sessions []domain.SleepSession) (BacktestReport, error) {
-	config := configWithDefaults(e.Config)
+	config, err := normalizedConfig(e.Config)
+	if err != nil {
+		return BacktestReport{}, err
+	}
 	// Use the full principal-episode history (no recency cap) as the timeline.
 	every, err := mainSleeps(sessions)
 	if err != nil {
@@ -74,11 +96,13 @@ func (e RobustEstimator) Backtest(ctx context.Context, sessions []domain.SleepSe
 			Message: "not enough principal sleep episodes to hold any out for validation",
 		}
 	}
-	normalized, configErr := normalizedConfig(config)
 	report := BacktestReport{}
 	var errors []float64
 	hits := 0
 	buckets := map[domain.ConfidenceLevel]*bucketAccumulator{}
+	past := newReplay(pacedNights(full), config, config.ForecastCycles+1, 0)
+	said := make([]comingSleeps, len(full))
+	distances := make([]distanceAccumulator, config.ForecastCycles)
 
 	for k := config.MinimumEpisodes; k < len(full); k++ {
 		select {
@@ -86,56 +110,38 @@ func (e RobustEstimator) Backtest(ctx context.Context, sessions []domain.SleepSe
 			return BacktestReport{}, ctx.Err()
 		default:
 		}
-		actual := full[k].Intervals[0].Interval.Start.UTC
-		if configErr != nil {
-			if appendBacktestRefusal(&report, k, actual, configErr) {
-				continue
-			}
-			return BacktestReport{}, configErr
-		}
-		modelEpisodes := boundedEpisodeWindow(full[:k], normalized.MaximumEpisodes)
+		actual := sleepStart(full[k])
 		known := every[:sort.Search(len(every), func(i int) bool { return !sleepStart(every[i]).Before(actual) })]
-		model, perr := fitOrderedEpisodes(modelEpisodes, known, normalized)
-		if perr != nil {
-			if appendBacktestRefusal(&report, k, actual, perr) {
+		read, rerr := readNights(full[:k], known, config, config.ForecastCycles, past)
+		horizon := 0
+		if rerr == nil {
+			said[k-1] = read.coming
+			horizon, rerr = read.model.cyclesAhead(sleepStart(read.model.episodes[len(read.model.episodes)-1]), actual)
+		}
+		holdDistances(distances, past.nights, said, k, actual, actual.Add(sleepSpan(full[k])))
+		if rerr != nil {
+			if appendBacktestRefusal(&report, k, actual, rerr) {
 				continue
 			}
-			return BacktestReport{}, perr
+			return BacktestReport{}, rerr
 		}
-
-		lastModelOnset := modelEpisodes[len(modelEpisodes)-1].Intervals[0].Interval.Start.UTC
-		lastModelZone := modelEpisodes[len(modelEpisodes)-1].Intervals[0].Interval.Start.ZoneID
-		horizon, herr := model.cyclesAhead(lastModelOnset, actual)
-		if herr != nil {
-			if appendBacktestRefusal(&report, k, actual, herr) {
-				continue
-			}
-			return BacktestReport{}, herr
-		}
-		predicted := model.onset.onsetAt(model.onset.lastIndex + horizon)
-		absError := math.Abs(predicted.Sub(actual).Hours())
-		within := false
-		var windowStart, windowEnd time.Time
-		var windowWidth float64
-		if horizon >= 1 && horizon <= normalized.ForecastCycles {
-			window, _ := forecastIntervals(model, normalized, horizon, lastModelZone)
-			within = window.Contains(actual)
-			windowStart = window.Start.UTC
-			windowEnd = window.End.UTC
-			windowWidth = window.Duration().Hours()
-		}
-		level := model.confidence.Level
+		// A sleep further off than the forecast reaches is held against its end.
+		sleep := read.coming.sleeps[min(horizon, len(read.coming.sleeps))-1]
+		absError := math.Abs(sleep.begins.Sub(actual).Hours())
+		window := sleep.beginning(full[k-1].Intervals[0].Interval.Start.ZoneID)
+		within := horizon <= len(read.coming.sleeps) && absError <= sleep.beginsWithin.Hours()
+		level := read.confidence().Level
 
 		report.Points = append(report.Points, BacktestPoint{
 			EpisodesUsed:     k,
 			HorizonCycles:    horizon,
-			PredictedOnset:   predicted,
+			PredictedOnset:   sleep.begins,
 			ActualOnset:      actual,
 			AbsErrorHours:    round2(absError),
 			WithinWindow:     within,
-			WindowStart:      windowStart,
-			WindowEnd:        windowEnd,
-			WindowWidthHours: round2(windowWidth),
+			WindowStart:      window.Start.UTC,
+			WindowEnd:        window.End.UTC,
+			WindowWidthHours: round2(window.Duration().Hours()),
 			Confidence:       level,
 		})
 		errors = append(errors, absError)
@@ -152,6 +158,7 @@ func (e RobustEstimator) Backtest(ctx context.Context, sessions []domain.SleepSe
 			acc.hits++
 		}
 	}
+	report.Distances = distanceReport(distances)
 
 	report.Evaluations = len(errors)
 	if report.Evaluations == 0 {
@@ -184,6 +191,54 @@ func (e RobustEstimator) Backtest(ctx context.Context, sessions []domain.SleepSe
 type bucketAccumulator struct {
 	errors []float64
 	hits   int
+}
+
+type distanceAccumulator struct {
+	errors, widths []float64
+	began, ended   int
+}
+
+// holdDistances holds the forecasts made on the nights before one against it.
+func holdDistances(distances []distanceAccumulator, nights []pacedNight, said []comingSleeps, night int, began, ended time.Time) {
+	for made := night - 1; made >= 0 && nights[made].run == nights[night].run; made-- {
+		ahead := nights[night].index - nights[made].index
+		if ahead > len(distances) {
+			return
+		}
+		if len(said[made].sleeps) < ahead {
+			continue
+		}
+		sleep, distance := said[made].sleeps[ahead-1], &distances[ahead-1]
+		off := began.Sub(sleep.begins).Abs()
+		distance.errors = append(distance.errors, off.Hours())
+		distance.widths = append(distance.widths, 2*sleep.beginsWithin.Hours())
+		if off <= sleep.beginsWithin {
+			distance.began++
+		}
+		if ended.Sub(sleep.ends).Abs() <= sleep.endsWithin {
+			distance.ended++
+		}
+	}
+}
+
+func distanceReport(distances []distanceAccumulator) []BacktestDistance {
+	var report []BacktestDistance
+	for index, distance := range distances {
+		count := len(distance.errors)
+		if count == 0 {
+			continue
+		}
+		report = append(report, BacktestDistance{
+			SleepsAhead:         index + 1,
+			Count:               count,
+			HitRate:             round2(float64(distance.began) / float64(count)),
+			WakeHitRate:         round2(float64(distance.ended) / float64(count)),
+			MedianAbsErrorHours: round2(median(distance.errors)),
+			P90AbsErrorHours:    round2(percentile(distance.errors, 90)),
+			MedianWidthHours:    round2(median(distance.widths)),
+		})
+	}
+	return report
 }
 
 func appendBacktestRefusal(report *BacktestReport, episodes int, actual time.Time, err error) bool {

@@ -233,12 +233,18 @@ const (
 )
 
 type AvailabilityWindow struct {
-	ID          AvailabilityWindowID `json:"id"`
-	Kind        AvailabilityKind     `json:"kind"`
-	Interval    TimeRange            `json:"interval"`
-	Confidence  InferenceConfidence  `json:"confidence"`
-	EstimateID  PhaseEstimateID      `json:"estimateId,omitempty"`
-	Explanation string               `json:"explanation,omitempty"`
+	ID       AvailabilityWindowID `json:"id"`
+	Kind     AvailabilityKind     `json:"kind"`
+	Interval TimeRange            `json:"interval"`
+	// Begins and Ends are when a forecast sleep or waking time is likely to
+	// begin and to end. Interval runs from the start of the one to the end of
+	// the other, so it covers the hours that could go either way. They are nil
+	// for a window with edges that are known.
+	Begins      *TimeRange          `json:"begins,omitempty"`
+	Ends        *TimeRange          `json:"ends,omitempty"`
+	Confidence  InferenceConfidence `json:"confidence"`
+	EstimateID  PhaseEstimateID     `json:"estimateId,omitempty"`
+	Explanation string              `json:"explanation,omitempty"`
 }
 
 type PhaseEstimate struct {

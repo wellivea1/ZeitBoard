@@ -147,27 +147,33 @@ func (a *App) weeksAheadHours(id string, view *WeeksAheadDTO) *domain.OpenHours 
 	return &domain.OpenHours{ZoneID: chosen.ZoneID, Days: openDays(chosen.Hours)}
 }
 
-// fillWeeksAhead lays the forecast on civil days, from today to the last day it
-// says anything about.
-func (a *App) fillWeeksAhead(ctx context.Context, view *WeeksAheadDTO, estimate domain.PhaseEstimate, state localEstimateState, hours *domain.OpenHours, now time.Time) error {
+// weeksAheadSpan is today, and where the forecast stops: past its last sleep
+// nothing is known, and nothing drawn there would read as waking time.
+func weeksAheadSpan(estimate domain.PhaseEstimate, now time.Time) (today, end time.Time) {
 	location := locationOrUTC(estimate.AsOf.ZoneID)
 	local := now.In(location)
-	today := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, location)
-	// The last forecast sleep is where it stops: past it nothing is known, and
-	// nothing drawn there would read as waking time.
-	end := estimate.PredictedSleepWindows[len(estimate.PredictedSleepWindows)-1].Interval.Start.UTC
+	today = time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, location)
+	end = estimate.PredictedSleepWindows[len(estimate.PredictedSleepWindows)-1].Interval.Start.UTC
 	if limit := today.AddDate(0, 0, weeksAheadDays).UTC(); end.After(limit) {
 		end = limit
 	}
+	return today, end
+}
+
+// daysAhead lays the forecast on civil days, from today to the last day it says
+// anything about, with the hours asked about, or nil for any time of day.
+func (a *App) daysAhead(ctx context.Context, estimate domain.PhaseEstimate, state localEstimateState, hours *domain.OpenHours, now time.Time) ([]WeeksAheadDayDTO, error) {
+	today, end := weeksAheadSpan(estimate, now)
 	segments := outlook.Timeline(estimate, recordedAfter(state.Sessions, now), now, end)
 	store, err := a.requireStore()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	events, err := store.CalendarEvents(ctx, now, end)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	var days []WeeksAheadDayDTO
 	for offset := 0; ; offset++ {
 		from, to := today.AddDate(0, 0, offset), today.AddDate(0, 0, offset+1)
 		if to.UTC().After(end) {
@@ -176,7 +182,7 @@ func (a *App) fillWeeksAhead(ctx context.Context, view *WeeksAheadDTO, estimate 
 		open := []domain.TimeRange{{Start: domain.ZonedInstant{UTC: from.UTC()}, End: domain.ZonedInstant{UTC: to.UTC()}}}
 		if hours != nil {
 			if open, err = hours.Between(from.UTC(), to.UTC()); err != nil {
-				return err
+				return nil, err
 			}
 		}
 		day := weeksAheadDay(from, segments, open, hours == nil, now)
@@ -185,7 +191,28 @@ func (a *App) fillWeeksAhead(ctx context.Context, view *WeeksAheadDTO, estimate 
 				day.Events = append(day.Events, hourSpan(from, to, event.StartAt, event.EndAt, event.Title))
 			}
 		}
-		view.Days = append(view.Days, day)
+		days = append(days, day)
+	}
+	return days, nil
+}
+
+// fillWeeksAhead adds the days, and what is already in the calendar past the
+// first week.
+func (a *App) fillWeeksAhead(ctx context.Context, view *WeeksAheadDTO, estimate domain.PhaseEstimate, state localEstimateState, hours *domain.OpenHours, now time.Time) error {
+	days, err := a.daysAhead(ctx, estimate, state, hours, now)
+	if err != nil {
+		return err
+	}
+	view.Days = append(view.Days, days...)
+	today, end := weeksAheadSpan(estimate, now)
+	segments := outlook.Timeline(estimate, recordedAfter(state.Sessions, now), now, end)
+	store, err := a.requireStore()
+	if err != nil {
+		return err
+	}
+	events, err := store.CalendarEvents(ctx, now, end)
+	if err != nil {
+		return err
 	}
 	for _, event := range events {
 		// The first week is Home's and the Week's to show.
@@ -259,9 +286,12 @@ func weeksAheadDay(from time.Time, segments []outlook.Segment, open []domain.Tim
 			day.Fit = "part"
 		}
 		start, end := roundedInside(fit.longest, from.Location())
-		if start.Equal(from) && end.Equal(to) {
+		switch {
+		case start.Equal(from) && end.Equal(to):
 			day.AwakeLabel = "All day"
-		} else {
+		case !end.After(start): // a few minutes of today are no time to offer
+			day.Fit = "closed"
+		default:
 			day.AwakeLabel = displayClock().Time(start) + " – " + displayClock().Time(end)
 		}
 	}
@@ -315,10 +345,11 @@ func fitOf(segments []outlook.Segment, hours []domain.TimeRange) fit {
 
 // kindFor names the fit for something that takes so long: awake when a likely
 // waking stretch holds it, asleep when most of the hours are likely sleep, and
-// unsure in between.
+// unsure in between. Hours shorter than that, as the end of today's can be, are
+// judged whole.
 func (f fit) kindFor(needed time.Duration) string {
 	switch {
-	case f.longest.Duration() >= needed:
+	case f.all > 0 && f.longest.Duration() >= min(needed, f.all):
 		return "awake"
 	case 2*f.asleep >= f.all:
 		return "asleep"
@@ -400,14 +431,24 @@ func weeksAheadReach(view WeeksAheadDTO, estimate domain.PhaseEstimate, basis es
 	if len(view.Days) < weeksAheadDays && len(view.Days) > 0 {
 		reach = "Past " + civilDayWords(view.Days[len(view.Days)-1].CivilDate) + " the forecast cannot say which hours you will be awake."
 	}
-	if basis.MeasuredCycles > len(estimate.PredictedSleepWindows)/2 && basis.MeasuredCycles > 7 {
-		either := basis.Either[basis.MeasuredCycles-1]
-		days := int(time.Duration(basis.MeasuredCycles) * estimate.ObservedCycleLength / (24 * time.Hour))
-		rests = fmt.Sprintf("Checked against your own nights: forecasts made %d days ahead were within about %.0f hours, more than four times in five.", days, either.Hours())
-	} else {
-		rests = "There are not enough of your nights yet to check forecasts this far ahead against, so the ranges are cautious. They narrow as you record more."
+	if basis.MeasuredCycles < 2 {
+		return reach, "There are too few of your nights yet to check the forecast against, so the ranges are cautious. They narrow as you record more."
+	}
+	either := basis.Either[basis.MeasuredCycles-1]
+	days := int(time.Duration(basis.MeasuredCycles) * estimate.ObservedCycleLength / (24 * time.Hour))
+	rests = fmt.Sprintf("Checked against your own nights: forecasts made %d days ahead were within about %s, %s.", days, hoursInWords(either), basis.Held)
+	if basis.MeasuredCycles < len(basis.Either) {
+		rests += " Past that the ranges are cautious, and narrow as you record more."
 	}
 	return reach, rests
+}
+
+// hoursInWords is a time to the nearest hour.
+func hoursInWords(span time.Duration) string {
+	if hours := int(span.Round(time.Hour) / time.Hour); hours > 1 {
+		return fmt.Sprintf("%d hours", hours)
+	}
+	return "an hour"
 }
 
 // civilDayWords is a civil date as "Thu, Jan 8".

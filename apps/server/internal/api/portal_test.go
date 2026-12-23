@@ -102,7 +102,7 @@ func TestSharingLifecycle(t *testing.T) {
 	if !strings.HasPrefix(created.LinkURL, "https://share.example.test/p/") {
 		t.Errorf("link url = %q, want the configured public origin", created.LinkURL)
 	}
-	for _, phrase := range []string{"2 hours", "not a screenshot"} {
+	for _, phrase := range []string{"an hour or two", "not a screenshot"} {
 		if !strings.Contains(created.Disclosure, phrase) {
 			t.Errorf("disclosure does not mention %q: %q", phrase, created.Disclosure)
 		}

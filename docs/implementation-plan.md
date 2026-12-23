@@ -27,7 +27,7 @@ Build an executable architecture scaffold, not a complete health or scheduling p
 - Represent time as UTC instants plus IANA time-zone IDs. Intervals are half-open and never grouped by midnight.
 - Keep acquisition method and epistemic status as separate provenance dimensions.
 - Preserve imported observations unchanged and apply append-only manual corrections to an effective read model.
-- Use recent principal sleep episodes, cycle indexing, and Theil-Sen robust regression for the first estimator. Refuse estimates when data is insufficient or ambiguous.
+- Use recent principal sleep episodes, cycle indexing, and Theil-Sen robust regression for the first estimator (replaced 2026-12-23, ADR-0084). Refuse estimates when data is insufficient or ambiguous.
 - Treat confidence as an ordinal assessment with reasons; represent temporal uncertainty explicitly in forecast windows.
 - Return scheduling proposals with explanations. Never mutate fixed events.
 - Use explicit, default-deny share projections that cannot contain medication, diagnosis, location, raw activity, or private calendar text.

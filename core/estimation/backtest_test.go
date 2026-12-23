@@ -2,8 +2,6 @@ package estimation
 
 import (
 	"context"
-	"math"
-	"reflect"
 	"testing"
 	"time"
 
@@ -116,7 +114,7 @@ func TestBacktestPredictionUsesTheSameRecentFitAsEstimate(t *testing.T) {
 	}
 }
 
-func TestBacktestMatchesPrefixReferenceImplementation(t *testing.T) {
+func TestTheBacktestSaysWhatTheEstimateWouldHave(t *testing.T) {
 	zone := "UTC"
 	first := syntheticSessions(36, time.Date(2023, 1, 1, 5, 0, 0, 0, time.UTC), 25*time.Hour, 8*time.Hour, zone)
 	secondStart := first[len(first)-1].Intervals[0].Interval.Start.UTC.Add(36 * time.Hour)
@@ -141,144 +139,53 @@ func TestBacktestMatchesPrefixReferenceImplementation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, err := prefixReferenceBacktest(context.Background(), estimator, sessions)
+	want, refused, err := prefixReferenceBacktest(context.Background(), estimator, sessions)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("optimized backtest changed output semantics:\ngot:  %#v\nwant: %#v", got, want)
+	if len(got.Points) != len(want) || got.Refusals != refused {
+		t.Fatalf("%d forecasts and %d refusals, want %d and %d", len(got.Points), got.Refusals, len(want), refused)
+	}
+	for i, point := range got.Points {
+		reference := want[i]
+		if point.EpisodesUsed != reference.EpisodesUsed || point.HorizonCycles != reference.HorizonCycles || point.Confidence != reference.Confidence ||
+			point.WithinWindow != reference.WithinWindow || !point.WindowStart.Equal(reference.WindowStart) || !point.WindowEnd.Equal(reference.WindowEnd) ||
+			point.PredictedOnset.Sub(reference.PredictedOnset).Abs() > time.Minute {
+			t.Fatalf("after %d nights the walk says %+v\nand an estimate made that morning %+v", point.EpisodesUsed, point, reference)
+		}
 	}
 }
 
-// prefixReferenceBacktest retains the previous growing-prefix composition for
-// regression comparison. Production intentionally avoids this quadratic path.
-func prefixReferenceBacktest(ctx context.Context, estimator RobustEstimator, sessions []domain.SleepSession) (BacktestReport, error) {
-	config := estimator.Config
-	if config.MinimumEpisodes == 0 {
-		config = DefaultConfig()
-	}
+// prefixReferenceBacktest asks for an estimate each morning, as the app does,
+// and scores what the estimate says. Production walks the nights once instead.
+func prefixReferenceBacktest(ctx context.Context, estimator RobustEstimator, sessions []domain.SleepSession) ([]BacktestPoint, int, error) {
 	full, err := selectEpisodes(sessions, 0)
 	if err != nil {
-		return BacktestReport{}, err
+		return nil, 0, err
 	}
-	if len(full) <= config.MinimumEpisodes {
-		return BacktestReport{}, &EstimationRefusal{
-			Code:    RefusalInsufficientData,
-			Message: "not enough principal sleep episodes to hold any out for validation",
-		}
-	}
-	report := BacktestReport{}
-	var absoluteErrors []float64
-	hits := 0
-	buckets := map[domain.ConfidenceLevel]*bucketAccumulator{}
-
+	config, refused := DefaultConfig(), 0
+	var points []BacktestPoint
 	for k := config.MinimumEpisodes; k < len(full); k++ {
-		select {
-		case <-ctx.Done():
-			return BacktestReport{}, ctx.Err()
-		default:
-		}
-		sub := full[:k]
-		asOf := full[k-1].Intervals[0].Interval.End.UTC
-		estimate, estimateErr := estimator.Estimate(ctx, sub, asOf)
-		if estimateErr != nil {
-			if appendBacktestRefusal(&report, k, full[k].Intervals[0].Interval.Start.UTC, estimateErr) {
-				continue
-			}
-			return BacktestReport{}, estimateErr
-		}
-		modelEpisodes, selectErr := selectEpisodes(sub, config.MaximumEpisodes)
-		if selectErr != nil {
-			if appendBacktestRefusal(&report, k, full[k].Intervals[0].Interval.Start.UTC, selectErr) {
-				continue
-			}
-			return BacktestReport{}, selectErr
-		}
-		normalized, _ := normalizedConfig(config)
-		model, fitErr := fitOrderedEpisodes(modelEpisodes, modelEpisodes, normalized)
-		fit := model.onset
-		if fitErr != nil {
-			if appendBacktestRefusal(&report, k, full[k].Intervals[0].Interval.Start.UTC, fitErr) {
-				continue
-			}
-			return BacktestReport{}, fitErr
-		}
-
-		actual := full[k].Intervals[0].Interval.Start.UTC
-		lastModelOnset := modelEpisodes[len(modelEpisodes)-1].Intervals[0].Interval.Start.UTC
-		horizon, horizonErr := cycleStep(actual.Sub(lastModelOnset), model.period)
-		if horizonErr != nil {
-			if appendBacktestRefusal(&report, k, actual, horizonErr) {
-				continue
-			}
-			return BacktestReport{}, horizonErr
-		}
-		predicted := fit.onsetAt(fit.lastIndex + horizon)
-		absoluteError := math.Abs(predicted.Sub(actual).Hours())
-		within := false
-		var windowStart, windowEnd time.Time
-		var windowWidth float64
-		if horizon >= 1 && horizon <= len(estimate.PredictedSleepWindows) {
-			window := estimate.PredictedSleepWindows[horizon-1].Interval
-			within = window.Contains(actual)
-			windowStart = window.Start.UTC
-			windowEnd = window.End.UTC
-			windowWidth = window.Duration().Hours()
-		}
-		level := estimate.Confidence.Level
-
-		report.Points = append(report.Points, BacktestPoint{
-			EpisodesUsed:     k,
-			HorizonCycles:    horizon,
-			PredictedOnset:   predicted,
-			ActualOnset:      actual,
-			AbsErrorHours:    round2(absoluteError),
-			WithinWindow:     within,
-			WindowStart:      windowStart,
-			WindowEnd:        windowEnd,
-			WindowWidthHours: round2(windowWidth),
-			Confidence:       level,
-		})
-		absoluteErrors = append(absoluteErrors, absoluteError)
-		if within {
-			hits++
-		}
-		accumulator := buckets[level]
-		if accumulator == nil {
-			accumulator = &bucketAccumulator{}
-			buckets[level] = accumulator
-		}
-		accumulator.errors = append(accumulator.errors, absoluteError)
-		if within {
-			accumulator.hits++
-		}
-	}
-
-	report.Evaluations = len(absoluteErrors)
-	if report.Evaluations == 0 {
-		return BacktestReport{}, &EstimationRefusal{
-			Code:    RefusalInsufficientData,
-			Message: "no prefix produced an evaluable prediction",
-		}
-	}
-	report.MedianAbsErrorHours = round2(median(absoluteErrors))
-	report.MeanAbsErrorHours = round2(mean(absoluteErrors))
-	report.P90AbsErrorHours = round2(percentile(absoluteErrors, 90))
-	report.HitRate = round2(float64(hits) / float64(report.Evaluations))
-
-	for _, level := range []domain.ConfidenceLevel{domain.ConfidenceHigh, domain.ConfidenceMedium, domain.ConfidenceLow} {
-		accumulator := buckets[level]
-		if accumulator == nil || len(accumulator.errors) == 0 {
+		last, actual := full[k-1], sleepStart(full[k])
+		estimate, err := estimator.Estimate(ctx, full[:k], last.Intervals[0].Interval.End.UTC)
+		if err != nil {
+			refused++
 			continue
 		}
-		report.Calibration = append(report.Calibration, CalibrationBucket{
-			Level:               level,
-			Count:               len(accumulator.errors),
-			HitRate:             round2(float64(accumulator.hits) / float64(len(accumulator.errors))),
-			MedianAbsErrorHours: round2(median(accumulator.errors)),
+		gap := actual.Sub(sleepStart(last))
+		if !countable(gap, estimate.ObservedCycleLength) {
+			refused++ // which of the sleeps ahead this one was cannot be told
+			continue
+		}
+		horizon := wholeCycles(gap, estimate.ObservedCycleLength)
+		begins := estimate.PredictedSleepWindows[horizon-1].Begins
+		middle := begins.Start.UTC.Add(begins.Duration() / 2)
+		points = append(points, BacktestPoint{
+			EpisodesUsed: k, HorizonCycles: horizon, PredictedOnset: middle, ActualOnset: actual,
+			WithinWindow: begins.Contains(actual), WindowStart: begins.Start.UTC, WindowEnd: begins.End.UTC, Confidence: estimate.Confidence.Level,
 		})
 	}
-	return report, nil
+	return points, refused, nil
 }
 
 func shiftSession(session domain.SleepSession, by time.Duration, zone string) domain.SleepSession {
