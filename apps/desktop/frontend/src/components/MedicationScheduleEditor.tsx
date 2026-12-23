@@ -54,6 +54,99 @@ function draftError(draft: ScheduleDraft): string {
   return "";
 }
 
+interface DraftFieldsProps {
+  draft: ScheduleDraft;
+  disabled: boolean;
+  onChange: (change: (current: ScheduleDraft) => ScheduleDraft) => void;
+}
+
+function CycleFields({ draft, disabled, onChange }: DraftFieldsProps) {
+  return (
+    <>
+      {(
+        [
+          ["daysOn", "Days on"],
+          ["daysOff", "Days off"],
+        ] as const
+      ).map(([field, label]) => (
+        <label key={field}>
+          {label}
+          <input
+            type="number"
+            min={1}
+            max={365}
+            value={draft[field]}
+            disabled={disabled}
+            onChange={(event) =>
+              onChange((current) => ({ ...current, [field]: Number(event.target.value) }))
+            }
+          />
+        </label>
+      ))}
+      <label>
+        First day on
+        <input
+          type="date"
+          value={draft.cycleStartedOn}
+          disabled={disabled}
+          onChange={(event) =>
+            onChange((current) => ({ ...current, cycleStartedOn: event.target.value }))
+          }
+        />
+      </label>
+    </>
+  );
+}
+
+/** The set times on a line, each with a way to take it off, and one more. */
+function ClockTimes({ draft, disabled, onChange }: DraftFieldsProps) {
+  const set = (civilTimes: string[]) => onChange((current) => ({ ...current, civilTimes }));
+  return (
+    <div className="medication-times" role="group" aria-label="Times">
+      {draft.civilTimes.map((value, index) => (
+        <span key={`${index}-${draft.civilTimes.length}`}>
+          <label>
+            Time {index + 1}
+            <input
+              type="time"
+              value={value}
+              disabled={disabled}
+              onChange={(event) =>
+                set(
+                  draft.civilTimes.map((item, itemIndex) =>
+                    itemIndex === index ? event.target.value : item,
+                  ),
+                )
+              }
+            />
+          </label>
+          {draft.civilTimes.length > 1 && (
+            <button
+              className="text-link"
+              type="button"
+              disabled={disabled}
+              aria-label={`Remove time ${index + 1}`}
+              onClick={() =>
+                set(draft.civilTimes.filter((_item, itemIndex) => itemIndex !== index))
+              }
+            >
+              Remove
+            </button>
+          )}
+        </span>
+      ))}
+      <button
+        className="text-link"
+        type="button"
+        disabled={disabled || draft.civilTimes.length >= 8}
+        onClick={() => set([...draft.civilTimes, "09:00"])}
+      >
+        Add another time
+      </button>
+    </div>
+  );
+}
+
 export function MedicationScheduleEditor({
   medication,
   busy,
@@ -99,194 +192,81 @@ export function MedicationScheduleEditor({
   };
 
   return (
-    <section className="medication-schedule-editor" aria-labelledby="medication-schedule-title">
-      <header>
-        <div>
-          <h2 id="medication-schedule-title">Schedule for {medication.label}</h2>
-        </div>
-        <button className="text-button" type="button" disabled={busy} onClick={onCancel}>
-          Close
-        </button>
-      </header>
-
-      <form onSubmit={submit}>
+    <form
+      className="sleep-entry-fields"
+      role="region"
+      aria-label={`Schedule for ${medication.label}`}
+      onSubmit={submit}
+    >
+      <label>
+        How it is taken
+        <select
+          value={draft.kind}
+          disabled={busy}
+          onChange={(event) => changeKind(event.target.value as ScheduleDraft["kind"])}
+        >
+          <option value="none">No set times</option>
+          <option value="as_needed">As needed</option>
+          <option value="fixed_clock">At set times</option>
+          <option value="cycling">Some days on, some days off</option>
+        </select>
+      </label>
+      {isTimed && (
         <label>
-          <span>How it is taken</span>
-          <select
-            value={draft.kind}
+          Time zone
+          <input
+            value={draft.zoneId}
+            maxLength={64}
+            autoComplete="off"
             disabled={busy}
-            onChange={(event) => changeKind(event.target.value as ScheduleDraft["kind"])}
-          >
-            <option value="none">No set times</option>
-            <option value="as_needed">As needed</option>
-            <option value="fixed_clock">At set times</option>
-            <option value="cycling">Some days on, some days off</option>
-          </select>
+            onChange={(event) =>
+              setDraft((current) => ({ ...current, zoneId: event.target.value }))
+            }
+          />
         </label>
-
+      )}
+      {draft.kind === "cycling" && (
+        <CycleFields draft={draft} disabled={busy} onChange={setDraft} />
+      )}
+      {isTimed && <ClockTimes draft={draft} disabled={busy} onChange={setDraft} />}
+      <label className="medication-instructions">
+        Your clinician's instructions (optional)
+        <textarea
+          rows={2}
+          maxLength={500}
+          value={draft.clinicianRule}
+          disabled={busy}
+          onChange={(event) =>
+            setDraft((current) => ({ ...current, clinicianRule: event.target.value }))
+          }
+        />
+      </label>
+      {validationError && <p className="form-error sleep-entry-error">{validationError}</p>}
+      <div className="sleep-entry-submit">
+        <button
+          className="button primary"
+          type="submit"
+          disabled={busy || Boolean(validationError)}
+        >
+          {busy ? "Saving…" : "Save schedule"}
+        </button>
+        <button className="button ghost" type="button" disabled={busy} onClick={onCancel}>
+          Cancel
+        </button>
         {isTimed && (
-          <>
-            <label>
-              <span>Time zone</span>
-              <input
-                value={draft.zoneId}
-                maxLength={64}
-                autoComplete="off"
-                disabled={busy}
-                onChange={(event) =>
-                  setDraft((current) => ({ ...current, zoneId: event.target.value }))
-                }
-              />
-            </label>
-
-            <fieldset className="medication-clock-editor">
-              <legend>Times</legend>
-              <div className="medication-clock-list">
-                {draft.civilTimes.map((value, index) => (
-                  <div key={`${index}-${draft.civilTimes.length}`}>
-                    <label>
-                      <span>Time {index + 1}</span>
-                      <input
-                        type="time"
-                        value={value}
-                        disabled={busy}
-                        onChange={(event) =>
-                          setDraft((current) => ({
-                            ...current,
-                            civilTimes: current.civilTimes.map((item, itemIndex) =>
-                              itemIndex === index ? event.target.value : item,
-                            ),
-                          }))
-                        }
-                      />
-                    </label>
-                    <button
-                      className="text-button danger"
-                      type="button"
-                      disabled={busy || draft.civilTimes.length === 1}
-                      aria-label={`Remove time ${index + 1}`}
-                      onClick={() =>
-                        setDraft((current) => ({
-                          ...current,
-                          civilTimes: current.civilTimes.filter(
-                            (_item, itemIndex) => itemIndex !== index,
-                          ),
-                        }))
-                      }
-                    >
-                      Remove
-                    </button>
-                  </div>
-                ))}
-              </div>
-              <button
-                className="text-button"
-                type="button"
-                disabled={busy || draft.civilTimes.length >= 8}
-                onClick={() =>
-                  setDraft((current) => ({
-                    ...current,
-                    civilTimes: [...current.civilTimes, "09:00"],
-                  }))
-                }
-              >
-                Add another time
-              </button>
-            </fieldset>
-          </>
-        )}
-
-        {draft.kind === "cycling" && (
-          <fieldset className="medication-cycle-editor">
-            <legend>Days on and off</legend>
-            <label>
-              <span>Days on</span>
-              <input
-                type="number"
-                min={1}
-                max={365}
-                value={draft.daysOn}
-                disabled={busy}
-                onChange={(event) =>
-                  setDraft((current) => ({ ...current, daysOn: Number(event.target.value) }))
-                }
-              />
-            </label>
-            <label>
-              <span>Days off</span>
-              <input
-                type="number"
-                min={1}
-                max={365}
-                value={draft.daysOff}
-                disabled={busy}
-                onChange={(event) =>
-                  setDraft((current) => ({ ...current, daysOff: Number(event.target.value) }))
-                }
-              />
-            </label>
-            <label>
-              <span>First day on</span>
-              <input
-                type="date"
-                value={draft.cycleStartedOn}
-                disabled={busy}
-                onChange={(event) =>
-                  setDraft((current) => ({
-                    ...current,
-                    cycleStartedOn: event.target.value,
-                  }))
-                }
-              />
-            </label>
-          </fieldset>
-        )}
-
-        {isTimed && (
-          <label className="medication-check-row medication-reminder-opt-in">
+          <label className="check-row">
             <input
               type="checkbox"
               checked={draft.reminderEnabled}
               disabled={busy}
               onChange={(event) =>
-                setDraft((current) => ({
-                  ...current,
-                  reminderEnabled: event.target.checked,
-                }))
+                setDraft((current) => ({ ...current, reminderEnabled: event.target.checked }))
               }
             />
-            <span>Remind me at these times, even while I am likely to be asleep</span>
+            Remind me at these times, even while I am likely to be asleep
           </label>
         )}
-
-        <label>
-          <span>Your clinician's instructions (optional)</span>
-          <textarea
-            rows={4}
-            maxLength={500}
-            value={draft.clinicianRule}
-            disabled={busy}
-            onChange={(event) =>
-              setDraft((current) => ({ ...current, clinicianRule: event.target.value }))
-            }
-          />
-        </label>
-
-        {validationError && <p className="medication-schedule-validation">{validationError}</p>}
-
-        <div className="medication-editor-actions">
-          <button className="button ghost compact" type="button" disabled={busy} onClick={onCancel}>
-            Cancel
-          </button>
-          <button
-            className="button primary compact"
-            type="submit"
-            disabled={busy || Boolean(validationError)}
-          >
-            {busy ? "Saving…" : "Save schedule"}
-          </button>
-        </div>
-      </form>
-    </section>
+      </div>
+    </form>
   );
 }

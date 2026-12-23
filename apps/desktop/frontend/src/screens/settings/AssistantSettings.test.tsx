@@ -61,8 +61,8 @@ it("signs in through the browser, waits for it, and says once that the plan now 
   expect(welcome).toHaveTextContent("count against your plan's limits");
   fireEvent.click(gotIt);
   expect(screen.queryByRole("dialog")).toBeNull();
-  // The button that began the sign-in is gone; the card takes the focus.
-  expect(screen.getByRole("heading", { name: "Your ChatGPT plan" })).toHaveFocus();
+  // The button that began the sign-in is gone; the row it became takes the focus.
+  expect(screen.getByText("Your ChatGPT plan")).toHaveFocus();
   expect(screen.getByRole("status")).toHaveTextContent(
     "The assistant is signed in to owner@example.com.",
   );

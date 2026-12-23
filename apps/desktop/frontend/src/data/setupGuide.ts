@@ -13,30 +13,31 @@ export interface SetupStep {
 
 export interface SetupStepWords {
   title: string;
+  /** What it adds, for whoever rests on the link. */
   body: string;
-  link: { href: string; label: string };
+  href: string;
 }
 
 export const setupStepWords: Record<SetupStepId, SetupStepWords> = {
   phone: {
     title: "Nights from your phone",
     body: "The Android app can read them from your watch.",
-    link: { href: "#/settings/sync", label: "Set up sync" },
+    href: "#/settings/sync",
   },
   reaching: {
     title: "Who you need to reach",
     body: "Home then shows when they are available while you are awake.",
-    link: { href: "#/settings/reaching", label: "Set their hours" },
+    href: "#/settings/reaching",
   },
   calendar: {
     title: "Your calendar",
     body: "Suggested times then keep clear of your events.",
-    link: { href: "#/data-sources", label: "Add a calendar" },
+    href: "#/data-sources",
   },
   startup: {
     title: "Start with Windows",
     body: "Reminders and sync then carry on with the window closed.",
-    link: { href: "#/settings/computer", label: "Start at sign-in" },
+    href: "#/settings/computer",
   },
 };
 

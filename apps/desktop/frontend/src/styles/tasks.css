@@ -10,32 +10,78 @@
   min-width: 0;
 }
 
+/* A list's name over a rule, with what can be done to all of it at the end. */
 .plan-section-head {
-  margin-bottom: 4px;
-  padding-bottom: 8px;
+  padding-bottom: 7px;
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 16px;
+  gap: 2px 22px;
   align-items: baseline;
-  justify-content: space-between;
   border-bottom: 1px solid var(--ink);
 }
-.plan-section-head h2 {
+.plan-section-head :is(h2, h3) {
   margin: 0;
   display: inline-flex;
-  gap: 10px;
+  gap: 9px;
   align-items: baseline;
-  font-family: var(--font-sans);
-  font-size: 12.5px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 500;
+  line-height: 1.25;
 }
-.plan-section-head small {
+.plan-section-head small,
+.plan-section-tools {
+  margin-left: auto;
   color: var(--muted);
-  font-family: var(--font-serif);
-  font-size: 15px;
-  font-style: italic;
+  font-size: var(--type-label);
+  font-weight: 600;
+}
+.plan-section-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 22px;
+  align-items: baseline;
+}
+.plan-section-head .text-link {
+  color: var(--muted);
+  font-size: var(--type-label);
+  font-weight: 600;
+  text-decoration: none;
+}
+.plan-section-head .text-link:hover:not(:disabled) {
+  color: var(--ink);
+  text-decoration: underline;
+}
+.plan-section-head .text-link:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* A choice said in a word, with the browser's own list under it. */
+.quiet-select {
+  position: relative;
+}
+.quiet-select:hover,
+.quiet-select:focus-within {
+  color: var(--ink);
+}
+.quiet-select:has(:focus-visible) {
+  outline: 2px solid var(--sage);
+  outline-offset: 3px;
+}
+.quiet-select svg {
+  width: 12px;
+  height: 12px;
+  margin-left: 5px;
+  transform: rotate(90deg);
+}
+.quiet-select select {
+  position: absolute;
+  inset: -6px 0;
+  width: 100%;
+  min-height: 0;
+  opacity: 0;
+  cursor: pointer;
 }
 
 .plan-empty {
@@ -46,79 +92,244 @@
   font-style: italic;
 }
 
-.decision-queue .proposal-stack {
-  margin-top: 0;
+/* A suggestion or a task on one line: what, when, where that falls in the day,
+   and its answer. The lists share their columns. Where the page is narrow,
+   beside the assistant, the third goes under the second. */
+.decision-queue,
+.decision-history,
+.task-list-panel {
+  container-type: inline-size;
 }
-.decision-queue .unplaced-list {
-  margin-top: var(--space-4);
+.decision-row,
+.task-item,
+.unplaced-list li,
+.batch-review label {
+  min-height: 42px;
+  padding: 5px 0 6px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.05fr) minmax(0, 1.35fr) 106px;
+  gap: 0 14px;
+  align-items: baseline;
+  align-content: center;
+  border-bottom: 1px solid var(--divider);
+  color: var(--muted);
+  font-family: var(--font-serif);
+  font-size: 15.5px;
+  font-variant-numeric: lining-nums tabular-nums;
+  line-height: 1.35;
+}
+.decision-row .row-words,
+.task-item .row-words {
+  justify-content: flex-end;
+}
+.decision-row h3,
+.row-name strong {
+  margin: 0;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.decision-row p {
+  margin: 0;
+}
+.decision-when,
+.decision-row .decision-when {
+  color: var(--ink);
+  font-weight: 600;
+}
+.row-name {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.row-name input {
+  flex: none;
+  position: relative;
+  top: 2px;
+  margin: 0;
+}
+.task-item[data-status="done"] strong {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+@container (max-width: 780px) {
+  .decision-row,
+  .task-item {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 106px;
+  }
+  .unplaced-list li,
+  .batch-review label {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  }
+  :is(.decision-row, .task-item, .unplaced-list li, .batch-review label)
+    > :not(h3, .row-name, .row-words, .unplaced-list strong) {
+    grid-column: 2;
+  }
+  :is(.decision-row h3, .row-name, .unplaced-list strong) {
+    grid-area: 1 / 1 / span 2;
+  }
+  :is(.decision-row, .task-item) > .row-words {
+    grid-area: 1 / 3 / span 2;
+    align-self: center;
+  }
+  .decision-when:empty {
+    display: none;
+  }
+}
+@container (max-width: 520px) {
+  .decision-row,
+  .task-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .unplaced-list li,
+  .batch-review label {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :is(.decision-row, .task-item, .unplaced-list li, .batch-review label) > :not(.row-words) {
+    grid-area: auto / 1;
+  }
+  :is(.decision-row, .task-item) > .row-words {
+    grid-area: 1 / 2 / span 3;
+  }
 }
 
-.decision-history > summary {
-  padding-bottom: 8px;
-  cursor: pointer;
-  display: flex;
-  gap: 10px;
-  align-items: baseline;
-  border-bottom: 1px solid var(--divider);
-  font-size: 12.5px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+/* A task with no time to suggest: what, why not, and what would change that. */
+.unplaced-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.decision-history[open] > summary {
-  margin-bottom: var(--space-2);
+.unplaced-list li {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.05fr) minmax(0, 1.35fr) 106px;
 }
+.unplaced-list strong {
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 500;
+}
+.unplaced-list small {
+  font-size: inherit;
+}
+
 .decision-history .count {
   color: var(--muted);
 }
 
+/* Everything it takes to add a task, on one line. */
 .task-editor h2 {
-  margin: 0 0 var(--space-3);
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--ink);
-  font-size: 12.5px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  margin: 0 0 10px;
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 500;
 }
-/* One row to add a task: name, minutes, Add. Timing constraints are optional
-   and fold out underneath. */
-.task-editor > form {
-  grid-template-columns: minmax(0, 1fr) 7rem auto;
-  align-items: end;
+.task-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 92px minmax(0, 200px) auto auto;
+  background: var(--paper);
+  border: 1px solid var(--line);
 }
-.task-editor > form > .task-editor-actions {
-  grid-column: 3;
-  grid-row: 1;
+.task-line > * {
+  min-height: 42px;
+  background: none;
+  border: 0;
 }
-.task-timing .sleep-entry-fields {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+.task-line > * + * {
+  border-left: 1px solid var(--line);
 }
-.task-timing,
-.task-feedback {
-  grid-column: 1 / -1;
+.task-line > input {
+  padding: 0 12px;
+  font-size: 15px;
 }
-.task-timing summary {
-  cursor: pointer;
-  padding-block: var(--space-3);
+.task-line ::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.task-line > button {
+  padding: 0 16px;
+  color: var(--muted);
+  font-size: var(--type-label);
   font-weight: 600;
+  cursor: pointer;
 }
-.task-timing p,
-.task-feedback {
+.task-line > button[aria-expanded="true"] {
+  color: var(--ink);
+}
+.task-line > button[type="submit"]:not(:disabled) {
+  color: var(--ink);
+  font-weight: 700;
+}
+.task-line > button:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--chrome-hover);
+}
+.task-line > button:disabled {
+  cursor: default;
+}
+.task-line :focus-visible {
+  outline-offset: -2px;
+}
+.task-minutes {
+  display: flex;
+  align-items: center;
   color: var(--muted);
 }
+.task-minutes input {
+  width: 46px;
+  padding: 0 5px 0 0;
+  text-align: right;
+  background: none;
+  border: 0;
+  appearance: textfield;
+}
+.task-minutes input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.task-limits {
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-top: 0;
+}
+.task-limits label {
+  display: grid;
+  gap: 3px;
+  color: var(--muted);
+  font-size: var(--type-label);
+}
+.task-limits input[type="number"] {
+  width: 8rem;
+}
+.task-hours-words,
 .task-feedback {
-  margin: var(--space-3) 0 0;
+  margin: 8px 0 0;
+  color: var(--muted);
   font-family: var(--font-serif);
   font-size: 15px;
 }
 .task-feedback:empty {
   display: none;
 }
-.task-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+.task-editor .text-link {
+  margin-top: 8px;
+  font-size: var(--type-label);
+  font-weight: 600;
+}
+@media (max-width: 700px) {
+  .task-line {
+    grid-template-columns: 92px minmax(0, 1fr) auto auto;
+  }
+  .task-line > input {
+    grid-column: 1 / -1;
+    border-bottom: 1px solid var(--line);
+  }
+  .task-minutes {
+    border-left: 0;
+  }
 }
 
 .task-delete-confirmation {
@@ -128,165 +339,26 @@
   font-family: var(--font-serif);
 }
 
-/* The task list: done box, what and when, then its two actions on the same
-   line at every width. */
 .task-list {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.task-item {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: var(--space-3);
-  align-items: center;
-  padding-block: 12px;
-  border-bottom: 1px solid var(--divider);
-}
-.task-item input[type="checkbox"] {
-  width: 18px;
-  height: 18px;
-  margin: 0;
-}
-.task-item-text {
-  min-width: 0;
-  display: grid;
-  gap: 3px;
-}
-.task-item-text strong {
-  color: var(--ink);
-  font-family: var(--font-serif);
-  font-size: 19px;
-  font-weight: 500;
-  line-height: 1.25;
-  overflow-wrap: anywhere;
-}
-.task-item-text > span {
-  color: var(--muted);
-  font-family: var(--font-serif);
-  font-size: 15px;
-}
-.task-scheduled {
-  color: var(--ink);
-  font-weight: 600;
-  font-variant-numeric: lining-nums tabular-nums;
-}
-.task-item-text .task-chip {
-  justify-self: start;
-  margin-top: var(--space-1);
-}
-.task-item[data-status="done"] .task-item-text strong {
-  color: var(--muted);
-  text-decoration: line-through;
-}
-.task-item .task-actions {
-  gap: var(--space-1) var(--space-4);
-}
-@media (max-width: 560px) {
-  .task-editor > form,
-  .task-timing .sleep-entry-fields {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .task-editor > form > .task-editor-actions {
-    grid-column: 1;
-    grid-row: auto;
-  }
-  .task-item {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-  .task-item .task-actions {
-    grid-column: 2;
-  }
-}
 
-/* Several suggested times reviewed together (ADR-0052): a list in the queue's
-   own column, each row the suggestion's title, time and reasons. */
-.batch-review {
-  padding: 14px 0 18px;
-  display: grid;
-  gap: 12px;
-  border-bottom: 1px solid var(--divider);
-}
-.batch-review h3 {
-  margin: 0;
-  font-family: var(--font-serif);
-  font-size: 20px;
-  font-weight: 500;
-}
-.batch-review > p {
-  margin: 0;
-  max-width: 62ch;
-  color: var(--muted);
-  font-family: var(--font-serif);
-  font-size: 15px;
-  line-height: 1.45;
-}
+/* Several suggested times decided together (ADR-0052): the same rows, with a box
+   to leave one out in place of its own answer. */
 .batch-review ul {
   margin: 0;
   padding: 0;
   list-style: none;
-  display: grid;
-  gap: 10px;
 }
 .batch-review label {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  column-gap: 12px;
-  row-gap: 2px;
-  align-items: baseline;
   cursor: pointer;
 }
-.batch-review label input {
-  grid-row: 1 / span 3;
-  align-self: start;
-  margin-top: 4px;
-}
-.batch-review-title {
-  font-family: var(--font-serif);
-  font-size: 17px;
-}
-.batch-review label strong {
-  font-family: var(--font-serif);
-  font-size: 15.5px;
-  font-weight: 600;
-  font-variant-numeric: lining-nums tabular-nums;
-}
-.batch-review label small {
-  color: var(--muted);
-  font-family: var(--font-serif);
-  font-size: 15px;
-}
 .batch-review-actions {
+  padding: 12px 0 14px;
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-}
-.batch-review-actions .button {
-  min-height: 44px;
-}
-
-/* How full a day the suggestions make, beside them. */
-.planning-pace {
-  margin: 12px 0 14px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 10px;
-  align-items: center;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.planning-pace label {
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.planning-pace select {
-  min-height: 36px;
-  padding: 0 8px;
-  color: var(--ink);
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  font-size: 13px;
+  border-bottom: 1px solid var(--divider);
 }

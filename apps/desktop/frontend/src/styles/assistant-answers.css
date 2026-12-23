@@ -319,19 +319,6 @@
   stroke: color-mix(in srgb, currentColor 30%, transparent);
 }
 
-.assistant-plan-choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 20px;
-  align-items: end;
-}
-
-.data-control-card .assistant-plan-choices p {
-  flex: 1 1 100%;
-  max-width: 56ch;
-  margin: 0;
-}
-
 /* A "?" in a corner, and the note it opens. */
 .help-note {
   position: relative;
@@ -376,8 +363,7 @@
 }
 
 /* From a corner on the right the note opens to the left. */
-.page-actions .help-panel,
-.assistant-plan-card .help-panel {
+.page-actions .help-panel {
   right: 0;
   left: auto;
 }
@@ -446,17 +432,3 @@
 }
 
 /* In Settings the note opens over the card whose corner it is in. */
-.assistant-plan-card {
-  position: relative;
-}
-
-.assistant-plan-card .help-note {
-  position: absolute;
-  top: 12px;
-  right: 14px;
-}
-
-.assistant-plan-card .help-panel p {
-  color: var(--ink);
-  font-size: 15px;
-}

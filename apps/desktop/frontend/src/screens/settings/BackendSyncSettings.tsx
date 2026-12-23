@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type {
   BackendSyncInput,
   BackendSyncStatus,
@@ -5,8 +6,11 @@ import type {
 } from "../../data/backendSync";
 import { momentInSentence } from "../../utils/relativeTime";
 import { appLocale } from "../../utils/appLocale";
+import { SettingRow, SettingsGroup, SettingSwitch } from "./SettingRow";
 
 interface BackendSyncSettingsProps {
+  /** Whether the status has been read. Before that, no server is not said to be off. */
+  read: boolean;
   status: BackendSyncStatus;
   form: BackendSyncInput;
   /** The certificate trusted for the server, chosen or kept; none when absent. */
@@ -41,38 +45,9 @@ function CertificateRow({
   onChoose: () => void;
   onRemove: () => void;
 }) {
-  const until = certificate
-    ? new Date(certificate.expiresAt).toLocaleDateString(appLocale, {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      })
-    : "";
-  return (
-    <div className="backend-sync-certificate">
-      <span>
-        <strong>Server certificate</strong>
-        {certificate ? (
-          <>
-            <small>
-              {certificate.subject || "Unnamed"}, until {until}
-            </small>
-            {/* Two lines of sixteen bytes, so a line never breaks inside one. */}
-            <code aria-label={`SHA-256 fingerprint ${certificate.fingerprint}`}>
-              {fingerprintLines(certificate.fingerprint).map((line) => (
-                <span key={line}>{line}</span>
-              ))}
-            </code>
-          </>
-        ) : (
-          <small>Only if your server made its own</small>
-        )}
-      </span>
-      {certificate ? (
-        <button className="button ghost compact" type="button" disabled={busy} onClick={onRemove}>
-          Remove
-        </button>
-      ) : (
+  if (!certificate) {
+    return (
+      <SettingRow title="Server certificate" about="Only if your server made its own">
         <button
           className="button secondary compact"
           type="button"
@@ -81,188 +56,212 @@ function CertificateRow({
         >
           Choose certificate
         </button>
-      )}
-    </div>
+      </SettingRow>
+    );
+  }
+  const until = new Date(certificate.expiresAt).toLocaleDateString(appLocale, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+  return (
+    <SettingRow
+      title="Server certificate"
+      about={
+        <>
+          {certificate.subject || "Unnamed"}, until {until}
+          {/* Two lines of sixteen bytes, so a line never breaks inside one. */}
+          <code aria-label={`SHA-256 fingerprint ${certificate.fingerprint}`}>
+            {fingerprintLines(certificate.fingerprint).map((line) => (
+              <span key={line}>{line}</span>
+            ))}
+          </code>
+        </>
+      }
+    >
+      <span className="row-words">
+        <button type="button" data-quiet disabled={busy} onClick={onRemove}>
+          Remove
+        </button>
+      </span>
+    </SettingRow>
   );
 }
 
-// The value beside "Last sync": "Today at 2:51 PM", or "Not yet".
-function lastSyncWording(lastSyncAt: string | undefined) {
-  if (!lastSyncAt) return "Not yet";
-  const moment = momentInSentence(new Date(lastSyncAt), new Date());
-  return moment.charAt(0).toUpperCase() + moment.slice(1);
+/** How the sync stands: "Last synced today at 2:51 PM. 3 records wait to be sent." */
+function syncWords(status: BackendSyncStatus) {
+  const count = (value: number, one: string, many: string) =>
+    `${value} ${value === 1 ? one : many}`;
+  return [
+    status.lastSyncAt
+      ? `Last synced ${momentInSentence(new Date(status.lastSyncAt), new Date())}`
+      : "Not synced yet",
+    status.pendingPushCount > 0 &&
+      `${count(status.pendingPushCount, "record waits", "records wait")} to be sent`,
+    status.pendingErasureCount > 0 &&
+      `${count(status.pendingErasureCount, "deletion waits", "deletions wait")} to be sent`,
+    status.waitingRecordCount > 0 &&
+      `${count(status.waitingRecordCount, "record has", "records have")} come in and wait for the rest`,
+  ]
+    .filter(Boolean)
+    .join(". ");
 }
 
-function statusLabel(status: BackendSyncStatus) {
-  if (!status.enabled) return "Off";
-  if (status.status === "error") return "Needs attention";
-  return "Connected";
-}
-
-export function BackendSyncSettings({
+function ServerForm({
   status,
   form,
   certificate,
   busy,
-  error,
-  message,
   onFormChange,
   onChooseCertificate,
   onRemoveCertificate,
   onConfigure,
+  onClose,
+}: Omit<BackendSyncSettingsProps, "read" | "error" | "message" | "onDisable" | "onSyncNow"> & {
+  onClose?: () => void;
+}) {
+  return (
+    <form
+      aria-label="Your server"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onConfigure();
+      }}
+    >
+      <SettingRow
+        title="Server address"
+        field={(props) => (
+          <input
+            {...props}
+            type="url"
+            placeholder="https://zeitboard.example.com"
+            value={form.backendUrl}
+            disabled={busy}
+            onChange={(event) => onFormChange({ backendUrl: event.target.value })}
+          />
+        )}
+      />
+      <SettingRow
+        title="Enrollment secret"
+        about="From setting up your server"
+        field={(props) => (
+          <input
+            {...props}
+            type="password"
+            value={form.enrollmentSecret}
+            disabled={busy}
+            onChange={(event) => onFormChange({ enrollmentSecret: event.target.value })}
+          />
+        )}
+      />
+      <SettingRow
+        title="A name for this computer"
+        field={(props) => (
+          <input
+            {...props}
+            type="text"
+            value={form.deviceLabel}
+            disabled={busy}
+            onChange={(event) => onFormChange({ deviceLabel: event.target.value })}
+          />
+        )}
+      />
+      <CertificateRow
+        certificate={certificate}
+        busy={busy}
+        onChoose={onChooseCertificate}
+        onRemove={onRemoveCertificate}
+      />
+      <SettingSwitch
+        title="Do not check the certificate"
+        about="Only for a server on this same computer"
+        checked={form.insecureSkipVerify}
+        disabled={busy}
+        onChange={(insecureSkipVerify) => onFormChange({ insecureSkipVerify })}
+      />
+      <div className="setting-submit">
+        {status.enabled && form.backendUrl !== status.backendUrl && (
+          <small>The new server is sent everything here. The old one keeps its copy.</small>
+        )}
+        <button className="button primary" type="submit" disabled={busy || !form.backendUrl}>
+          Connect
+        </button>
+        {onClose && (
+          <button className="button ghost" type="button" disabled={busy} onClick={onClose}>
+            Cancel
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}
+
+export function BackendSyncSettings({
+  read,
+  error,
+  message,
   onDisable,
   onSyncNow,
+  ...form
 }: BackendSyncSettingsProps) {
+  const { status, busy } = form;
+  const [changing, setChanging] = useState(false);
+  if (!read) {
+    return (
+      <SettingsGroup title="Your server">
+        <SettingRow title="Checking…" />
+      </SettingsGroup>
+    );
+  }
   return (
-    <section className="settings-section backend-sync-panel">
-      <div className="data-control-intro">
-        <h2>Your server</h2>
-        <p className="settings-copy">
-          It gives your phone and other computers everything you record here except desktop
-          activity.
-        </p>
-      </div>
-      <div className="data-control-grid">
-        <section
-          className="data-control-card backend-sync-card"
-          aria-labelledby="backend-sync-connect-title"
+    <SettingsGroup title="Your server">
+      {status.enabled ? (
+        <SettingRow
+          title={status.status === "error" ? "Needs attention" : "Connected"}
+          about={`${status.backendUrl}. ${syncWords(status)}`}
         >
-          <div>
-            <h3 id="backend-sync-connect-title">Connect to it</h3>
-          </div>
-          <form
-            className="backend-sync-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              onConfigure();
-            }}
-          >
-            <label htmlFor="backend-sync-url">
-              Server address
-              <input
-                id="backend-sync-url"
-                type="url"
-                placeholder="https://zeitboard.example.com"
-                value={form.backendUrl}
-                disabled={busy}
-                onChange={(event) => onFormChange({ backendUrl: event.target.value })}
-              />
-            </label>
-            <label htmlFor="backend-sync-secret">
-              Enrollment secret
-              <input
-                id="backend-sync-secret"
-                type="password"
-                placeholder={status.enabled ? "" : "From setting up your server"}
-                value={form.enrollmentSecret}
-                disabled={busy}
-                onChange={(event) => onFormChange({ enrollmentSecret: event.target.value })}
-              />
-            </label>
-            <label htmlFor="backend-sync-label">
-              A name for this computer
-              <input
-                id="backend-sync-label"
-                type="text"
-                value={form.deviceLabel}
-                disabled={busy}
-                onChange={(event) => onFormChange({ deviceLabel: event.target.value })}
-              />
-            </label>
-            <CertificateRow
-              certificate={certificate}
-              busy={busy}
-              onChoose={onChooseCertificate}
-              onRemove={onRemoveCertificate}
-            />
-            <label className="toggle-row backend-sync-dev-toggle" htmlFor="backend-sync-insecure">
-              <span>
-                <strong>Do not check the certificate</strong>
-                <small>Only for a server on this same computer</small>
-              </span>
-              <input
-                id="backend-sync-insecure"
-                type="checkbox"
-                checked={form.insecureSkipVerify}
-                disabled={busy}
-                onChange={(event) => onFormChange({ insecureSkipVerify: event.target.checked })}
-              />
-            </label>
-            {status.enabled && form.backendUrl !== status.backendUrl && (
-              <p>The new server is sent everything here. The old one keeps its copy.</p>
-            )}
-            <div className="backend-sync-actions">
-              <button className="button primary" type="submit" disabled={busy || !form.backendUrl}>
-                Connect
-              </button>
-              <button
-                className="button secondary"
-                type="button"
-                onClick={onDisable}
-                disabled={busy || !status.enabled}
-              >
-                Turn off sync
-              </button>
-            </div>
-          </form>
-        </section>
-        <section
-          className="data-control-card backend-sync-card"
-          aria-labelledby="backend-sync-status-title"
-        >
-          <div>
-            <h3 id="backend-sync-status-title">How it is going</h3>
-          </div>
-          <dl className="sync-status-list">
-            <div>
-              <dt>Status</dt>
-              <dd>{statusLabel(status)}</dd>
-            </div>
-            <div>
-              <dt>Server</dt>
-              <dd>{status.backendUrl || "None yet"}</dd>
-            </div>
-
-            <div>
-              <dt>Waiting to be sent</dt>
-              <dd>{status.pendingPushCount}</dd>
-            </div>
-            {status.pendingErasureCount > 0 && (
-              <div>
-                <dt>Deletions waiting to be sent</dt>
-                <dd>{status.pendingErasureCount}</dd>
-              </div>
-            )}
-            {status.waitingRecordCount > 0 && (
-              <div>
-                <dt>Received, and waiting for the rest</dt>
-                <dd>{status.waitingRecordCount}</dd>
-              </div>
-            )}
-            {status.taskConflictCount > 0 && (
-              <div>
-                <dt>Tasks with two versions</dt>
-                <dd>
-                  {status.taskConflictCount} · <a href="#/plan/tasks">Choose one in Plan</a>
-                </dd>
-              </div>
-            )}
-            <div>
-              <dt>Last sync</dt>
-              <dd>{lastSyncWording(status.lastSyncAt)}</dd>
-            </div>
-          </dl>
           <button
-            className="button secondary"
+            className="button secondary compact"
             type="button"
+            disabled={busy}
             onClick={onSyncNow}
-            disabled={busy || !status.enabled}
           >
             Sync now
           </button>
-          {status.lastError && <p className="form-error">{status.lastError}</p>}
-        </section>
-      </div>
+          <span className="row-words">
+            <button
+              type="button"
+              data-quiet
+              aria-expanded={changing}
+              disabled={busy}
+              onClick={() => setChanging(!changing)}
+            >
+              Change
+            </button>
+            <button type="button" data-quiet disabled={busy} onClick={onDisable}>
+              Turn off sync
+            </button>
+          </span>
+        </SettingRow>
+      ) : (
+        <SettingRow
+          title="Not connected"
+          about="It gives your phone and other computers everything you record here except desktop activity."
+        />
+      )}
+      {status.taskConflictCount > 0 && (
+        <SettingRow
+          title={`${status.taskConflictCount} ${status.taskConflictCount === 1 ? "task has" : "tasks have"} two versions`}
+        >
+          <span className="row-words">
+            <a href="#/plan/tasks">Choose one in Plan</a>
+          </span>
+        </SettingRow>
+      )}
+      {status.lastError && <p className="form-error">{status.lastError}</p>}
+      {(!status.enabled || changing) && (
+        <ServerForm {...form} onClose={status.enabled ? () => setChanging(false) : undefined} />
+      )}
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -271,6 +270,6 @@ export function BackendSyncSettings({
       <p className="form-status" role="status" aria-live="polite">
         {message}
       </p>
-    </section>
+    </SettingsGroup>
   );
 }

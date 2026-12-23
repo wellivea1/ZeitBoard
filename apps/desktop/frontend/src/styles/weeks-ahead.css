@@ -129,7 +129,7 @@
 }
 
 .ahead-band[data-kind="asleep"] {
-  background: var(--sleep-wash-recorded);
+  background: var(--sleep-forecast);
 }
 
 .ahead-band[data-kind="uncertain"] {
@@ -151,10 +151,10 @@
 }
 
 .ahead-event {
-  bottom: 0;
-  height: 5px;
-  min-width: 3px;
-  background: var(--accent);
+  inset-block: 5px;
+  min-width: 4px;
+  background: var(--event-fill);
+  border: 1px solid var(--event-line);
 }
 
 .ahead-words {
@@ -194,7 +194,7 @@
 }
 
 .ahead-legend [data-key="asleep"]::before {
-  background: var(--sleep-wash-recorded);
+  background: var(--sleep-forecast);
 }
 
 .ahead-legend [data-key="uncertain"]::before {
@@ -210,8 +210,8 @@
 }
 
 .ahead-legend [data-key="event"]::before {
-  height: 5px;
-  background: var(--accent);
+  background: var(--event-fill);
+  border: 1px solid var(--event-line);
 }
 
 .ahead-note {

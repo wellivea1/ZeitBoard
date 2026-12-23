@@ -1,5 +1,5 @@
 import { Loading } from "../../components/Loading";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import {
   MAX_REACHING_CONTACTS,
   loadReachingHours,
@@ -10,7 +10,9 @@ import {
   type ReachingContact,
   type ReachingHoursEnvelope,
 } from "../../data/reachingHours";
+import { sentence } from "../../utils/words";
 import { ReachingContactEditor } from "./ReachingContactEditor";
+import { SettingRow, SettingsGroup } from "./SettingRow";
 
 // The hours belong to whoever the person needs to reach, not to them. Everything
 // on this panel is worded that way, because the difference is the whole point:
@@ -21,6 +23,8 @@ import { ReachingContactEditor } from "./ReachingContactEditor";
 export function ReachingHoursSettings() {
   const [envelope, setEnvelope] = useState<ReachingHoursEnvelope>(reachingHoursUnavailable);
   const [draft, setDraft] = useState<ReachingContact[]>([]);
+  // Whose hours are open to change, each under their own row.
+  const [editing, setEditing] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -42,6 +46,12 @@ export function ReachingHoursSettings() {
     };
   }, []);
 
+  const toggle = (id: string) =>
+    setEditing((current) => {
+      const next = new Set(current);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
   const edit = (change: (contacts: ReachingContact[]) => ReachingContact[]) => {
     setDraft(change);
     setMessage("");
@@ -56,7 +66,11 @@ export function ReachingHoursSettings() {
       return moved;
     });
   const remove = (id: string) => edit((contacts) => contacts.filter((known) => known.id !== id));
-  const add = () => edit((contacts) => [...contacts, newReachingContact(zones[0] ?? "UTC")]);
+  const add = () => {
+    const person = newReachingContact(zones[0] ?? "UTC");
+    edit((contacts) => [...contacts, person]);
+    toggle(person.id);
+  };
 
   const submit = async () => {
     setBusy(true);
@@ -65,6 +79,7 @@ export function ReachingHoursSettings() {
       const saved = await saveReachingHours({ contacts: draft }, envelope.revision);
       setEnvelope(saved);
       setDraft(saved.state.contacts);
+      setEditing(new Set());
       setMessage(
         saved.conflict
           ? "The list was changed elsewhere, so that version was kept and your edit was not applied."
@@ -78,41 +93,101 @@ export function ReachingHoursSettings() {
   };
 
   const full = draft.length >= MAX_REACHING_CONTACTS;
+  const stored = new Map(envelope.state.contacts.map((contact) => [contact.id, contact]));
+  const changed = JSON.stringify(draft) !== JSON.stringify(envelope.state.contacts);
+  // Their hours in words, which the desktop writes for what is saved.
+  const about = (contact: ReachingContact) =>
+    JSON.stringify(contact) === JSON.stringify(stored.get(contact.id))
+      ? sentence(
+          [envelope.phrases[contact.id], contact.off && "not shown on Home"]
+            .filter(Boolean)
+            .join(", "),
+        )
+      : "Not saved yet";
 
   return (
-    <section className="settings-section reaching-panel">
-      <div className="data-control-intro">
-        <h2>Other people&apos;s hours</h2>
-      </div>
-
+    <SettingsGroup title="Other people's hours">
       {!loaded ? (
         <Loading />
       ) : (
-        <div className="reaching-form">
-          {draft.length === 0 ? (
-            <p className="reaching-empty">Nobody yet</p>
-          ) : (
-            <ol className="reaching-people">
-              {draft.map((contact, index) => (
-                <li key={contact.id}>
+        <>
+          {draft.length === 0 && <p className="plan-empty">Nobody yet</p>}
+          {draft.map((contact, index) => {
+            const name = contact.label.trim() || `Person ${index + 1}`;
+            const open = editing.has(contact.id);
+            return (
+              <Fragment key={contact.id}>
+                <SettingRow title={name} about={about(contact)}>
+                  <span className="row-words">
+                    <button
+                      type="button"
+                      data-quiet
+                      aria-label={`Edit ${name}`}
+                      aria-expanded={open}
+                      onClick={() => toggle(contact.id)}
+                    >
+                      Edit
+                    </button>
+                    {index > 0 && (
+                      <button
+                        type="button"
+                        data-quiet
+                        aria-label={`Move ${name} up`}
+                        onClick={() => moveUp(index)}
+                      >
+                        Move up
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      data-quiet
+                      aria-label={`Remove ${name}`}
+                      onClick={() => remove(contact.id)}
+                    >
+                      Remove
+                    </button>
+                  </span>
+                </SettingRow>
+                {open && (
                   <ReachingContactEditor
                     contact={contact}
                     position={index + 1}
                     zones={zones}
-                    canMoveUp={index > 0}
                     onChange={replace}
-                    onMoveUp={() => moveUp(index)}
-                    onRemove={() => remove(contact.id)}
                   />
-                </li>
-              ))}
-            </ol>
-          )}
-
-          <div className="reaching-add">
+                )}
+              </Fragment>
+            );
+          })}
+          <div className="setting-submit">
+            {changed && (
+              <>
+                <button
+                  className="button primary"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void submit()}
+                >
+                  Save these hours
+                </button>
+                <button
+                  className="button ghost"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setDraft(envelope.state.contacts);
+                    setEditing(new Set());
+                    setMessage("");
+                    setError("");
+                  }}
+                >
+                  Discard changes
+                </button>
+              </>
+            )}
             <button
+              className={changed ? "button ghost" : "button secondary compact"}
               type="button"
-              className="button secondary compact"
               disabled={full}
               onClick={add}
             >
@@ -124,32 +199,8 @@ export function ReachingHoursSettings() {
               </small>
             )}
           </div>
-
-          <div className="reaching-actions">
-            <button
-              className="button primary"
-              type="button"
-              disabled={busy}
-              onClick={() => submit()}
-            >
-              Save these hours
-            </button>
-            <button
-              className="button secondary"
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setDraft(envelope.state.contacts);
-                setMessage("");
-                setError("");
-              }}
-            >
-              Discard changes
-            </button>
-          </div>
-
           {message && (
-            <p className="settings-copy" role="status">
+            <p className="form-status" role="status">
               {message}
             </p>
           )}
@@ -158,8 +209,8 @@ export function ReachingHoursSettings() {
               {error || envelope.message}
             </p>
           )}
-        </div>
+        </>
       )}
-    </section>
+    </SettingsGroup>
   );
 }

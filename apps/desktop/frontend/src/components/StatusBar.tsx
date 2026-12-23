@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import {
   clearReportedStatus,
   deliveryWords,
   loadReportedStatus,
   reportableStatuses,
   reportStatus,
+  shareReportedStatus,
   statusChangedEvent,
   statusLifetimes,
   statusUnavailable,
@@ -12,12 +13,16 @@ import {
   type ReportedStatus,
 } from "../data/status";
 import { sleepDataChangedEvent } from "../data/sleepDataEvents";
+import { useDismiss } from "../state/useDismiss";
 import { useLoaded } from "../state/useLoaded";
+import { Icon } from "./Icon";
 
-// What the owner says about now, beside the buttons that record sleep
+// What the owner says about now, on one line under the buttons that record sleep
 // (ADR-0070). A report is the owner's word: it stands until the time shown or
-// until it is cleared, and it moves no forecast. Whether a share link may show
-// it is asked here each time, starting from the owner's usual choice.
+// until it is cleared, and it moves no forecast. The line opens the three things
+// that can be said, for how long, and whether share links may show it. What
+// stands is changed there and then; with nothing standing, the length and the
+// tick are for the next one, and start from the owner's usual choices.
 
 export function StatusBar() {
   const { data: loaded, set } = useLoaded<ReportedStatus>(loadReportedStatus, {
@@ -27,103 +32,142 @@ export function StatusBar() {
     expires: true,
     fallback: () => statusUnavailable,
   });
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  // The owner's usual choice, until they tick or untick it for this report.
-  const [shareThis, setShareThis] = useState<boolean | undefined>(undefined);
+  const [shareNext, setShareNext] = useState<boolean | undefined>(undefined);
   // Zero is the status's own usual length.
-  const [minutes, setMinutes] = useState(0);
+  const [nextMinutes, setNextMinutes] = useState(0);
+  const box = useRef<HTMLElement>(null);
+  const line = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  useDismiss(open, box, line, () => setOpen(false));
 
   if (!loaded || loaded.status !== "ok") return null;
-  const share = shareThis ?? loaded.settings.shareByDefault;
+  const standing = loaded.reported;
+  const shared = standing ? loaded.shared : (shareNext ?? loaded.settings.shareByDefault);
 
-  const run = (action: () => Promise<ReportedStatus>) => {
+  const run = async (action: () => Promise<ReportedStatus>) => {
     setBusy(true);
     setError("");
-    void action().then(
-      (result) => {
-        set(result);
-        setBusy(false);
-        setShareThis(undefined);
-        setMinutes(0);
-      },
-      (reason: unknown) => {
-        setBusy(false);
-        setError(reason instanceof Error ? reason.message : "That did not work.");
-      },
-    );
+    try {
+      set(await action());
+      setShareNext(undefined);
+      setNextMinutes(0);
+      return true;
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "That did not work.");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+  // Once it is said, or taken back, there is nothing more to choose.
+  const say = async (action: () => Promise<ReportedStatus>) => {
+    if (!(await run(action))) return;
+    setOpen(false);
+    line.current?.focus();
   };
   const report = (status: ReportableStatus) =>
-    run(() => reportStatus({ status, shared: share, minutes }));
+    say(() => reportStatus({ status, shared, minutes: standing ? 0 : nextMinutes }));
+  const chooseLength = (minutes: number) => {
+    if (standing) void run(() => reportStatus({ status: standing, shared, minutes }));
+    else setNextMinutes(minutes);
+  };
+  const chooseSharing = (share: boolean) => {
+    if (standing) void run(() => shareReportedStatus(share));
+    else setShareNext(share);
+  };
 
+  const said = standing ? loaded.reportedLabel : "Not set";
   return (
-    <section className="status-bar" aria-label="Your status">
-      <span className="section-kicker">Status</span>
-      {loaded.reported ? (
-        <p className="status-standing" role="status">
-          <strong>{loaded.reportedLabel}</strong>
-          <small>
-            Set {loaded.saidLabel}, until {loaded.untilLabel}.{" "}
-            {loaded.shared && "Your share links may show it."} {deliveryWords(loaded)}
-          </small>
-        </p>
-      ) : null}
-      <div className="status-actions">
-        {reportableStatuses.map((item) => (
-          <button
-            className="button ghost"
-            type="button"
-            key={item.status}
-            disabled={busy}
-            aria-pressed={loaded.reported === item.status}
-            onClick={() => report(item.status)}
-          >
-            {item.label}
-          </button>
-        ))}
-        {loaded.reported && (
-          <button
-            className="button ghost"
-            data-quiet
-            type="button"
-            disabled={busy}
-            onClick={() => run(clearReportedStatus)}
-          >
-            Clear
-          </button>
-        )}
-      </div>
-      <label className="status-lasting">
-        <span>Lasts</span>
-        <select
-          value={minutes}
-          disabled={busy}
-          onChange={(event) => setMinutes(Number(event.target.value))}
-        >
-          {statusLifetimes.map((item) => (
-            <option key={item.minutes} value={item.minutes}>
+    <section className="status-bar" aria-label="Your status" ref={box}>
+      <span className="section-kicker" aria-hidden="true">
+        Status
+      </span>
+      <button
+        className="status-line"
+        type="button"
+        ref={line}
+        data-set={standing ? true : undefined}
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        aria-label={`Status: ${said}`}
+        onClick={() => setOpen(!open)}
+      >
+        {said}
+        <Icon name="chevron" />
+      </button>
+      {/* Until when, who may see it, and whether it has got there. */}
+      <p className="status-standing" role="status">
+        {standing &&
+          [
+            `Until ${loaded.untilLabel}.`,
+            loaded.shared && "Your share links may show it.",
+            deliveryWords(loaded),
+          ]
+            .filter(Boolean)
+            .join(" ")}
+      </p>
+      {open && (
+        <div className="status-panel" id={id} role="group" aria-label="Set your status">
+          {reportableStatuses.map((item) => (
+            <button
+              type="button"
+              key={item.status}
+              disabled={busy}
+              aria-pressed={standing === item.status}
+              onClick={() => void report(item.status)}
+            >
+              <Icon name="check" />
               {item.label}
-            </option>
+            </button>
           ))}
-        </select>
-      </label>
-      <label className="status-share">
-        <input
-          type="checkbox"
-          checked={share}
-          disabled={busy}
-          onChange={(event) => setShareThis(event.target.checked)}
-        />
-        <span>Show it on my share links</span>
-      </label>
-      {error && (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
+          <label>
+            Lasts
+            <select
+              value={standing ? "" : nextMinutes}
+              disabled={busy}
+              onChange={(event) => chooseLength(Number(event.target.value))}
+            >
+              {standing && (
+                <option value="" hidden>
+                  until {loaded.untilLabel}
+                </option>
+              )}
+              {statusLifetimes.map((item) => (
+                <option key={item.minutes} value={item.minutes}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={shared}
+              disabled={busy}
+              onChange={(event) => chooseSharing(event.target.checked)}
+            />
+            Show it on my share links
+          </label>
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
+          <p className="row-words">
+            {standing && (
+              <button type="button" disabled={busy} onClick={() => void say(clearReportedStatus)}>
+                Clear
+              </button>
+            )}
+            <a href="#/sharing" data-quiet>
+              Who sees it
+            </a>
+          </p>
+        </div>
       )}
-      <a className="status-choices-link" href="#/sharing">
-        Who sees it
-      </a>
     </section>
   );
 }

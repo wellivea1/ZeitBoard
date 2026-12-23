@@ -27,7 +27,7 @@ describe("dismissible notes", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Hide the note “More you can set up”" }));
     expect(screen.queryByText("What is left to set up.")).toBeNull();
-    const list = screen.getByRole("list");
+    const list = screen.getByRole("region", { name: "Hidden notes" });
     expect(within(list).getByText("More you can set up")).toBeVisible();
     expect(within(list).getByText("Home")).toBeVisible();
 

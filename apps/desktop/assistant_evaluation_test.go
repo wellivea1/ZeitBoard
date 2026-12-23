@@ -326,7 +326,30 @@ func plainQuotes(text string) string {
 // namedAnswer is an answer as the window shows it, with names where a model
 // wrote ids.
 func namedAnswer(reply AssistantReplyDTO) string {
-	return withNamesIn(reply.Answer, reply.Names)
+	var filled strings.Builder
+	rest := 0
+	for _, at := range assistantRef.FindAllStringSubmatchIndex(reply.Answer, -1) {
+		name := reply.Names[reply.Answer[at[2]:at[3]]]
+		if name == "" {
+			name = unnamed[reply.Answer[at[4]:at[5]]]
+		}
+		before := reply.Answer[rest:at[0]]
+		filled.WriteString(before + nameAfter(before, name))
+		rest = at[1]
+	}
+	filled.WriteString(reply.Answer[rest:])
+	return filled.String()
+}
+
+// nameAfter is a name as it reads after the words before it. A model that writes
+// "call [task_1a2b]" cannot know that the task is named "Call the pharmacy".
+func nameAfter(before, name string) string {
+	first, more, several := strings.Cut(name, " ")
+	said := strings.Fields(before)
+	if several && len(said) > 0 && strings.HasSuffix(before, " ") && strings.EqualFold(said[len(said)-1], first) {
+		return more
+	}
+	return name
 }
 
 // shownWords are what the figures under an answer say, as the window words them:

@@ -1,7 +1,8 @@
 /* The next three days (ADR-0034) as Home's figure: one axis, a row each for
  * the rhythm, reachable hours and fixed events, set between hairlines like a
  * printed chart. Colour carries only what the rhythm means: likely asleep in
- * ink blue, the uncertain boundary hatched, likely awake left as paper. */
+ * the pale blue of every forecast, the uncertain boundary hatched, likely awake
+ * left as paper. */
 
 .outlook {
   margin-top: 34px;
@@ -114,7 +115,7 @@
 }
 
 .outlook-band[data-presence="asleep"] {
-  background-color: var(--state-asleep);
+  background-color: var(--sleep-forecast);
   background-image: none;
 }
 
@@ -123,9 +124,9 @@
   background-image: none;
 }
 
-/* A recorded episode is evidence, not a forecast: outlined in ink. */
+/* A recorded episode is evidence, not a forecast, and dark in every chart. */
 .outlook-band[data-observed] {
-  box-shadow: inset 0 0 0 1.5px var(--ink);
+  background-color: var(--sleep-recorded);
 }
 
 .outlook-day-mark {
@@ -169,14 +170,14 @@
 
 .outlook-event {
   position: absolute;
-  inset-block: 1px;
-  min-width: 3px;
-  background: var(--ink);
+  inset-block: 0;
+  min-width: 4px;
+  background: var(--event-fill);
+  border: 1px solid var(--event-line);
 }
 
 .outlook-event[data-conflict] {
-  background: var(--canvas);
-  box-shadow: inset 0 0 0 1.5px var(--accent);
+  border: 1.5px solid var(--accent);
 }
 
 .outlook-axis {
@@ -254,7 +255,7 @@
 }
 
 .outlook-legend span[data-presence="asleep"]::before {
-  background: var(--state-asleep);
+  background: var(--sleep-forecast);
   box-shadow: none;
 }
 
@@ -273,9 +274,8 @@
 }
 
 .outlook-legend span[data-legend="event"]::before {
-  width: 4px;
-  background: var(--ink);
-  box-shadow: none;
+  background: var(--event-fill);
+  box-shadow: inset 0 0 0 1px var(--event-line);
 }
 
 .outlook-legend small {

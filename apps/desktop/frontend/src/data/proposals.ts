@@ -33,7 +33,6 @@ export interface ChangeProposal {
   explanationCodes: string[];
   reasonLabels: string[];
   createdLabel: string;
-  expiresLabel: string;
 }
 
 export interface UnplacedProposal {
@@ -152,7 +151,6 @@ function proposal(value: unknown): ProposalRecord | undefined {
   const explanationCodes = strList(value.explanationCodes);
   const reasonLabels = strList(value.reasonLabels);
   const createdLabel = str(value.createdLabel);
-  const expiresLabel = str(value.expiresLabel);
   const decision =
     value.decision === "approved" || value.decision === "rejected" || value.decision === "pending"
       ? value.decision
@@ -172,7 +170,6 @@ function proposal(value: unknown): ProposalRecord | undefined {
     explanationCodes.length === 0 ||
     !reasonLabels ||
     !createdLabel ||
-    !expiresLabel ||
     (decision === "pending" && canUndo) ||
     (decision !== "pending" && !canUndo)
   ) {
@@ -201,7 +198,6 @@ function proposal(value: unknown): ProposalRecord | undefined {
     explanationCodes,
     reasonLabels,
     createdLabel,
-    expiresLabel,
     decision,
     canUndo,
   };

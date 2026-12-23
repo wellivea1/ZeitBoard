@@ -8,6 +8,7 @@ import {
 } from "../../data/clock";
 import { timeOfDay } from "../../utils/relativeTime";
 import { setWindowClock, type Clock } from "../../utils/windowClock";
+import { SettingRow } from "./SettingRow";
 
 // Which clock times are written on (ADR-0057). Each choice shows the same
 // afternoon on its own clock, so the difference is read, not described.
@@ -83,50 +84,33 @@ export function ClockSettings() {
   };
 
   return (
-    <section className="settings-section" aria-labelledby="clock-title">
-      <div>
-        <h2 id="clock-title">Clock</h2>
-      </div>
+    <>
       {setting && (
-        <fieldset className="clock-picker" disabled={busy}>
-          <legend className="sr-only">Clock</legend>
-          <div className="clock-options">
-            {[systemChoice(setting), ...FIXED_CHOICES].map((choice) => {
-              const clock = choice.preference === "system" ? setting.system : choice.preference;
-              const selected = setting.preference === choice.preference;
-              return (
-                <label
-                  className="clock-option"
-                  data-selected={selected || undefined}
-                  key={choice.preference}
-                >
-                  <input
-                    type="radio"
-                    name="clock"
-                    value={choice.preference}
-                    checked={selected}
-                    onChange={() => void choose(choice.preference)}
-                  />
-                  <span className="clock-option-sample" aria-hidden="true">
-                    {sample(clock)}
-                  </span>
-                  <strong>{choice.title}</strong>
-                </label>
-              );
-            })}
-          </div>
-        </fieldset>
-      )}
-      {message && (
-        <p className="settings-copy" role="status">
-          {message}
-        </p>
+        <SettingRow
+          title="Clock"
+          about={message}
+          field={(props) => (
+            <select
+              {...props}
+              value={setting.preference}
+              disabled={busy}
+              onChange={(event) => void choose(event.target.value as ClockPreference)}
+            >
+              {[systemChoice(setting), ...FIXED_CHOICES].map((choice) => (
+                <option value={choice.preference} key={choice.preference}>
+                  {choice.title},{" "}
+                  {sample(choice.preference === "system" ? setting.system : choice.preference)}
+                </option>
+              ))}
+            </select>
+          )}
+        />
       )}
       {(error || setting?.message) && (
         <p className="form-error" role="alert">
           {error || setting?.message}
         </p>
       )}
-    </section>
+    </>
   );
 }

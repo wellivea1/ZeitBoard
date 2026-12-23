@@ -856,9 +856,6 @@ type BackendProposalDTO struct {
 	EndAt         string   `json:"endAt,omitempty"`
 	Confidence    string   `json:"confidence"`
 	ReasonLabels  []string `json:"reasonLabels"`
-	Answer        string   `json:"answer,omitempty"`
-	CreatedLabel  string   `json:"createdLabel"`
-	ExpiresLabel  string   `json:"expiresLabel"`
 	DecisionToken string   `json:"decisionToken,omitempty"`
 	// UndoneHere is an approval whose time was written here and then undone,
 	// which the server still records as approved.
@@ -962,7 +959,7 @@ func (a *App) DecideBackendProposal(input BackendProposalDecisionInput) (Backend
 	result.DecisionRecorded, result.DecisionNote = true, unwritten
 	if result.Status != "ok" {
 		result.Status = "error"
-		result.Message = "Your answer is recorded, but the list could not be reloaded. Reload it before you answer another."
+		result.Message = "Your answer is recorded, but the list could not be read again. ZeitBoard tries again shortly."
 	}
 	return result, nil
 }
@@ -1064,15 +1061,12 @@ func backendProposalDTO(record backendProposalRecord, titles map[string]string) 
 		Window:        "No time given",
 		Confidence:    "Low",
 		ReasonLabels:  []string{},
-		CreatedLabel:  "Suggested " + displayClock().Format(record.CreatedAt.Local(), "Jan 2, 3:04 PM"),
-		ExpiresLabel:  "expires " + displayClock().Format(record.ExpiresAt.Local(), "Jan 2, 3:04 PM"),
 		DecisionToken: record.DecisionToken,
 	}
 	var payload backendProposalPayload
 	if err := json.Unmarshal(record.Payload, &payload); err != nil {
 		return dto
 	}
-	dto.Answer = plainAnswer(payload.Answer, titles)
 	if len(payload.ScheduleProposals.Proposals) == 0 {
 		return dto
 	}

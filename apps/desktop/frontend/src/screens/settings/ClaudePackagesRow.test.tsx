@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ClaudePackagesCard } from "./ClaudePackagesCard";
+import { ClaudePackagesRow } from "./ClaudePackagesRow";
 
 function install(methods: Record<string, () => Promise<unknown>>) {
   (globalThis as unknown as { go?: unknown }).go = { main: { App: methods } };
@@ -10,17 +10,17 @@ afterEach(() => {
   delete (globalThis as unknown as { go?: unknown }).go;
 });
 
-describe("ClaudePackagesCard", () => {
+describe("ClaudePackagesRow", () => {
   it("says where the data goes before anything is saved, then saves each file", async () => {
     const extension = vi.fn(async () => ({ fileName: "ZeitBoard.mcpb", saved: true }));
     const skill = vi.fn(async () => ({ fileName: "zeitboard-skill.zip", saved: true }));
     install({ SaveClaudeExtension: extension, SaveClaudeSkill: skill });
-    render(<ClaudePackagesCard />);
+    render(<ClaudePackagesRow />);
 
     expect(screen.getByText(/goes to Anthropic, under your Anthropic account/)).toBeVisible();
     expect(extension).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "Save the Claude Desktop extension" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save the extension" }));
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Saved ZeitBoard.mcpb. Open it to add ZeitBoard to Claude Desktop.",
     );
@@ -36,8 +36,8 @@ describe("ClaudePackagesCard", () => {
         throw new Error("The local connector is not installed beside ZeitBoard.");
       },
     });
-    render(<ClaudePackagesCard />);
-    fireEvent.click(screen.getByRole("button", { name: "Save the Claude Desktop extension" }));
+    render(<ClaudePackagesRow />);
+    fireEvent.click(screen.getByRole("button", { name: "Save the extension" }));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(screen.queryByRole("status")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Save the skill" }));
@@ -45,8 +45,10 @@ describe("ClaudePackagesCard", () => {
   });
 
   it("cannot save outside the desktop app", () => {
-    render(<ClaudePackagesCard />);
+    render(<ClaudePackagesRow />);
     expect(screen.getByRole("button", { name: "Save the skill" })).toBeDisabled();
-    expect(screen.getByText("Saving them needs the ZeitBoard app.")).toBeVisible();
+    expect(
+      screen.getByText("Its files are saved from the ZeitBoard app, not from a preview"),
+    ).toBeVisible();
   });
 });

@@ -1,34 +1,13 @@
-.medication-feasibility > summary {
-  padding-bottom: 8px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--ink);
-  cursor: pointer;
-}
-
+/* The fold's line still says whether any set time lands in likely sleep. */
 .medication-feasibility > summary h2 {
   margin: 0;
-  display: inline;
-  color: var(--ink);
-  font-family: var(--font-sans);
-  font-size: 12.5px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  line-height: 1.2;
-  text-transform: uppercase;
+  font-size: inherit;
+  font-weight: inherit;
 }
 
 .medication-feasibility > summary span {
   color: var(--muted);
-  font-family: var(--font-serif);
-  font-size: 15px;
-  font-style: italic;
-}
-
-.medication-feasibility[open] > summary {
-  margin-bottom: var(--space-4);
+  font-weight: 500;
 }
 
 .medication-reminder-state {
@@ -302,131 +281,34 @@
   line-height: 1.4;
 }
 
-.medication-schedule-editor {
-  min-width: 0;
-  padding: var(--space-4) 0;
-  border-block: 1px solid var(--ink);
-}
-
-.medication-schedule-editor > header {
-  margin-bottom: var(--space-3);
+/* A schedule's times, side by side. */
+.medication-times {
   display: flex;
-  align-items: start;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.medication-schedule-editor h2 {
-  margin: 0;
-  color: var(--ink);
-  font-family: var(--font-sans);
-  font-size: 12.5px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  line-height: 1.2;
-  text-transform: uppercase;
-}
-
-.medication-schedule-editor form {
-  display: grid;
-  gap: var(--space-3);
-}
-
-.medication-schedule-editor label:not(.medication-check-row) {
-  min-width: 0;
-  display: grid;
-  gap: var(--space-1);
-  color: var(--muted);
-  font-size: var(--type-label);
-}
-
-.medication-schedule-editor select,
-.medication-schedule-editor textarea,
-.medication-schedule-editor label:not(.medication-check-row) > input {
-  width: 100%;
-  min-width: 0;
-}
-
-.medication-schedule-editor label small {
-  color: var(--subtle);
-  font-size: var(--type-label);
-  line-height: 1.35;
-}
-
-.medication-clock-editor,
-.medication-cycle-editor {
-  min-width: 0;
-  margin: 0;
-  padding: var(--space-3) 0;
-  border: 0;
-  border-block: 1px solid var(--divider);
-}
-
-.medication-clock-editor legend,
-.medication-cycle-editor legend {
-  padding: 0;
-  color: var(--ink);
-  font-size: var(--type-label);
-  font-weight: 750;
-}
-
-.medication-clock-list {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.medication-clock-list > div {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  flex-wrap: wrap;
   align-items: end;
-  gap: var(--space-2);
+  gap: 8px 16px;
 }
 
-.medication-clock-list .text-button {
-  margin-bottom: var(--space-2);
+.medication-times > span {
+  display: flex;
+  align-items: end;
+  gap: 8px;
 }
 
-.medication-clock-editor > .text-button {
-  margin-top: var(--space-2);
+.medication-times .text-link {
+  min-height: 36px;
+  font-size: var(--type-label);
+  font-weight: 600;
 }
 
-.medication-cycle-editor {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
-}
-
-.medication-cycle-editor legend {
-  grid-column: 1 / -1;
-}
-
-.medication-cycle-editor label:last-child {
-  grid-column: 1 / -1;
-}
-
-.medication-reminder-opt-in {
-  padding: var(--space-2) 0;
-  border-block: 1px solid var(--divider);
-}
-
-.medication-schedule-validation {
-  margin: 0;
-  color: var(--danger-text);
-  font-family: var(--font-serif);
-  font-size: 15px;
-  line-height: 1.4;
+.sleep-entry-fields > .medication-instructions {
+  flex-basis: 100%;
 }
 
 @media (max-width: 1120px) {
   .medication-forecast-summary {
     grid-template-columns: 1fr;
     gap: var(--space-2);
-  }
-}
-
-@media (max-width: 900px) {
-  .medication-schedule-editor {
-    grid-column: 1 / -1;
   }
 }
 

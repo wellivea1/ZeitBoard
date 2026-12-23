@@ -237,7 +237,6 @@ type ProposalDTO struct {
 	ExplanationCodes []string `json:"explanationCodes"`
 	ReasonLabels     []string `json:"reasonLabels"`
 	CreatedLabel     string   `json:"createdLabel"`
-	ExpiresLabel     string   `json:"expiresLabel"`
 	Decision         string   `json:"decision"`
 	CanUndo          bool     `json:"canUndo"`
 }
@@ -655,7 +654,7 @@ func (a *App) CorrectSleepEntry(input SleepCorrectionInput) (SleepEntryDTO, erro
 		return SleepEntryDTO{}, err
 	}
 	if input.ReviewToken != review.Token() {
-		return SleepEntryDTO{}, errors.New("This night changed meanwhile. Reload the log and open it again before you save.")
+		return SleepEntryDTO{}, errors.New("This night changed meanwhile. Open it again before you save.")
 	}
 	if input.ZoneID != review.Observation.ZoneID {
 		return SleepEntryDTO{}, errors.New("A correction has to be in the time zone the night was recorded in.")

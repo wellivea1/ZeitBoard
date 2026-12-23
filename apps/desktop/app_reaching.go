@@ -462,7 +462,7 @@ func reachingZonePhrase(zoneID string) string {
 	if zoneID == "" || zoneID == localZoneID() {
 		return ""
 	}
-	return "(" + zoneID + " time)"
+	return "(" + zoneWords(zoneID) + ")"
 }
 
 func civilClockIsAfter(a, b string) bool {

@@ -7,9 +7,10 @@ import {
   type StorageProtectionFile,
 } from "../../data/storageProtection";
 import { useLoaded } from "../../state/useLoaded";
+import { SettingRow, SettingsGroup } from "./SettingRow";
 
-// Shown inside the local-data section so the answer to "who else can read this"
-// sits next to export and erase, where someone is already thinking about it.
+// Beside export and deletion, so the answer to "who else can read this" is
+// where someone is already thinking about it.
 
 function fileNote(file: StorageProtectionFile) {
   const access = file.note ?? "restricted to your account";
@@ -43,51 +44,43 @@ function noEncryptionCopy(platform: string) {
 
 // Windows' file encryption (ADR-0063). What it protects, what it does not, and
 // how the files could be lost are said before the choice is made.
-function StorageEncryptionControl({
+function EncryptionRow({
   encryption,
   onChoose,
   busy,
-  error,
 }: {
   encryption: StorageEncryption;
   onChoose: (encrypt: boolean) => void;
   busy: boolean;
-  error: string;
 }) {
   if (!encryption.supported) {
     return (
-      <div className="storage-encryption">
-        <h4>{encryption.platform === "windows" ? "Encrypted by Windows" : "Encryption"}</h4>
-        <p className="settings-copy">{noEncryptionCopy(encryption.platform)}</p>
-      </div>
+      <SettingRow
+        title={encryption.platform === "windows" ? "Encrypted by Windows" : "Encryption"}
+        about={noEncryptionCopy(encryption.platform)}
+      />
     );
   }
-  const encrypting = encryption.chosen;
   return (
-    <div className="storage-encryption">
-      <h4>Encrypted by Windows</h4>
-      <p className="settings-copy">
-        Windows can encrypt them with a key kept in your Windows account, and offers to back that
-        key up. Keep the backup away from this computer: without it, losing this account or having
-        its password reset leaves the files unreadable.
-      </p>
-      <p className="storage-encryption-state" role="status">
-        {encryptionState(encryption)}
-      </p>
+    <SettingRow
+      title="Encrypted by Windows"
+      about={
+        <>
+          <span role="status">{encryptionState(encryption)}</span> Windows uses a key kept in your
+          Windows account, and offers to back it up. Keep that backup away from this computer:
+          without it, losing this account or having its password reset leaves the files unreadable.
+        </>
+      }
+    >
       <button
         type="button"
-        className="button secondary"
+        className="button secondary compact"
         disabled={busy}
-        onClick={() => onChoose(!encrypting)}
+        onClick={() => onChoose(!encryption.chosen)}
       >
-        {encrypting ? "Stop encrypting" : "Encrypt with Windows"}
+        {encryption.chosen ? "Stop encrypting" : "Encrypt with Windows"}
       </button>
-      {(error || encryption.problem) && (
-        <p className="form-error" role="alert">
-          {error || encryption.problem}
-        </p>
-      )}
-    </div>
+    </SettingRow>
   );
 }
 
@@ -113,49 +106,47 @@ export function StorageProtectionPanel() {
     );
   };
 
+  const problem = error || report?.encryption.problem;
   return (
-    <section
-      className="data-control-card storage-protection"
-      aria-labelledby="storage-protection-title"
-    >
-      <div>
-        <h3 id="storage-protection-title">Who can read these files</h3>
-        {report === undefined ? (
-          <Loading>Checking file permissions…</Loading>
-        ) : (
-          <p
-            className="storage-protection-headline"
-            data-state={report.state}
-            role={report.state === "at_risk" ? "alert" : undefined}
-          >
-            {report.headline}
-          </p>
-        )}
-      </div>
-
-      {/* Never let a file permission read as encryption. */}
-      {report && <p className="settings-copy">{report.detail}</p>}
-
+    <SettingsGroup title="ZeitBoard's files">
+      {report === undefined ? (
+        <Loading>Checking file permissions…</Loading>
+      ) : (
+        <SettingRow
+          title="Who can read them"
+          about={
+            <>
+              <strong
+                data-state={report.state}
+                role={report.state === "at_risk" ? "alert" : undefined}
+              >
+                {report.headline}
+              </strong>{" "}
+              {/* Never let a file permission read as encryption. */}
+              {report.detail}
+            </>
+          }
+        />
+      )}
       {/* The headline speaks for the files that are as they should be. */}
       {exposed.length > 0 && (
-        <ul className="storage-protection-list">
+        <ul className="setting-more storage-exposed">
           {exposed.map((file) => (
-            <li key={file.name} data-ok={file.ownerOnly && !file.inherited}>
+            <li key={file.name}>
               <span>{file.name}</span>
               <small>{fileNote(file)}</small>
             </li>
           ))}
         </ul>
       )}
-
       {report && report.state !== "unknown" && (
-        <StorageEncryptionControl
-          encryption={report.encryption}
-          onChoose={choose}
-          busy={busy}
-          error={error}
-        />
+        <EncryptionRow encryption={report.encryption} onChoose={choose} busy={busy} />
       )}
-    </section>
+      {problem && (
+        <p className="form-error" role="alert">
+          {problem}
+        </p>
+      )}
+    </SettingsGroup>
   );
 }

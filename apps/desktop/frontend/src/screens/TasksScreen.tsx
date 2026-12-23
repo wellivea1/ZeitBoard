@@ -19,9 +19,7 @@ import { createCoalescedRefresh } from "../utils/coalescedRefresh";
 import { subscribeProjectionRefresh } from "../utils/projectionRefresh";
 import { blockWording } from "../utils/relativeTime";
 
-// One line per task: what it is, when it is, and what can be done to it. The
-// list used to be a four-column table whose buttons wrapped under each row at
-// most window widths, and it never said which tasks already had a time.
+// One line per task: what it is, when it is, and what can be done to it.
 function TaskItem({
   task,
   busy,
@@ -46,32 +44,24 @@ function TaskItem({
   const scheduled = task.status === "open" ? task.scheduled : undefined;
   return (
     <li className="task-item" data-status={task.status}>
-      <input
-        type="checkbox"
-        checked={task.status === "done"}
-        disabled={busy || task.needsReview}
-        onChange={() => onToggleDone(task)}
-        aria-label={`Mark ${task.title} ${task.status === "done" ? "open" : "done"}`}
-      />
-      <div className="task-item-text">
+      <span className="row-name">
+        <input
+          type="checkbox"
+          checked={task.status === "done"}
+          disabled={busy || task.needsReview}
+          onChange={() => onToggleDone(task)}
+          aria-label={`Mark ${task.title} ${task.status === "done" ? "open" : "done"}`}
+        />
         <strong>{task.title}</strong>
-        <span>
-          {scheduled && (
-            <>
-              <span className="task-scheduled" title={scheduled.label}>
-                {blockWording(scheduled.startAt, scheduled.endAt, scheduled.label)}
-              </span>
-              {" · "}
-            </>
-          )}
-          {details}
-        </span>
-        {task.needsReview && <span className="task-chip">Choose a version above</span>}
-      </div>
-      <div className="task-actions">
+      </span>
+      <span className="decision-when" title={scheduled?.label}>
+        {scheduled && blockWording(scheduled.startAt, scheduled.endAt, scheduled.label)}
+      </span>
+      <span>{task.needsReview ? "Choose a version above" : details}</span>
+      <span className="row-words">
         <button
-          className="button ghost compact"
           type="button"
+          data-quiet
           disabled={busy || !task.editable}
           aria-label={`Edit ${task.title}`}
           onClick={() => onEdit(task)}
@@ -79,15 +69,15 @@ function TaskItem({
           Edit
         </button>
         <button
-          className="button ghost compact"
           type="button"
+          data-quiet
           disabled={busy}
           aria-label={`Delete ${task.title}`}
           onClick={() => onDelete(task)}
         >
           Delete
         </button>
-      </div>
+      </span>
     </li>
   );
 }

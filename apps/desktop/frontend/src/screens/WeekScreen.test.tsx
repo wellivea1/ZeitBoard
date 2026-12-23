@@ -23,7 +23,6 @@ function suggestion(id: string, title: string, offsetHours?: number): ProposalRe
     explanationCodes: [],
     reasonLabels: ["In a likely-awake window"],
     createdLabel: "Proposed by Scheduler",
-    expiresLabel: "",
     decision: "pending",
     canUndo: false,
     ...(start === undefined

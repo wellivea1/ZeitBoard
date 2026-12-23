@@ -149,7 +149,6 @@ type AgentProposalDTO struct {
 	// Title is the card's title, from the action registry: "Record a dose".
 	Title     string             `json:"title"`
 	State     string             `json:"state"`
-	CreatedAt string             `json:"createdAt"`
 	ExpiresAt string             `json:"expiresAt"`
 	DecidedAt string             `json:"decidedAt,omitempty"`
 	Dose      *ProposedDoseDTO   `json:"dose,omitempty"`
@@ -327,7 +326,6 @@ func agentProposalDTO(proposal storage.AgentProposal, labels map[string]string) 
 		ActionID:   proposal.ActionID,
 		Title:      agentactions.CardTitle(proposal.ActionID),
 		State:      proposal.State,
-		CreatedAt:  proposal.CreatedAt.UTC().Format(time.RFC3339),
 		ExpiresAt:  proposal.ExpiresAt.UTC().Format(time.RFC3339),
 	}
 	if !proposal.DecidedAt.IsZero() {

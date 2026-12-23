@@ -304,7 +304,7 @@ export async function decideVisitorRequest(
   return {
     ...emptyVisitorRequests,
     status: "error",
-    message: "ZeitBoard could not tell whether your answer was recorded. Reload the list to see.",
+    message: "ZeitBoard could not tell whether your answer was recorded. It checks again shortly.",
     requests: [],
   };
 }

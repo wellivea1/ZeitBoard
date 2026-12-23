@@ -88,7 +88,7 @@ describe("StorageProtectionPanel", () => {
     });
     render(<StorageProtectionPanel />);
     expect(await screen.findByText(copy)).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Encryption" })).toBeVisible();
+    expect(screen.getByText("Encryption")).toBeVisible();
     expect(screen.queryByText(/This edition of Windows/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Encrypt with Windows" })).toBeNull();
   });

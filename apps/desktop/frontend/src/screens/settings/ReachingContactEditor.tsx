@@ -19,10 +19,7 @@ interface ReachingContactEditorProps {
   /** Its place in the list, from 1: the name of someone not yet named. */
   position: number;
   zones: string[];
-  canMoveUp: boolean;
   onChange: (contact: ReachingContact) => void;
-  onMoveUp: () => void;
-  onRemove: () => void;
 }
 
 const AXIS_HOURS = [0, 6, 12, 18, 24];
@@ -31,18 +28,15 @@ export function ReachingContactEditor({
   contact,
   position,
   zones,
-  canMoveUp,
   onChange,
-  onMoveUp,
-  onRemove,
 }: ReachingContactEditorProps) {
   const name = contact.label.trim() || `Person ${position}`;
   return (
-    <fieldset className="reaching-person" data-off={contact.off || undefined}>
+    <fieldset className="reaching-person setting-more" data-off={contact.off || undefined}>
       <legend className="sr-only">{name}</legend>
-      <div className="reaching-person-head">
-        <label className="reaching-field reaching-name">
-          <span>Name</span>
+      <div className="sleep-entry-fields">
+        <label>
+          Name
           <input
             type="text"
             value={contact.label}
@@ -51,8 +45,8 @@ export function ReachingContactEditor({
             onChange={(event) => onChange({ ...contact, label: event.target.value })}
           />
         </label>
-        <label className="reaching-field">
-          <span>Their time zone</span>
+        <label>
+          Their time zone
           <select
             value={contact.zoneId}
             onChange={(event) => onChange({ ...contact, zoneId: event.target.value })}
@@ -84,26 +78,14 @@ export function ReachingContactEditor({
         </div>
       </div>
 
-      <div className="reaching-person-foot">
-        <label className="reaching-toggle">
-          <input
-            type="checkbox"
-            checked={!contact.off}
-            onChange={(event) => onChange({ ...contact, off: !event.target.checked })}
-          />
-          <span>Show on Home</span>
-        </label>
-        <span className="reaching-person-actions">
-          {canMoveUp && (
-            <button type="button" className="button ghost compact" onClick={onMoveUp}>
-              Move up
-            </button>
-          )}
-          <button type="button" className="button ghost compact" onClick={onRemove}>
-            Remove
-          </button>
-        </span>
-      </div>
+      <label className="check-row">
+        <input
+          type="checkbox"
+          checked={!contact.off}
+          onChange={(event) => onChange({ ...contact, off: !event.target.checked })}
+        />
+        Show on Home
+      </label>
     </fieldset>
   );
 }

@@ -129,7 +129,6 @@ const suggested = (decision: string) => ({
   explanationCodes: ["inside_likely_wake"],
   reasonLabels: ["You are likely to be awake"],
   createdLabel: "Suggested",
-  expiresLabel: "Later",
   decision,
   canUndo: decision !== "pending",
 });

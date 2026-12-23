@@ -127,7 +127,7 @@ describe("desktop navigation", () => {
     expect(screen.getAllByRole("button", { name: /^Decline the suggested time for/ })).toHaveLength(
       2,
     );
-    expect(container.querySelectorAll(".decision-queue .proposal-card")).toHaveLength(2);
+    expect(container.querySelectorAll(".decision-queue .decision-row")).toHaveLength(2);
     expect(container.querySelector(".proposal-stack > .panel")).toBeNull();
     // No filter chips: every origin is listed together.
     expect(screen.queryByRole("group", { name: "Filter approvals" })).toBeNull();
@@ -138,7 +138,7 @@ describe("desktop navigation", () => {
     const { container } = render(<App />);
 
     expect(await screen.findByText("Call service provider")).toBeVisible();
-    expect(container.querySelector(".decision-queue .proposal-card")).not.toBeNull();
+    expect(container.querySelector(".decision-queue .decision-row")).not.toBeNull();
     expect(container.querySelector(".decision-queue .unplaced-list")).not.toBeNull();
   });
 
@@ -163,7 +163,7 @@ describe("desktop navigation", () => {
 
     fireEvent.click(screen.getByText(/Past decisions/));
     expect(screen.getByText("Email Dr. Okafor")).toBeVisible();
-    expect(screen.getByText("accepted")).toBeVisible();
+    expect(screen.getByText("Accepted")).toBeVisible();
 
     // Named for what it undoes: the confirmation toast has its own Undo.
     fireEvent.click(screen.getByRole("button", { name: "Undo your answer on Email Dr. Okafor" }));
@@ -273,7 +273,7 @@ describe("desktop navigation", () => {
     };
     window.location.hash = "#/log/context";
     render(<App />);
-    expect(await screen.findByText("Nothing noted yet")).toBeVisible();
+    expect(await screen.findByText("Nothing noted yet.")).toBeVisible();
 
     fireEvent.change(screen.getByLabelText("Started"), {
       target: { value: "2026-07-22T09:00" },
@@ -302,7 +302,7 @@ describe("desktop navigation", () => {
       target: { value: "DELETE" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-    expect(await screen.findByText("Nothing noted yet")).toBeVisible();
+    expect(await screen.findByText("Nothing noted yet.")).toBeVisible();
     expect(erase).toHaveBeenCalledWith({ markerId: "marker_local_01", confirmation: "DELETE" });
   });
 
@@ -562,7 +562,6 @@ describe("desktop navigation", () => {
                       reasonLabels: ["In a predicted waking window"],
                       createdLabel: "Proposed by Scheduler from local sleep entries",
                       expiresAt: "2099-01-01T00:00:00Z",
-                      expiresLabel: "valid for the current estimate",
                     },
                   ],
                   unplaced: [],
@@ -686,6 +685,7 @@ describe("desktop navigation", () => {
 
     expect(await screen.findByText("Sun, Mar 1")).toBeVisible();
     // Excluding keeps the night; deleting is the separate, confirmed step.
+    fireEvent.click(screen.getByRole("button", { name: /^More about Sun, Mar 1/ }));
     expect(
       screen.getByRole("button", {
         name: "Leave Sun, Mar 1, 10:00 PM – 6:00 AM out of the forecast",
@@ -939,7 +939,9 @@ describe("desktop navigation", () => {
       expect.objectContaining({ insecureSkipVerify: false, serverCertificate: certificate.pem }),
     );
 
-    // Removed, it is no longer sent.
+    // Removed, it is no longer sent. Connected, the form waits behind Change.
+    expect(screen.queryByLabelText("Server address")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     expect(screen.queryByLabelText(`SHA-256 fingerprint ${fingerprint}`)).toBeNull();
     fireEvent.change(screen.getByLabelText("Enrollment secret"), {
@@ -982,14 +984,19 @@ describe("desktop navigation", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Export sleep data" }));
 
-    expect(await screen.findByText("Your sleep data is ready below.")).toBeVisible();
+    expect(await screen.findByText("Your sleep data is ready.")).toBeVisible();
     expect(screen.getByLabelText("The start of the file")).toHaveTextContent(
       '{"schema_version":"v1","observation_set":{"observations":[]},"correction_set":{"corrections":[]}}',
     );
-    expect(screen.getByText("zeitboard-sleep-export-20260302-060000.json")).toBeVisible();
-    expect(screen.getByText("Mar 2, 2026, 6:00 AM")).toBeVisible();
-    expect(screen.getByText("1 sleep, 1 correction")).toBeVisible();
-    const eraseAll = screen.getByRole("button", { name: "Delete all sleep data" });
+    expect(
+      screen.getByText(
+        "zeitboard-sleep-export-20260302-060000.json, 1 sleep and 1 correction, Mar 2, 2026, 6:00 AM",
+      ),
+    ).toBeVisible();
+    // Where it goes from is said on the row, and the word is typed after it.
+    expect(screen.getByText(/here, on your server and on your other devices/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Delete all sleep data" }));
+    const eraseAll = screen.getByRole("button", { name: "Delete it all" });
     expect(eraseAll).toBeDisabled();
 
     fireEvent.change(screen.getByLabelText("Type DELETE to confirm"), {
@@ -1070,9 +1077,7 @@ describe("assistant rail", () => {
                 window: "Thu Jul 10, 11:00 AM to 11:45 AM EDT",
                 confidence: "Medium",
                 reasonLabels: ["Fits the predicted waking window", "Within the task's time bounds"],
-                createdLabel: "Proposed Jul 10, 8:00 AM",
                 expiresAt: "2099-01-01T00:00:00Z",
-                expiresLabel: "expires Jul 10, 8:15 AM",
                 decisionToken: "one-use-token",
               },
             ],

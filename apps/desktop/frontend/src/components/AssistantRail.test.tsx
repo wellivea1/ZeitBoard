@@ -340,8 +340,6 @@ it("puts a suggested time on one row, worded as the rest of the window words it"
           endAt: at(12, 40),
           confidence: "Medium",
           reasonLabels: ["You are likely to be awake"],
-          createdLabel: "Suggested",
-          expiresLabel: "expires",
           expiresAt: "2099-01-01T00:00:00Z",
           decisionToken: "one-use-token",
         },

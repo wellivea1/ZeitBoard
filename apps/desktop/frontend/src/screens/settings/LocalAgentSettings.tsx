@@ -1,100 +1,73 @@
+import { useState } from "react";
 import type { LocalAgentStatus } from "../../data/localAgent";
-import { ClaudePackagesCard } from "./ClaudePackagesCard";
+import { ClaudePackagesRow } from "./ClaudePackagesRow";
+import { SettingRow, SettingsGroup } from "./SettingRow";
 
-interface LocalAgentSettingsProps {
+function connection(status: LocalAgentStatus | null) {
+  if (!status) return "Checking…";
+  if (status.running && status.endpoint) return `Ready to connect at ${status.endpoint}`;
+  return status.message || "Not running just now";
+}
+
+/** What an assistant connected here may do, and what it is never given. */
+function WhatTheySee({ status }: { status: LocalAgentStatus | null }) {
+  const can = [
+    status?.localStoreAvailable === false
+      ? "Read your day. Not just now: your records could not be opened."
+      : "Read your day: when you are likely to be awake, and when you are busy.",
+    status?.appearanceStatus === "error"
+      ? "Change how ZeitBoard looks. Not just now."
+      : "Change how ZeitBoard looks.",
+    status?.backendProposalsAvailable
+      ? "Suggest times for your tasks, which wait for your answer."
+      : "Suggest times for your tasks, but only with your own server connected.",
+  ];
+  return (
+    <div className="setting-more">
+      <h3>They can</h3>
+      <ul>
+        {can.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+      </ul>
+      <h3>They are never given</h3>
+      <ul>
+        <li>Your sleep records, night by night.</li>
+        <li>What your tasks are called, and your notes on them.</li>
+        <li>
+          The names and strengths of your medications, your notes, your clinician's instructions,
+          and exactly when you took each dose.
+        </li>
+        <li>Your notes on disruptions, and exactly when you made them.</li>
+      </ul>
+    </div>
+  );
+}
+
+export function LocalAgentSettings({
+  status,
+  error,
+}: {
   status: LocalAgentStatus | null;
   error: string;
-}
-
-function capabilityStatus(status: LocalAgentStatus | null, available: boolean) {
-  if (!status) return "Checking";
-  return available ? "Yes" : "Not just now";
-}
-
-function endpointStatus(status: LocalAgentStatus | null) {
-  if (!status) return "Checking";
-  return status.running ? "Ready" : "Not running";
-}
-
-export function LocalAgentSettings({ status, error }: LocalAgentSettingsProps) {
+}) {
+  const [open, setOpen] = useState(false);
   return (
-    <section className="settings-section local-agent-panel">
-      <div className="data-control-intro">
-        <h2>Other assistants</h2>
-        <p className="settings-copy">
-          Claude, or another assistant that uses MCP, can connect to ZeitBoard on this computer.
-        </p>
-      </div>
-
-      <div className="data-control-grid">
-        <section className="data-control-card" aria-labelledby="local-agent-status-title">
-          <div>
-            <h3 id="local-agent-status-title">The connection</h3>
-          </div>
-          <dl className="sync-status-list">
-            <div>
-              <dt>Status</dt>
-              <dd>{endpointStatus(status)}</dd>
-            </div>
-            <div>
-              <dt>Address</dt>
-              <dd>{!status ? "Checking" : status.endpoint || "None just now"}</dd>
-            </div>
-            <div>
-              <dt>Can read your day</dt>
-              <dd>{capabilityStatus(status, status?.localStoreAvailable ?? false)}</dd>
-            </div>
-            <div>
-              <dt>Can change how ZeitBoard looks</dt>
-              <dd>
-                {!status
-                  ? "Checking"
-                  : status.appearanceStatus === "error"
-                    ? "Not just now"
-                    : "Yes"}
-              </dd>
-            </div>
-            <div>
-              <dt>Can suggest times for tasks</dt>
-              <dd>
-                {!status
-                  ? "Checking"
-                  : status.backendProposalsAvailable
-                    ? "Yes"
-                    : "Only with your own server connected"}
-              </dd>
-            </div>
-          </dl>
-          {status?.message && (
-            <p className="settings-copy" role="status">
-              {status.message}
-            </p>
-          )}
-        </section>
-
-        <section className="data-control-card" aria-labelledby="local-agent-boundaries-title">
-          <div>
-            <h3 id="local-agent-boundaries-title">What they are never given</h3>
-          </div>
-          <ul className="settings-boundary-list">
-            <li>Your sleep records, night by night.</li>
-            <li>What your tasks are called, and your notes on them.</li>
-            <li>
-              The names and strengths of your medications, your notes, your clinician's
-              instructions, and exactly when you took each dose.
-            </li>
-            <li>Your notes on disruptions, and exactly when you made them.</li>
-          </ul>
-        </section>
-
-        <ClaudePackagesCard />
-      </div>
-
+    <SettingsGroup title="Other assistants">
+      <SettingRow title="Claude, or another that uses MCP" about={connection(status)}>
+        <span className="row-words">
+          <button type="button" data-quiet aria-expanded={open} onClick={() => setOpen(!open)}>
+            What they see
+          </button>
+        </span>
+      </SettingRow>
+      {open && <WhatTheySee status={status} />}
+      <ClaudePackagesRow />
       {error && (
         <p className="form-error" role="alert">
           {error}
         </p>
       )}
-    </section>
+    </SettingsGroup>
   );
 }

@@ -283,7 +283,7 @@ func (a *App) DecideBackendVisitorRequest(input DecideBackendVisitorRequestInput
 	result.DecisionRecorded, result.DecisionNote = true, note
 	if result.Status != "ok" {
 		result.Status = "error"
-		result.Message = "Your answer is recorded, but the list could not be reloaded. Reload it before you answer another."
+		result.Message = "Your answer is recorded, but the list could not be read again. ZeitBoard tries again shortly."
 	}
 	return result, nil
 }

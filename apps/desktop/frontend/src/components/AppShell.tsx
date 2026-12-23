@@ -118,12 +118,15 @@ export function AppShell({ screen, children }: { screen: ScreenId; children: Rea
 export function PageHeader({
   eyebrow,
   title,
+  tabs,
   description,
   actions,
   level = "page",
 }: {
   eyebrow?: string;
   title: string;
+  /** The page's views, on the title's line. */
+  tabs?: ReactNode;
   /**
    * Optional. Most screens are clear from their title; a sentence restating
    * the title on every page was part of what made the app read as prose.
@@ -155,6 +158,7 @@ export function PageHeader({
         <h1>{title}</h1>
         {description && <p>{description}</p>}
       </div>
+      {tabs}
       {actions && <div className="page-actions">{actions}</div>}
     </header>
   );

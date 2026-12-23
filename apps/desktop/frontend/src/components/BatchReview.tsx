@@ -7,9 +7,9 @@ import { blockWording } from "../utils/relativeTime";
 //
 // The planner suggests each task's time leaving room for the others, so the
 // suggestions belong together: accepting one changes the calendar the rest
-// were planned against. Here each is shown with its time and reasons, the
-// owner leaves out any they want to decide alone, and the rest are decided in
-// one step. If anything changed since the review, none is.
+// were planned against. Here each is shown with its time, the owner leaves out
+// any they want to decide alone, and the rest are decided in one step: all of
+// them or, if anything changed since the review, none.
 
 function suggestions(count: number) {
   return `${count} suggested time${count === 1 ? "" : "s"}`;
@@ -41,25 +41,29 @@ export function BatchReview({ onClose }: { onClose: () => void }) {
 
   return (
     <section className="batch-review" aria-labelledby="batch-review-title">
-      <h3 id="batch-review-title">Review together</h3>
-      <p>These fit around each other, so they are decided together: all of them, or none.</p>
+      <h3 id="batch-review-title" className="sr-only">
+        Decide together
+      </h3>
       <ul>
         {local.pending.map((proposal) => {
           const time = blockWording(proposal.startAt, proposal.endAt, proposal.to, now);
           return (
             <li key={proposal.id}>
               <label>
-                <input
-                  type="checkbox"
-                  checked={!leftOut.has(proposal.id)}
-                  disabled={busy}
-                  // Read as "Email Dr. Okafor, Today 11:00 – 11:30 AM", not as
-                  // the row's spans run together.
-                  aria-label={`${proposal.title}, ${time}`}
-                  onChange={() => toggle(proposal.id)}
-                />
-                <span className="batch-review-title">{proposal.title}</span>
-                <strong>{time}</strong>
+                <span className="row-name">
+                  <input
+                    type="checkbox"
+                    checked={!leftOut.has(proposal.id)}
+                    disabled={busy}
+                    // Read as "Email Dr. Okafor, Today 11:00 – 11:30 AM", not as
+                    // the row's spans run together.
+                    aria-label={`${proposal.title}, ${time}`}
+                    onChange={() => toggle(proposal.id)}
+                  />
+                  <strong>{proposal.title}</strong>
+                </span>
+                <span className="decision-when">{time}</span>
+                <span>{proposal.rhythmContext}</span>
               </label>
             </li>
           );

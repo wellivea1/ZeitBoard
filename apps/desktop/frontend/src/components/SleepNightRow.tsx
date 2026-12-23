@@ -1,15 +1,14 @@
-import { useState } from "react";
-import { Icon } from "./Icon";
+import { useId, useState } from "react";
 import { SleepEntryForm } from "./SleepEntryForm";
 import type { SleepEntry } from "../data/sleepEntries";
 import type { SleepForm } from "../utils/sleepForm";
 import { ConfirmDelete } from "./ConfirmDelete";
-import { nightWording, sourceWording } from "../utils/sleepWording";
+import { NightBar } from "./NightBar";
+import { nightWording, shortLength, sourceWording } from "../utils/sleepWording";
 
-// One night in the sleep log: what was recorded, and quiet actions to edit it,
-// take the last edit back, leave it out of estimates, or delete it. The log
-// used to give every night three full-size buttons; a month of nights was a
-// wall of them.
+// One night in the sleep log, on one row: when, how long, and where that falls
+// on the clock. Editing is one press; where it came from, what was changed, and
+// the rarer actions open under it.
 
 const correctionHistoryPerPage = 50;
 
@@ -22,31 +21,21 @@ function isCorrected(entry: SleepEntry): boolean {
 }
 
 /**
- * The small-capital word beside a night. A night its source deleted is kept,
- * and left out unless a correction of the owner's stands on it (ADR-0072).
+ * What sets a night apart from an ordinary one. A night its source deleted is
+ * kept, and left out unless a correction of the owner's stands on it (ADR-0072).
  */
-function nightState(entry: SleepEntry, corrected: boolean): string {
-  if (entry.needsReview) return "Needs review";
-  if (entry.removedAtSource && entry.suppressed) return "Gone from Health Connect";
-  if (entry.suppressed) return "Left out";
-  return corrected ? "Corrected" : "";
+function nightState(entry: SleepEntry): string {
+  if (entry.needsReview) return "needs review";
+  if (entry.removedAtSource && entry.suppressed) return "gone from Health Connect";
+  if (entry.suppressed) return "left out";
+  return isCorrected(entry) ? "corrected" : "";
 }
 
-/** The line under a night: its length, its kind, its source, and its clock when away (ADR-0073). */
-function nightDetails(entry: SleepEntry): string[] {
-  const kind =
-    entry.effectiveClassification === "nap"
-      ? "Nap"
-      : entry.effectiveClassification === "unknown"
-        ? "Night or nap not said"
-        : "";
-  return [
-    entry.durationLabel,
-    kind,
-    sourceWording(entry.provenanceLabel),
-    entry.recordedAway ?? "",
-  ].filter(Boolean);
-}
+const kindWords: Record<SleepEntry["effectiveClassification"], string> = {
+  principal: "",
+  nap: "nap",
+  unknown: "night or nap not said",
+};
 
 /** Why a night its source deleted is left out, or why it still counts. */
 function RemovedNote({ entry }: { entry: SleepEntry }) {
@@ -57,6 +46,61 @@ function RemovedNote({ entry }: { entry: SleepEntry }) {
         ? "Health Connect no longer has this night, so the forecast leaves it out. Edit it to count it again."
         : "Health Connect no longer has this night. It still counts, because your correction stands."}
     </p>
+  );
+}
+
+/** Every change made to a night, read a page at a time and only once asked for. */
+function CorrectionHistory({ entry }: { entry: SleepEntry }) {
+  const [historyPage, setHistoryPage] = useState(0);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  if (entry.history.length === 0) return null;
+  const historyPageCount = Math.max(1, Math.ceil(entry.history.length / correctionHistoryPerPage));
+  const safeHistoryPage = Math.min(historyPage, historyPageCount - 1);
+  const historyStart = safeHistoryPage * correctionHistoryPerPage;
+  const visibleHistory = entry.history.slice(historyStart, historyStart + correctionHistoryPerPage);
+  return (
+    <details
+      className="sleep-entry-history fold"
+      onToggle={(event) => setHistoryOpen(event.currentTarget.open)}
+    >
+      <summary>Correction history ({entry.history.length})</summary>
+      {historyOpen && (
+        <>
+          <ul>
+            {visibleHistory.map((item) => (
+              <li key={item.correctionId}>
+                <strong>{item.createdLabel}</strong> {item.summary}
+              </li>
+            ))}
+          </ul>
+          {historyPageCount > 1 && (
+            <nav className="sleep-history-pagination" aria-label="Correction history pages">
+              <span>
+                Corrections {historyStart + 1}-
+                {Math.min(historyStart + correctionHistoryPerPage, entry.history.length)} of{" "}
+                {entry.history.length}
+              </span>
+              <button
+                className="button secondary compact"
+                type="button"
+                disabled={safeHistoryPage === 0}
+                onClick={() => setHistoryPage((page) => Math.max(0, page - 1))}
+              >
+                Previous corrections
+              </button>
+              <button
+                className="button secondary compact"
+                type="button"
+                disabled={safeHistoryPage === historyPageCount - 1}
+                onClick={() => setHistoryPage((page) => Math.min(historyPageCount - 1, page + 1))}
+              >
+                Next corrections
+              </button>
+            </nav>
+          )}
+        </>
+      )}
+    </details>
   );
 }
 
@@ -98,13 +142,8 @@ export function SleepNightRow({
   onCancelDelete: () => void;
   onDelete: () => void;
 }) {
-  const [historyPage, setHistoryPage] = useState(0);
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const corrected = isCorrected(entry);
-  const historyPageCount = Math.max(1, Math.ceil(entry.history.length / correctionHistoryPerPage));
-  const safeHistoryPage = Math.min(historyPage, historyPageCount - 1);
-  const historyStart = safeHistoryPage * correctionHistoryPerPage;
-  const visibleHistory = entry.history.slice(historyStart, historyStart + correctionHistoryPerPage);
+  const [more, setMore] = useState(false);
+  const moreId = useId();
   const night = nightWording({
     startLocal: entry.effectiveStartLocal,
     endLocal: entry.effectiveEndLocal,
@@ -112,8 +151,11 @@ export function SleepNightRow({
     endLabel: entry.effectiveEndLabel,
   });
   const name = `${night.day}, ${night.time}`;
-  const state = nightState(entry, corrected);
-  const details = nightDetails(entry);
+  const about = [
+    shortLength(entry.durationLabel),
+    kindWords[entry.effectiveClassification],
+    nightState(entry),
+  ].filter(Boolean);
 
   return (
     <li
@@ -121,56 +163,73 @@ export function SleepNightRow({
       data-suppressed={entry.suppressed || undefined}
       data-review={entry.needsReview || undefined}
     >
-      <div className="sleep-night-main">
-        <Icon name="moon" />
-        <div
-          className="sleep-night-text"
-          title={`${entry.effectiveStartLabel} to ${entry.effectiveEndLabel}`}
-        >
-          <strong>
-            {night.day} <span>{night.time}</span>
-            {state && <em className="sleep-night-state">{state}</em>}
-          </strong>
-          <small>
-            {details.join(" · ")}
-            {corrected && ` · first recorded ${entry.startLabel} to ${entry.endLabel}`}
-          </small>
-        </div>
-        {!editing && (
-          <div className="sleep-night-actions">
-            <button
-              className="button ghost compact"
-              type="button"
-              aria-label={`Edit ${name}`}
-              onClick={onBeginEdit}
-              disabled={busy}
-            >
-              Edit
-            </button>
+      <div
+        className="sleep-night-line"
+        title={`${entry.effectiveStartLabel} to ${entry.effectiveEndLabel}`}
+      >
+        <strong>{night.day}</strong>
+        <span className="sleep-night-time">{night.time}</span>
+        <span>{about.join(", ")}</span>
+        <NightBar startLocal={entry.effectiveStartLocal} endLocal={entry.effectiveEndLocal} />
+        <span className="row-words">
+          <button
+            type="button"
+            data-quiet
+            aria-label={`Edit ${name}`}
+            aria-expanded={editing}
+            onClick={editing ? onCancelEdit : onBeginEdit}
+            disabled={busy}
+          >
+            Edit
+          </button>
+          <button
+            type="button"
+            data-quiet
+            className="row-more"
+            aria-label={`More about ${name}`}
+            aria-expanded={more}
+            aria-controls={more ? moreId : undefined}
+            onClick={() => setMore(!more)}
+          >
+            ⋯
+          </button>
+        </span>
+      </div>
+
+      {more && (
+        <div className="sleep-night-more" id={moreId}>
+          <p>
+            {[
+              sourceWording(entry.provenanceLabel),
+              entry.recordedAway,
+              isCorrected(entry) && `First recorded ${entry.startLabel} to ${entry.endLabel}`,
+            ]
+              .filter(Boolean)
+              .join(". ")}
+            .
+          </p>
+          <span className="row-words">
             {entry.canUndo && (
               <button
-                className="button ghost compact"
                 type="button"
                 aria-label={`Undo the last edit to ${name}`}
-                title="Take back the last edit. It stays in the history."
                 onClick={onUndo}
                 disabled={busy}
               >
-                Undo
+                Undo the last edit
+              </button>
+            )}
+            {!entry.suppressed && (
+              <button
+                type="button"
+                aria-label={`Leave ${name} out of the forecast`}
+                onClick={onSuppress}
+                disabled={entry.needsReview || busy}
+              >
+                Leave out of the forecast
               </button>
             )}
             <button
-              className="button ghost compact"
-              type="button"
-              aria-label={`Leave ${name} out of the forecast`}
-              title="Leave this night out of the forecast without deleting it"
-              onClick={onSuppress}
-              disabled={entry.suppressed || entry.needsReview || busy}
-            >
-              Leave out
-            </button>
-            <button
-              className="button ghost compact"
               type="button"
               aria-label={`Delete ${name}`}
               onClick={onBeginDelete}
@@ -178,9 +237,10 @@ export function SleepNightRow({
             >
               Delete
             </button>
-          </div>
-        )}
-      </div>
+          </span>
+          <CorrectionHistory entry={entry} />
+        </div>
+      )}
 
       <RemovedNote entry={entry} />
 
@@ -232,57 +292,9 @@ export function SleepNightRow({
           onCancel={onCancelDelete}
         >
           <p>
-            This deletes it and its corrections. To keep it but leave it out of the forecast, use
-            Leave out instead.
+            This deletes it and its corrections. To keep it, leave it out of the forecast instead.
           </p>
         </ConfirmDelete>
-      )}
-
-      {entry.history.length > 0 && (
-        <details
-          className="sleep-entry-history fold"
-          onToggle={(event) => setHistoryOpen(event.currentTarget.open)}
-        >
-          <summary>Correction history ({entry.history.length})</summary>
-          {historyOpen && (
-            <>
-              <ul>
-                {visibleHistory.map((item) => (
-                  <li key={item.correctionId}>
-                    <strong>{item.createdLabel}</strong> - {item.summary}
-                  </li>
-                ))}
-              </ul>
-              {historyPageCount > 1 && (
-                <nav className="sleep-history-pagination" aria-label="Correction history pages">
-                  <span>
-                    Corrections {historyStart + 1}-
-                    {Math.min(historyStart + correctionHistoryPerPage, entry.history.length)} of{" "}
-                    {entry.history.length}
-                  </span>
-                  <button
-                    className="button secondary compact"
-                    type="button"
-                    disabled={safeHistoryPage === 0}
-                    onClick={() => setHistoryPage((page) => Math.max(0, page - 1))}
-                  >
-                    Previous corrections
-                  </button>
-                  <button
-                    className="button secondary compact"
-                    type="button"
-                    disabled={safeHistoryPage === historyPageCount - 1}
-                    onClick={() =>
-                      setHistoryPage((page) => Math.min(historyPageCount - 1, page + 1))
-                    }
-                  >
-                    Next corrections
-                  </button>
-                </nav>
-              )}
-            </>
-          )}
-        </details>
       )}
     </li>
   );

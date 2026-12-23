@@ -177,17 +177,21 @@ export function RhythmScreen({
 
   return (
     <>
-      <PageHeader title="Rhythm" actions={hasRhythm && <ForecastHelp />} />
+      <PageHeader
+        title="Rhythm"
+        tabs={
+          <ScreenTabs
+            name="rhythm"
+            label="Rhythm views"
+            tabs={rhythmTabs}
+            active={tab}
+            onSelect={onSelect}
+          />
+        }
+        actions={hasRhythm && <ForecastHelp />}
+      />
       {context && <p className="screen-context">{context}</p>}
       <section className="rhythm-screen" aria-label="Rhythm review">
-        <ScreenTabs
-          name="rhythm"
-          label="Rhythm views"
-          tabs={rhythmTabs}
-          active={tab}
-          onSelect={onSelect}
-        />
-
         <ScreenTabPanel name="rhythm" id="actogram" active={tab}>
           {chart(drawActogram)}
           {/* Without a forecast the recorded nights are still the owner's. */}

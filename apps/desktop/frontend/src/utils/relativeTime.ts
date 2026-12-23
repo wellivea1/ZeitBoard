@@ -158,6 +158,11 @@ export function momentInSentence(date: Date, now: Date) {
   return `${dayInSentence(date, now)} at ${clockTime(date)}`;
 }
 
+/** "lapses tomorrow at 9:12 PM": until when a suggestion can be answered. */
+export function lapseWording(expiresAt: string, now: Date) {
+  return `lapses ${momentInSentence(new Date(expiresAt), now)}`;
+}
+
 /** "Tonight 11:30 PM – 1:35 AM", named by the day the range begins. */
 export function relativeRange(start: Date, end: Date, now: Date) {
   return `${relativeDay(start, now)} ${clockRange(start, end)}`;

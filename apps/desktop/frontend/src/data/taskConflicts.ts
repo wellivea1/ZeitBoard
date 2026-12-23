@@ -85,7 +85,7 @@ export async function resolveTaskConflict(
   const result = normalizeTaskConflictHistory(await method(input));
   if (!result)
     throw new Error(
-      "ZeitBoard could not tell whether your choice was saved. Reload the list to see.",
+      "ZeitBoard could not tell whether your choice was saved. If the task is still listed, choose again.",
     );
   return result;
 }

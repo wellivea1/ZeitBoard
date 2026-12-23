@@ -25,9 +25,6 @@ export interface BackendProposal {
   endAt?: string;
   confidence: "Low" | "Medium" | "High";
   reasonLabels: string[];
-  answer?: string;
-  createdLabel: string;
-  expiresLabel: string;
   expiresAt: string;
   decisionToken?: string;
   /** Approved, its time written here and then undone; the server still
@@ -80,8 +77,6 @@ export function normalizeProposal(value: unknown): BackendProposal | undefined {
   const status = proposalStatus(value.status);
   const title = str(value.title);
   const window = str(value.window);
-  const createdLabel = str(value.createdLabel);
-  const expiresLabel = str(value.expiresLabel);
   const expiresAt = str(value.expiresAt);
   if (
     !proposalId ||
@@ -89,8 +84,6 @@ export function normalizeProposal(value: unknown): BackendProposal | undefined {
     !status ||
     !title ||
     !window ||
-    !createdLabel ||
-    !expiresLabel ||
     !expiresAt ||
     !Number.isFinite(Date.parse(expiresAt))
   ) {
@@ -99,7 +92,6 @@ export function normalizeProposal(value: unknown): BackendProposal | undefined {
   const reasonLabels = Array.isArray(value.reasonLabels)
     ? value.reasonLabels.filter((item): item is string => typeof item === "string")
     : [];
-  const answer = str(value.answer);
   const decisionToken = str(value.decisionToken);
   const startAt = str(value.startAt);
   const endAt = str(value.endAt);
@@ -112,9 +104,6 @@ export function normalizeProposal(value: unknown): BackendProposal | undefined {
     ...(startAt && endAt ? { startAt, endAt } : {}),
     confidence: confidence(value.confidence),
     reasonLabels,
-    ...(answer ? { answer } : {}),
-    createdLabel,
-    expiresLabel,
     expiresAt,
     ...(decisionToken ? { decisionToken } : {}),
     ...(value.undoneHere === true ? { undoneHere: true } : {}),
@@ -229,7 +218,7 @@ export async function decideBackendProposal(
   return {
     ...emptyReviewSummary,
     status: "error",
-    message: "ZeitBoard could not tell whether your answer was recorded. Reload the list to see.",
+    message: "ZeitBoard could not tell whether your answer was recorded. It checks again shortly.",
     proposals: [],
     pagination: terminalReviewPage(),
   };

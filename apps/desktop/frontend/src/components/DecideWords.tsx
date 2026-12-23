@@ -3,25 +3,31 @@ import { decisionButton, decisionLabel, type Decision } from "../data/decisionWo
 /** Accept and Decline as two words at the end of a row, named for what they decide. */
 export function DecideWords({
   title,
+  label = decisionLabel,
+  doing,
   disabled,
   onDecide,
 }: {
   title: string;
+  /** The accessible name, where it is not a suggested time that is decided. */
+  label?: (decision: Decision, title: string) => string;
+  /** What accepting is doing, in place of its word while it does. */
+  doing?: string;
   disabled: boolean;
   onDecide: (decision: Decision) => void;
 }) {
   return (
-    <span className="decide-words">
+    <span className="row-words">
       {(["approved", "rejected"] as const).map((decision) => (
         <button
           type="button"
-          data-decision={decision}
+          data-quiet={decision === "rejected" || undefined}
           disabled={disabled}
-          aria-label={decisionLabel(decision, title)}
+          aria-label={label(decision, title)}
           onClick={() => onDecide(decision)}
           key={decision}
         >
-          {decisionButton(decision)}
+          {(decision === "approved" && doing) || decisionButton(decision)}
         </button>
       ))}
     </span>

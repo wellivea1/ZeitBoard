@@ -4,6 +4,7 @@
 // service there are none.
 
 import { clockTime, dayInSentence, relativeDay } from "../utils/relativeTime";
+import { sentence } from "../utils/words";
 import {
   findWailsMethod,
   hasDesktopBridge,
@@ -49,7 +50,6 @@ interface AgentProposalBase {
   /** "Record a dose", "Add a task": the card title, from the action registry. */
   title: string;
   state: AgentProposalState;
-  createdAt: string;
   expiresAt: string;
   decidedAt?: string;
 }
@@ -155,16 +155,14 @@ export function normalizeAgentProposal(value: unknown): AgentProposal | undefine
   if (!isRecord(value)) return undefined;
   const proposalId = text(value.proposalId);
   const title = text(value.title);
-  const createdAt = instant(value.createdAt);
   const expiresAt = instant(value.expiresAt);
   const state = states.find((candidate) => candidate === value.state);
   const decidedAt = instant(value.decidedAt);
-  if (!proposalId || !title || !createdAt || !expiresAt || !state) return undefined;
+  if (!proposalId || !title || !expiresAt || !state) return undefined;
   const base = {
     proposalId,
     title,
     state,
-    createdAt,
     expiresAt,
     ...(decidedAt ? { decidedAt } : {}),
   };
@@ -289,6 +287,20 @@ export function proposedStatusWording(reported: ProposedStatus) {
   return `${lasting(reported.minutes)}, ${
     reported.shared ? "and share links you allowed may show it" : "kept to your own devices"
   }`;
+}
+
+/** What accepting makes of it: "Dose taken today at 9:32 PM", "New task, 15 minutes". */
+export function proposalDetail(proposal: AgentProposal, now: Date): string {
+  switch (proposal.kind) {
+    case "dose":
+      return `Dose ${proposedDoseWording(proposal.dose, now)}`;
+    case "task":
+      return `New task, ${proposedTaskWording(proposal.task, now)}`;
+    case "status":
+      return proposal.reported.status === "cleared"
+        ? sentence(proposedStatusWording(proposal.reported))
+        : `Your status, ${proposedStatusWording(proposal.reported)}`;
+  }
 }
 
 /** What accepting does, as a verb and once done: "record", "Recorded". */

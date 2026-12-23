@@ -40,8 +40,13 @@ function stub(contacts: ReachingContact[] = [clinic()]) {
 }
 
 const save = () => fireEvent.click(screen.getByRole("button", { name: /save these hours/i }));
+/** The people on the list, by the names their rows carry. */
 const names = () =>
-  screen.getAllByLabelText("Name").map((input) => (input as HTMLInputElement).value);
+  screen
+    .getAllByRole("button", { name: /^Edit / })
+    .map((button) => button.getAttribute("aria-label")!.slice("Edit ".length));
+const edit = async (name: string) =>
+  fireEvent.click(await screen.findByRole("button", { name: `Edit ${name}` }));
 
 afterEach(() => {
   delete (globalThis as unknown as { go?: unknown }).go;
@@ -65,7 +70,9 @@ describe("ReachingHoursSettings", () => {
       }),
     ]);
     render(<ReachingHoursSettings />);
-    const week = await screen.findByRole("group", { name: "When The clinic is available" });
+    await edit("The clinic");
+    await edit("My sister");
+    const week = screen.getByRole("group", { name: "When The clinic is available" });
     expect(names()).toEqual(["The clinic", "My sister"]);
     expect((within(week).getByLabelText("Tuesday") as HTMLInputElement).checked).toBe(true);
     expect((within(week).getByLabelText("Monday") as HTMLInputElement).checked).toBe(false);
@@ -81,7 +88,10 @@ describe("ReachingHoursSettings", () => {
   it("saves the edited list with the revision it loaded", async () => {
     const saves = stub();
     render(<ReachingHoursSettings />);
-    const week = await screen.findByRole("group", { name: "When The clinic is available" });
+    await edit("The clinic");
+    const week = screen.getByRole("group", { name: "When The clinic is available" });
+    // Nothing is offered to save until something has changed.
+    expect(screen.queryByRole("button", { name: /save these hours/i })).toBeNull();
 
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "The walk-in clinic" } });
     // A day that opens takes the hours of the open day before it.
@@ -121,7 +131,7 @@ describe("ReachingHoursSettings", () => {
     expect(add).toBeDisabled();
     expect(screen.getByText(/room for 5 people/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[0] as HTMLElement);
+    fireEvent.click(screen.getByRole("button", { name: "Remove Person 1" }));
     expect(screen.getAllByLabelText("Name")).toHaveLength(4);
     expect(add).not.toBeDisabled();
 
@@ -138,10 +148,7 @@ describe("ReachingHoursSettings", () => {
   it("moves someone up the list", async () => {
     const saves = stub([clinic(), clinic({ id: "contact-sister", label: "My sister" })]);
     render(<ReachingHoursSettings />);
-    await screen.findAllByLabelText("Name");
-    const moves = screen.getAllByRole("button", { name: "Move up" });
-    expect(moves).toHaveLength(1);
-    fireEvent.click(moves[0] as HTMLElement);
+    fireEvent.click(await screen.findByRole("button", { name: "Move My sister up" }));
     expect(names()).toEqual(["My sister", "The clinic"]);
 
     save();
@@ -155,7 +162,7 @@ describe("ReachingHoursSettings", () => {
   it("keeps someone's hours when they are taken off Home", async () => {
     const saves = stub();
     render(<ReachingHoursSettings />);
-    await screen.findByLabelText("Name");
+    await edit("The clinic");
     fireEvent.click(screen.getByLabelText(/show on home/i));
     save();
     await waitFor(() => expect(saves).toHaveLength(1));
@@ -174,7 +181,8 @@ describe("ReachingHoursSettings", () => {
       }),
     ]);
     render(<ReachingHoursSettings />);
-    expect(await screen.findByText("next day")).toBeInTheDocument();
+    await edit("The clinic");
+    expect(screen.getByText("next day")).toBeInTheDocument();
     expect(screen.getByText("all day")).toBeInTheDocument();
   });
 
@@ -194,7 +202,8 @@ describe("ReachingHoursSettings", () => {
       }),
     });
     render(<ReachingHoursSettings />);
-    await screen.findByLabelText("Name");
+    await edit("Mine");
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Mine, renamed" } });
     save();
 
     const status = await screen.findByRole("status");
@@ -215,7 +224,8 @@ describe("ReachingHoursSettings", () => {
       },
     });
     render(<ReachingHoursSettings />);
-    await screen.findByLabelText("Name");
+    await edit("The clinic");
+    fireEvent.click(screen.getByLabelText("Tuesday"));
     save();
     expect(await screen.findByRole("alert")).toHaveTextContent(/at least one day/i);
   });
@@ -223,7 +233,7 @@ describe("ReachingHoursSettings", () => {
   it("discards an edit without saving it", async () => {
     const saves = stub();
     render(<ReachingHoursSettings />);
-    await screen.findByLabelText("Name");
+    await edit("The clinic");
 
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Something else" } });
     fireEvent.click(screen.getByRole("button", { name: "Add someone" }));

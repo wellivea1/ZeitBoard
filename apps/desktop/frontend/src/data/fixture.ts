@@ -260,7 +260,6 @@ export const proposalFixtures: ChangeProposal[] = [
     explanationCodes: ["within_predicted_waking_window", "avoids_fixed_event"],
     reasonLabels: ["You are likely to be awake", "Clear of your calendar"],
     createdLabel: "Suggested from your sleep and your calendar",
-    expiresLabel: "expires in 18 hr",
   },
   {
     id: "proposal-taxes",
@@ -273,7 +272,6 @@ export const proposalFixtures: ChangeProposal[] = [
     explanationCodes: ["within_predicted_waking_window", "uncertainty_buffer_applied"],
     reasonLabels: ["You are likely to be awake", "Not close to when you may be asleep"],
     createdLabel: "Suggested by the assistant",
-    expiresLabel: "expires in 2 days",
   },
 ];
 

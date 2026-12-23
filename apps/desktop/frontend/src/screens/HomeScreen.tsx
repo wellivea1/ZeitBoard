@@ -166,7 +166,6 @@ export function HomeScreen() {
       {hasEstimate ? (
         <>
           <OutlookPanel data={outlook} />
-          <HomeSetupGuide />
           <section className="home-columns" aria-label="Today and the days ahead">
             <NeedsYou />
             <Diary
@@ -181,6 +180,7 @@ export function HomeScreen() {
             />
           </section>
           <HomeSharing freshness={overview.freshness} />
+          <HomeSetupGuide />
         </>
       ) : loading ? null : overview.status === "unavailable" ? (
         <HomeRecovery />

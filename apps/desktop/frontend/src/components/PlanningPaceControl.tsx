@@ -7,8 +7,9 @@ import {
   type PlanningPace,
 } from "../data/planningPace";
 import { useLoaded } from "../state/useLoaded";
+import { Icon } from "./Icon";
 
-// How full a day the suggestions make, chosen beside them.
+/** How full a day the suggestions make, chosen on their heading's line. */
 export function PlanningPaceControl() {
   const { data, set } = useLoaded<PlanningPace | null>(loadPlanningPace, { fallback: () => null });
   const [busy, setBusy] = useState(false);
@@ -26,21 +27,27 @@ export function PlanningPaceControl() {
     }
   };
   return (
-    <div className="planning-pace">
-      <label htmlFor="planning-pace">Pace</label>
-      <select
-        id="planning-pace"
-        value={data.pace}
-        disabled={busy}
-        onChange={(event) => void change(event.target.value as PaceName)}
-      >
-        {paces.map((pace) => (
-          <option key={pace.name} value={pace.name}>
-            {pace.label}
-          </option>
-        ))}
-      </select>
+    <>
       {error && <span role="alert">{error}</span>}
-    </div>
+      {/* Closed, it says which pace; the list it opens says what each one means. */}
+      <span className="quiet-select">
+        <span aria-hidden="true">
+          {paces.find((pace) => pace.name === data.pace)?.label.split(":")[0]} pace
+          <Icon name="chevron" />
+        </span>
+        <select
+          aria-label="Pace"
+          value={data.pace}
+          disabled={busy}
+          onChange={(event) => void change(event.target.value as PaceName)}
+        >
+          {paces.map((pace) => (
+            <option key={pace.name} value={pace.name}>
+              {pace.label}
+            </option>
+          ))}
+        </select>
+      </span>
+    </>
   );
 }

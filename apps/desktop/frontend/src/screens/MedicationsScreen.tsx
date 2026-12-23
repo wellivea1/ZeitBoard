@@ -149,14 +149,18 @@ function MedicationWorkspaceView({
   data,
   loading,
   busy,
+  exporting,
   available,
   mutate,
+  onExport,
 }: {
   data: MedicationsData | null;
   loading: boolean;
   busy: boolean;
+  exporting: boolean;
   available: boolean;
   mutate: MedicationMutation;
+  onExport: () => void;
 }) {
   const loggedMessage = logged(data);
   // With no medication listed there is nothing to record or look back on, so
@@ -218,6 +222,16 @@ function MedicationWorkspaceView({
       ) : (
         <MedicationHistory
           busy={busy}
+          tools={
+            <button
+              className="text-link"
+              type="button"
+              disabled={!available || exporting}
+              onClick={onExport}
+            >
+              {exporting ? "Exporting…" : "Export medications"}
+            </button>
+          }
           onCorrect={(input: MedicationEventCorrectionInput) =>
             mutate(() => correctMedicationEvent(input), "Dose changed.")
           }
@@ -258,24 +272,10 @@ export function MedicationsScreen({ embedded }: { embedded?: boolean } = {}) {
 
   return (
     <>
-      <PageHeader
-        title="Medications"
-        actions={
-          <div className="medication-page-actions">
-            {data?.status === "unavailable" && <span>Could not be read</span>}
-            <button
-              className="button secondary compact"
-              type="button"
-              disabled={!available || exporting}
-              onClick={exportData}
-            >
-              {exporting ? "Exporting…" : "Export medications"}
-            </button>
-          </div>
-        }
-        level={embedded ? "panel" : "page"}
-      />
-
+      {!embedded && <PageHeader title="Medications" />}
+      {data?.status === "unavailable" && (
+        <p className="plan-empty">Your medications could not be read.</p>
+      )}
       {error && (
         <div className="medication-error" role="alert">
           <span>{error}</span>
@@ -292,8 +292,10 @@ export function MedicationsScreen({ embedded }: { embedded?: boolean } = {}) {
         data={data}
         loading={loading}
         busy={busy}
+        exporting={exporting}
         available={available}
         mutate={mutate}
+        onExport={exportData}
       />
 
       <MedicationClinicalReport available={available} />

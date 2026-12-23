@@ -1,6 +1,6 @@
-import { decisionButton, decisionLabel } from "../data/decisionWords";
 import { proposalIsWaiting } from "../data/agentProposals";
 import { AgentProposalEntry } from "./AgentProposalCard";
+import { DecideWords } from "./DecideWords";
 import { MedicationQuickTaps } from "./MedicationQuickTaps";
 import type { DiaryDay } from "../data/homeLead";
 import type { MedicationEventInput, MedicationsData } from "../data/medications";
@@ -30,7 +30,7 @@ export function NeedsYou() {
     breakdown.requests > 0 && {
       key: "requests",
       title: plural(breakdown.requests, "time request", "time requests"),
-      link: "Answer in Plan",
+      link: "Answer",
     },
     breakdown.conflicts > 0 && {
       key: "conflicts",
@@ -39,25 +39,25 @@ export function NeedsYou() {
         "task changed on two devices",
         "tasks changed on two devices",
       ),
-      link: "Choose a version",
+      link: "Choose",
     },
     breakdown.assistant > 0 && {
       key: "assistant",
       title: plural(
         breakdown.assistant,
-        "suggestion from your assistant",
-        "suggestions from your assistant",
+        "suggestion from the assistant",
+        "suggestions from the assistant",
       ),
-      link: "Review in Plan",
+      link: "Review",
     },
     waitingHere.length > shownHere.length && {
       key: "agent",
       title: plural(
         waitingHere.length - shownHere.length,
-        "more suggestion from your assistant",
-        "more suggestions from your assistant",
+        "more from the assistant",
+        "more from the assistant",
       ),
-      link: "Review in Plan",
+      link: "Review",
     },
   ].filter(Boolean) as { key: string; title: string; link: string }[];
   const more = Math.max(0, approvals.pending.length - shown.length);
@@ -75,40 +75,22 @@ export function NeedsYou() {
       {shown.map((proposal) => (
         <article className="home-entry" key={proposal.id}>
           <h3>{proposal.title}</h3>
-          <p>
-            <strong>{blockWording(proposal.startAt, proposal.endAt, proposal.to, now)}</strong>
-          </p>
-          <div className="home-entry-actions">
-            <button
-              className="button ghost"
-              type="button"
-              disabled={approvals.busyProposalId !== null}
-              aria-label={decisionLabel("approved", proposal.title)}
-              onClick={() => approvals.decide(proposal.id, "approved")}
-            >
-              {decisionButton("approved")}
-            </button>
-            <button
-              className="button ghost"
-              type="button"
-              data-quiet
-              disabled={approvals.busyProposalId !== null}
-              aria-label={decisionLabel("rejected", proposal.title)}
-              onClick={() => approvals.decide(proposal.id, "rejected")}
-            >
-              {decisionButton("rejected")}
-            </button>
-          </div>
+          <p>{blockWording(proposal.startAt, proposal.endAt, proposal.to, now)}</p>
+          <DecideWords
+            title={proposal.title}
+            disabled={approvals.busyProposalId !== null}
+            onDecide={(decision) => void approvals.decide(proposal.id, decision)}
+          />
         </article>
       ))}
       {others.map((item) => (
         <article className="home-entry" key={item.key}>
           <h3>{item.title}</h3>
-          <div className="home-entry-actions">
-            <a className="button ghost" href="#/plan/tasks">
+          <span className="row-words">
+            <a href="#/plan/tasks" aria-label={`${item.link} in Plan: ${item.title}`}>
               {item.link}
             </a>
-          </div>
+          </span>
         </article>
       ))}
       {more > 0 && (

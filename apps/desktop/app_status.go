@@ -51,8 +51,7 @@ type ReportedStatusDTO struct {
 	ReportedLabel string `json:"reportedLabel,omitempty"`
 	ReportedAt    string `json:"reportedAt,omitempty"`
 	ExpiresAt     string `json:"expiresAt,omitempty"`
-	// SaidLabel and UntilLabel are the two times in words.
-	SaidLabel  string `json:"saidLabel,omitempty"`
+	// UntilLabel is when it lapses, in words.
 	UntilLabel string `json:"untilLabel,omitempty"`
 	// Shared is whether share links the owner allowed may show this report.
 	Shared bool `json:"shared"`
@@ -134,7 +133,6 @@ func (a *App) reportedStatusLocked() (ReportedStatusDTO, error) {
 	dto.ReportedLabel = statusWords(current.Status)
 	dto.ReportedAt = current.ReportedAt.UTC().Format(time.RFC3339)
 	dto.ExpiresAt = current.ExpiresAt.UTC().Format(time.RFC3339)
-	dto.SaidLabel = displayClock().Format(current.ReportedAt.In(location), "Mon 3:04 PM")
 	dto.UntilLabel = displayClock().Format(current.ExpiresAt.In(location), "Mon 3:04 PM")
 	dto.Shared = current.Shared
 	if _, _, syncErr := a.requireBackendSync(); syncErr == nil {
@@ -181,7 +179,38 @@ func (a *App) ClearReportedStatus() (ReportedStatusDTO, error) {
 	return a.reportedStatusLocked()
 }
 
+// ShareReportedStatus changes whether share links may show the status that
+// stands, which still ends when it was going to.
+func (a *App) ShareReportedStatus(shared bool) (ReportedStatusDTO, error) {
+	a.statusMu.Lock()
+	defer a.statusMu.Unlock()
+	store, err := a.requireStore()
+	if err != nil {
+		return ReportedStatusDTO{}, err
+	}
+	reports, err := store.StatusReports(a.applicationContext())
+	if err != nil {
+		return ReportedStatusDTO{}, err
+	}
+	// One that lapsed meanwhile is shown to nobody as it is.
+	if standing, ok := presence.Current(reports, a.currentTime().UTC()); ok && standing.Shared != shared {
+		if err := a.keepReport(func(at time.Time) presence.Report {
+			return statusReportAt(at, standing.Status, standing.ExpiresAt.Sub(at), shared)
+		}); err != nil {
+			return ReportedStatusDTO{}, err
+		}
+	}
+	return a.reportedStatusLocked()
+}
+
 func (a *App) keepStatus(status string, lifetime time.Duration, shared bool) error {
+	return a.keepReport(func(at time.Time) presence.Report {
+		return statusReportAt(at, status, lifetime, shared)
+	})
+}
+
+// keepReport keeps a report made now, and sends it on.
+func (a *App) keepReport(madeAt func(time.Time) presence.Report) error {
 	store, err := a.requireStore()
 	if err != nil {
 		return err
@@ -191,7 +220,7 @@ func (a *App) keepStatus(status string, lifetime time.Duration, shared bool) err
 	if err != nil {
 		return err
 	}
-	if err := store.AddStatusReport(ctx, statusReportAt(at, status, lifetime, shared), at); err != nil {
+	if err := store.AddStatusReport(ctx, madeAt(at), at); err != nil {
 		return asSentence(err)
 	}
 	a.wakeDesktopBackground()

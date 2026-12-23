@@ -88,6 +88,38 @@ func TestSharingAReportIsTheOwnersChoiceEachTimeAndByDefault(t *testing.T) {
 	}
 }
 
+// A tick taken off while a status stood changed only the next one, and links
+// went on showing the one that stood.
+func TestSharingAStandingStatusStopsAtOnceAndKeepsItsEnd(t *testing.T) {
+	app := newTestApp(t)
+	now := time.Date(2026, 11, 14, 9, 0, 0, 0, time.UTC)
+	app.nowFn = func() time.Time { return now }
+	yes := true
+	made, err := app.ReportStatus(ReportStatusInput{Status: presence.DoNotDisturb, Shared: &yes})
+	if err != nil || !made.Shared {
+		t.Fatalf("reported = %+v, %v", made, err)
+	}
+
+	now = now.Add(37 * time.Minute)
+	kept, err := app.ShareReportedStatus(false)
+	if err != nil || kept.Shared || kept.Reported != presence.DoNotDisturb {
+		t.Fatalf("after taking the tick off: %+v, %v", kept, err)
+	}
+	if kept.ExpiresAt != made.ExpiresAt {
+		t.Errorf("it ends at %s, and was going to at %s", kept.ExpiresAt, made.ExpiresAt)
+	}
+	now = now.Add(time.Second)
+	if again, err := app.ShareReportedStatus(true); err != nil || !again.Shared || again.ExpiresAt != made.ExpiresAt {
+		t.Errorf("after ticking it again: %+v, %v", again, err)
+	}
+
+	// With nothing standing there is nothing to show, and nothing is reported.
+	now = now.Add(2 * time.Hour)
+	if none, err := app.ShareReportedStatus(true); err != nil || none.Reported != "" {
+		t.Errorf("after it lapsed: %+v, %v", none, err)
+	}
+}
+
 func TestSleepTapsReportAStatusOnlyWhenTheOwnerAskedForIt(t *testing.T) {
 	app := newTestApp(t)
 	if _, err := app.BeginQuickSleep(); err != nil {

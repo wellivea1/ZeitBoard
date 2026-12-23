@@ -157,12 +157,13 @@ type StartupSettingsInput struct {
 }
 
 type StartupSettingsDTO struct {
-	Available      bool   `json:"available"`
-	Registered     bool   `json:"registered"`
-	MatchesCurrent bool   `json:"matchesCurrent"`
-	StartHidden    bool   `json:"startHidden"`
-	TrayAvailable  bool   `json:"trayAvailable"`
-	Message        string `json:"message"`
+	Available      bool `json:"available"`
+	Registered     bool `json:"registered"`
+	MatchesCurrent bool `json:"matchesCurrent"`
+	StartHidden    bool `json:"startHidden"`
+	TrayAvailable  bool `json:"trayAvailable"`
+	// Message says why it is not available, when it is not.
+	Message string `json:"message"`
 }
 
 func (a *App) startupControllerLocked() (autostart.Controller, error) {
@@ -191,14 +192,11 @@ func (a *App) startupSettingsLocked() (StartupSettingsDTO, error) {
 	}
 	registration, err := controller.Read()
 	if err != nil {
-		return result, errors.New("Windows did not say whether ZeitBoard starts when you sign in. Try again.")
+		return result, errors.New("Windows did not say whether ZeitBoard starts when you sign in.")
 	}
 	result.Available, result.Registered, result.MatchesCurrent, result.StartHidden = registration.Available, registration.Registered, registration.MatchesCurrent, registration.StartHidden
 	if !result.Available {
 		result.Message = noLoginStartup(runtime.GOOS)
-	}
-	if result.Registered && !result.MatchesCurrent {
-		result.Message = "Another copy of ZeitBoard starts when you sign in. Save to start this one instead, or turn it off."
 	}
 	return result, nil
 }

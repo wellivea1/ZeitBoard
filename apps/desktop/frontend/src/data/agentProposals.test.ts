@@ -14,7 +14,6 @@ import {
 
 const base = {
   state: "pending",
-  createdAt: "2026-09-27T21:12:00Z",
   expiresAt: "2026-09-28T21:12:00Z",
 };
 const dose = {

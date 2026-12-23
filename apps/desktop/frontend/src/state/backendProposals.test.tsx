@@ -18,9 +18,7 @@ const proposal: BackendProposal = {
   window: "Tomorrow, 10:00 AM to 10:30 AM",
   confidence: "Medium",
   reasonLabels: ["Fits predicted waking time"],
-  createdLabel: "Created now",
   expiresAt: "2099-01-01T00:00:00Z",
-  expiresLabel: "expires soon",
   decisionToken: "one-use-token",
 };
 

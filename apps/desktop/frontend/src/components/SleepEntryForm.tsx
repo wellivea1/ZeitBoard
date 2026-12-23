@@ -127,23 +127,10 @@ export function SleepEntryForm({
           <option value="unknown">Not sure</option>
         </select>
       </label>
-      {editing && (
-        <>
-          {form.zoneId !== localZone() && (
-            <p className="sleep-entry-hint">
-              In {zoneWords(form.zoneId)}, where the night was recorded.
-            </p>
-          )}
-          <label className="sleep-entry-check">
-            <input
-              type="checkbox"
-              checked={excluded}
-              disabled={disabled}
-              onChange={(event) => onExcludedChange?.(event.target.checked)}
-            />
-            Leave out of the forecast
-          </label>
-        </>
+      {editing && form.zoneId !== localZone() && (
+        <p className="sleep-entry-hint">
+          In {zoneWords(form.zoneId)}, where the night was recorded.
+        </p>
       )}
       {error && (
         <p className="form-error sleep-entry-error" role="alert">
@@ -158,6 +145,17 @@ export function SleepEntryForm({
           <button className="button ghost" type="button" onClick={onCancel} disabled={disabled}>
             Cancel
           </button>
+        )}
+        {editing && (
+          <label className="check-row">
+            <input
+              type="checkbox"
+              checked={excluded}
+              disabled={disabled}
+              onChange={(event) => onExcludedChange?.(event.target.checked)}
+            />
+            Leave out of the forecast
+          </label>
         )}
       </div>
     </div>

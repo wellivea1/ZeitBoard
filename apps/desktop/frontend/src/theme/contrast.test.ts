@@ -88,6 +88,20 @@ const pairs: { fg: string; bg: string; min: number; label: string }[] = [
     min: 4.5,
     label: "actogram observed label",
   },
+  { fg: "ink", bg: "event-fill", min: 4.5, label: "an appointment's words" },
+  { fg: "event-line", bg: "canvas", min: 3.0, label: "an appointment's edge" },
+  {
+    fg: "sleep-recorded-text",
+    bg: "sleep-recorded-wash",
+    min: 4.5,
+    label: "words over recorded sleep",
+  },
+  {
+    fg: "actogram-forecast-text",
+    bg: "sleep-forecast",
+    min: 4.5,
+    label: "words over forecast sleep",
+  },
   { fg: "sage", bg: "paper", min: 3.0, label: "focus ring on paper" },
   { fg: "sage", bg: "canvas", min: 3.0, label: "focus ring on canvas" },
 ];

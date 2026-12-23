@@ -28,7 +28,6 @@ export interface ReportedStatus {
   /** What stands now, or "" when nothing does. */
   reported: ReportableStatus | "";
   reportedLabel: string;
-  saidLabel: string;
   untilLabel: string;
   shared: boolean;
   /** Where the report has got to. */
@@ -42,7 +41,6 @@ export const statusUnavailable: ReportedStatus = {
   message: "A status is set in the ZeitBoard app.",
   reported: "",
   reportedLabel: "",
-  saidLabel: "",
   untilLabel: "",
   shared: false,
   delivery: "this_computer",
@@ -83,20 +81,14 @@ export function normalizeReportedStatus(value: unknown): ReportedStatus | undefi
   ) {
     return undefined;
   }
-  // A status that stands says what it is, when it was said and until when.
-  if (
-    reported &&
-    (!text(value.reportedLabel) || !text(value.saidLabel) || !text(value.untilLabel))
-  ) {
-    return undefined;
-  }
+  // A status that stands says what it is and until when.
+  if (reported && (!text(value.reportedLabel) || !text(value.untilLabel))) return undefined;
   const message = text(value.message);
   return {
     status,
     ...(message ? { message } : {}),
     reported: reported as ReportedStatus["reported"],
     reportedLabel: text(value.reportedLabel),
-    saidLabel: text(value.saidLabel),
     untilLabel: text(value.untilLabel),
     shared: value.shared,
     delivery,
@@ -136,6 +128,16 @@ export async function reportStatus(
     { status: input.status, minutes: input.minutes ?? 0, shared: input.shared },
     root,
   );
+  notify();
+  return result;
+}
+
+/** Changes whether links may show the status that stands, which keeps its end. */
+export async function shareReportedStatus(
+  shared: boolean,
+  root: WailsRoot = globalThis as unknown as WailsRoot,
+): Promise<ReportedStatus> {
+  const result = await call("ShareReportedStatus", shared, root);
   notify();
   return result;
 }

@@ -7,6 +7,42 @@ afterEach(() => {
   delete (globalThis as { go?: unknown }).go;
 });
 
+const stored = {
+  observationId: "observation_1",
+  startLocal: "2026-10-25T06:00:00-04:00",
+  endLocal: "2026-10-25T14:00:00-04:00",
+  startLabel: "Start",
+  endLabel: "End",
+  zoneId: "America/New_York",
+  classification: "principal",
+  effectiveStartLocal: "2026-10-25T06:00:00-04:00",
+  effectiveEndLocal: "2026-10-25T14:00:00-04:00",
+  effectiveStartLabel: "Effective start",
+  effectiveEndLabel: "Effective end",
+  effectiveClassification: "principal",
+  reviewToken: "synthetic-review-token",
+  needsReview: false,
+  sourceWindowLabel: "Synthetic source window",
+  activeEdits: [],
+  canUndo: false,
+  durationLabel: "8 hours",
+  suppressed: false,
+  sourceLabel: "Imported",
+  provenanceLabel: "file import / directly observed",
+  history: [],
+};
+
+/** The log as the desktop gives it with one night in it. */
+const oneNight = (entry: unknown) => ({
+  status: "ready",
+  empty: false,
+  message: "1 local sleep entry stored on this device.",
+  entries: [entry],
+  total: 1,
+  page: 0,
+  pageSize: 50,
+});
+
 describe("SleepLogPanel", () => {
   // Moved out of Data Sources in slice U-H. The behaviour is unchanged and the
   // test came with it: a long history must page rather than either flooding the
@@ -69,10 +105,12 @@ describe("SleepLogPanel", () => {
 
     render(<SleepLogPanel />);
 
-    expect(await screen.findByText("Nights 1-50 of 51")).toBeVisible();
+    expect(await screen.findByText("1–50 of 51 nights")).toBeVisible();
     expect(screen.getByText("Thu, Jan 1")).toBeVisible();
     expect(screen.queryByText("Fri, Feb 20")).not.toBeInTheDocument();
 
+    // What was changed is a press away, and read only once it is asked for.
+    fireEvent.click(screen.getByRole("button", { name: /^More about Thu, Jan 1,/ }));
     expect(screen.queryByText("Created 001")).not.toBeInTheDocument();
     const history = screen.getByText("Correction history (51)").closest("details");
     expect(history).not.toBeNull();
@@ -84,7 +122,7 @@ describe("SleepLogPanel", () => {
     expect(screen.getByText("Created 051")).toBeVisible();
 
     fireEvent.click(screen.getByRole("button", { name: "Older nights" }));
-    expect(await screen.findByText("Nights 51-51 of 51")).toBeVisible();
+    expect(await screen.findByText("51–51 of 51 nights")).toBeVisible();
     expect(screen.getByText("Fri, Feb 20")).toBeVisible();
     expect(screen.queryByText("Thu, Jan 1")).not.toBeInTheDocument();
   });
@@ -93,30 +131,6 @@ describe("SleepLogPanel", () => {
   // "2026-10-25T14:00:00-04:00", and a time it could not read was reported
   // as "Waking has to come after falling asleep." under the other form.
   it("corrects a night with clock-time pickers and says what is wrong beside the form", async () => {
-    const stored = {
-      observationId: "observation_1",
-      startLocal: "2026-10-25T06:00:00-04:00",
-      endLocal: "2026-10-25T14:00:00-04:00",
-      startLabel: "Start",
-      endLabel: "End",
-      zoneId: "America/New_York",
-      classification: "principal",
-      effectiveStartLocal: "2026-10-25T06:00:00-04:00",
-      effectiveEndLocal: "2026-10-25T14:00:00-04:00",
-      effectiveStartLabel: "Effective start",
-      effectiveEndLabel: "Effective end",
-      effectiveClassification: "principal",
-      reviewToken: "synthetic-review-token",
-      needsReview: false,
-      sourceWindowLabel: "Synthetic source window",
-      activeEdits: [],
-      canUndo: false,
-      durationLabel: "8 hours",
-      suppressed: false,
-      sourceLabel: "Imported",
-      provenanceLabel: "file import / directly observed",
-      history: [],
-    };
     const correct = vi.fn(async (input: unknown) => {
       void input;
       return stored;
@@ -124,15 +138,7 @@ describe("SleepLogPanel", () => {
     (globalThis as { go?: unknown }).go = {
       main: {
         App: {
-          GetSleepLogPage: async () => ({
-            status: "ready",
-            empty: false,
-            message: "1 local sleep entry stored on this device.",
-            entries: [stored],
-            total: 1,
-            page: 0,
-            pageSize: 50,
-          }),
+          GetSleepLogPage: async () => oneNight(stored),
           CorrectSleepEntry: correct,
         },
       },
@@ -160,6 +166,34 @@ describe("SleepLogPanel", () => {
       startLocal: "2026-10-25T06:00:00-04:00",
       endLocal: "2026-10-25T13:00:00-04:00",
       zoneId: "America/New_York",
+    });
+  });
+
+  // It said to reload the log, and nothing on the page did that.
+  it("has a night's new times when it changed before a correction was saved", async () => {
+    let night = stored;
+    (globalThis as { go?: unknown }).go = {
+      main: {
+        App: {
+          GetSleepLogPage: async () => oneNight(night),
+          CorrectSleepEntry: async () => {
+            night = { ...stored, effectiveEndLocal: "2026-10-25T12:00:00-04:00" };
+            throw new Error("This night changed meanwhile. Open it again before you save.");
+          },
+        },
+      },
+    };
+
+    render(<SleepLogPanel />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Edit / }));
+    fireEvent.click(screen.getByRole("button", { name: "Save correction" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("This night changed meanwhile.");
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => {
+      fireEvent.click(screen.getByRole("button", { name: /^Edit / }));
+      const form = screen.getByRole("button", { name: "Save correction" }).closest("form")!;
+      expect(within(form).getByLabelText("Woke up")).toHaveValue("2026-10-25T12:00");
     });
   });
 
@@ -214,6 +248,8 @@ describe("SleepLogPanel", () => {
     render(<SleepLogPanel />);
 
     // Only the night with an edit to take back offers it.
+    for (const more of await screen.findAllByRole("button", { name: /^More about / }))
+      fireEvent.click(more);
     const undo = await screen.findByRole("button", { name: /^Undo the last edit to Sun, Mar 1/ });
     expect(screen.getAllByRole("button", { name: /^Undo the last edit/ })).toHaveLength(1);
 
@@ -293,19 +329,20 @@ describe("SleepLogPanel", () => {
     );
     expect(nights).toHaveLength(3);
     const [gone, kept, away] = nights as [HTMLElement, HTMLElement, HTMLElement];
-    expect(within(gone).getByText("Gone from Health Connect")).toBeVisible();
+    expect(within(gone).getByText(/gone from Health Connect$/)).toBeVisible();
     expect(
       within(gone).getByText(
         "Health Connect no longer has this night, so the forecast leaves it out. Edit it to count it again.",
       ),
     ).toBeVisible();
     // The owner's correction stands on it, so it counts and is not called excluded.
-    expect(within(kept).queryByText("Gone from Health Connect")).toBeNull();
+    expect(within(kept).queryByText(/gone from Health Connect$/)).toBeNull();
     expect(
       within(kept).getByText(
         "Health Connect no longer has this night. It still counts, because your correction stands.",
       ),
     ).toBeVisible();
+    fireEvent.click(within(away).getByRole("button", { name: /^More about / }));
     expect(within(away).getByText(/Recorded 6 hours ahead of home/)).toBeVisible();
     expect(within(away).queryByText(/Health Connect no longer has/)).toBeNull();
   });
