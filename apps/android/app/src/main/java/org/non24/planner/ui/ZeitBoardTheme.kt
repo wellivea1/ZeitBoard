@@ -47,7 +47,10 @@ internal data class AlmanacPalette(
     val danger: Color,
     val sage: Color,
     val sageSoft: Color,
+    /** Sleep that happened. */
     val sleepBlue: Color,
+    /** Sleep the forecast expects: the same two blues as in every chart on the computer. */
+    val sleepForecast: Color,
     val blueSoft: Color,
     val amber: Color,
     val amberSoft: Color,
@@ -68,6 +71,7 @@ internal val PaperPalette = AlmanacPalette(
     sage = Color(0xFF2B3D5E),
     sageSoft = Color(0xFFE8E2D4),
     sleepBlue = Color(0xFF2B3D5E),
+    sleepForecast = Color(0xFFBCC6DA),
     blueSoft = Color(0xFFE3E5EA),
     amber = Color(0xFF9A6A1F),
     amberSoft = Color(0xFFEFE3CC),
@@ -89,6 +93,7 @@ internal val InkPalette = AlmanacPalette(
     sage = Color(0xFF8EA4D8),
     sageSoft = Color(0xFF262831),
     sleepBlue = Color(0xFF8EA4D8),
+    sleepForecast = Color(0xFF3B4868),
     blueSoft = Color(0xFF1F2533),
     amber = Color(0xFFD0A04C),
     amberSoft = Color(0xFF2B2518),

@@ -248,6 +248,6 @@ internal fun dialCenter(
         DialCenter("AWAKE", shortDuration(since), "since " + clock(wake, use24HourTime))
     } else {
         val day = DateTimeFormatter.ofPattern("EEE", Locale.getDefault()).format(wake)
-        DialCenter("LAST WAKE RECORDED", shortDuration(since) + " ago", "$day " + clock(wake, use24HourTime))
+        DialCenter("LAST WAKE", shortDuration(since) + " ago", "$day " + clock(wake, use24HourTime))
     }
 }

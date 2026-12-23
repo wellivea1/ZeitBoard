@@ -1,5 +1,8 @@
 package org.non24.planner.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
@@ -22,7 +25,7 @@ import org.non24.planner.data.WakeAnswer
 import org.non24.planner.data.lengthWords
 
 // Two buttons for the night, on the device that lies by the bed (ADR-0080). One
-// of them is always the one wanted next, and it is the large one: before sleep
+// of them is always the one wanted next, and it is the filled one: before sleep
 // "I am going to sleep", and once that is marked "I woke up".
 
 @Composable
@@ -38,10 +41,10 @@ internal fun SleepTapsPanel(
     onRecord: (Instant, Instant, Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    RuledSection {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (question != null) {
             WakeQuestion(question, zone, use24HourTime, onRecord, onDismiss)
-            return@RuledSection
+            return@Column
         }
         if (mark != null) {
             Text(
@@ -49,12 +52,10 @@ internal fun SleepTapsPanel(
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 style = MaterialTheme.typography.bodyLarge,
             )
-            PrimaryButton("I woke up", onWake, Modifier.fillMaxWidth().heightIn(min = 60.dp))
-            SecondaryButton("I am still up", onStillUp, Modifier.fillMaxWidth())
-            return@RuledSection
+            SideBySide("I am still up", onStillUp, "I woke up", onWake, next = Next.RIGHT)
+            return@Column
         }
-        PrimaryButton("I am going to sleep", onSleep, Modifier.fillMaxWidth().heightIn(min = 60.dp))
-        SecondaryButton("I woke up", onWake, Modifier.fillMaxWidth())
+        SideBySide("I am going to sleep", onSleep, "I woke up", onWake, next = Next.LEFT)
         latest?.let {
             Text(
                 (if (it.nap) "Nap recorded: " else "Sleep recorded: ") + nightWords(it.start, it.end, zone.id, use24HourTime) +
@@ -66,6 +67,22 @@ internal fun SleepTapsPanel(
         }
     }
 }
+
+/**
+ * Two buttons on one line, sleep on the left and waking on the right, or one over
+ * the other where large text needs the room. The one wanted next is filled.
+ */
+@Composable
+private fun SideBySide(left: String, onLeft: () -> Unit, right: String, onRight: () -> Unit, next: Next) {
+    val buttons: @Composable (Modifier) -> Unit = { modifier ->
+        if (next == Next.LEFT) PrimaryButton(left, onLeft, modifier) else SecondaryButton(left, onLeft, modifier)
+        if (next == Next.RIGHT) PrimaryButton(right, onRight, modifier) else SecondaryButton(right, onRight, modifier)
+    }
+    if (largeText()) buttons(Modifier.fillMaxWidth().heightIn(min = 54.dp))
+    else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { buttons(Modifier.weight(1f).heightIn(min = 54.dp)) }
+}
+
+private enum class Next { LEFT, RIGHT }
 
 @Composable
 private fun WakeQuestion(

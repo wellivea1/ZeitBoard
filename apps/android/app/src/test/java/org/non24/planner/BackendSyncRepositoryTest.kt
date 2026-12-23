@@ -15,15 +15,18 @@ import org.non24.planner.data.BackendSyncClient
 import org.non24.planner.data.ServerCertificate
 import org.non24.planner.data.SyncServer
 import org.non24.planner.data.BackendSyncRepository
+import org.non24.planner.data.CompanionStatus
 import org.non24.planner.data.OutboxRecord
 import org.non24.planner.data.SYNC_BATCH_LIMIT
 import org.non24.planner.data.MAX_SYNC_BATCHES
+import org.non24.planner.data.StatusReporting
 import org.non24.planner.data.SyncContract
 import org.non24.planner.data.SyncConfig
 import org.non24.planner.data.SyncConfigStore
 import org.non24.planner.data.SyncOutboxStore
 import org.non24.planner.data.SyncState
 import org.non24.planner.data.SourceSyncRevision
+import org.non24.planner.data.parseSyncedStatus
 import org.non24.planner.data.sourceRevisionFromPayload
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -296,6 +299,31 @@ class BackendSyncRepositoryTest {
         config: SyncConfigStore = FakeConfigStore(SyncConfig("https://host.test", "token", zone, "synthetic-scope")),
         client: FakeClient = FakeClient(),
     ) = Triple(BackendSyncRepository(outbox, config, client, replica = FakeReplica()), outbox, client)
+
+    /** The switch changed only the next status, and links went on showing the one that stood. */
+    @Test
+    fun `sharing switched off reaches the status that stands, which keeps its end`() = runTest {
+        val now = Instant.parse("2026-11-14T12:00:00Z")
+        val standing = CompanionStatus("status-standing", StatusReporting.DO_NOT_DISTURB, now.minusSeconds(2220), now.plusSeconds(4980), shared = true, pending = false)
+        val outbox = FakeOutbox()
+        val replica = FakeReplica().apply { reportedStatus = standing }
+        val config = FakeConfigStore(SyncConfig("https://host.test", "token", zone, "synthetic-scope"))
+        val repository = BackendSyncRepository(outbox, config, FakeClient(), now = { now }, replica = replica)
+
+        assertEquals(true, repository.shareStatus(false).getOrThrow())
+        val record = outbox.pending(10).single()
+        val sent = parseSyncedStatus(record.recordId, Json.parseToJsonElement(record.payload).jsonObject, pending = true)
+        assertEquals(StatusReporting.DO_NOT_DISTURB, sent.status)
+        assertEquals(false, sent.shared)
+        assertEquals(standing.expiresAt, sent.expiresAt)
+        assertTrue(sent.reportedAt.isAfter(standing.reportedAt))
+
+        // Nothing is said when it is so already, or when nothing stands.
+        assertEquals(false, repository.shareStatus(true).getOrThrow())
+        replica.reportedStatus = standing.copy(expiresAt = now)
+        assertEquals(false, repository.shareStatus(false).getOrThrow())
+        assertEquals(1, outbox.pendingCount())
+    }
 
     @Test
     fun `local only mode is a supported state, not an error`() = runTest {

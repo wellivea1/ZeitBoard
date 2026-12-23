@@ -5,7 +5,9 @@ import android.database.sqlite.SQLiteDatabase
 import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 interface SyncReplicaStore {
     fun activateScope(scope: String)
@@ -123,7 +125,8 @@ class SQLiteSyncReplicaStore(private val database: () -> SQLiteDatabase) : SyncR
                 while (rows.moveToNext()) {
                     val payload = Json.parseToJsonElement(rows.getString(1)).jsonObject
                     val id = rows.getString(0)
-                    add(SyncedSleep(id, payload.instant("start_at"), payload.instant("end_at"), payload.string("zone_id"), id in corrected, id in removed))
+                    add(SyncedSleep(id, payload.instant("start_at"), payload.instant("end_at"), payload.string("zone_id"), id in corrected, id in removed,
+                        nap = payload["sleep"]?.jsonObject?.get("classification")?.jsonPrimitive?.contentOrNull == "nap"))
                 }
             }
         }

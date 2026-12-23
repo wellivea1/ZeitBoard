@@ -19,6 +19,7 @@ data class SyncedSleep(
     val id: String, val start: Instant, val end: Instant, val zoneId: String, val corrected: Boolean,
     /** Health Connect no longer has it (ADR-0072); it is kept and left out unless the owner corrected it. */
     val removed: Boolean = false,
+    val nap: Boolean = false,
 )
 data class ServerForecast(val sleep: TimeWindow, val waking: TimeWindow, val zoneId: String)
 data class CompanionProjection(
@@ -284,7 +285,7 @@ internal fun parseCompanion(json: JsonObject): CompanionProjection {
             val start = obj.instant("start_at"); val end = obj.instant("end_at")
             require(end.isAfter(start))
             SyncedSleep(obj.boundedString("row_id", 240), start, end, ZoneId.of(obj.string("zone_id")).id,
-                obj.getValue("corrected").jsonPrimitive.boolean)
+                obj.getValue("corrected").jsonPrimitive.boolean, nap = obj.string("classification") == "nap")
         },
         json.getValue("contains_synthetic_data").jsonPrimitive.boolean,
         wakingUntil,

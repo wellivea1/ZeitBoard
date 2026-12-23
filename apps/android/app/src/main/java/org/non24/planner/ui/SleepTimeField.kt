@@ -32,6 +32,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
@@ -110,6 +111,23 @@ internal fun nightWords(start: Instant, end: Instant, zoneId: String, use24HourT
     val wake = if (from.toLocalDate() == to.toLocalDate()) clock(to, use24HourTime) else formTimeWords(to, use24HourTime)
     return formTimeWords(from, use24HourTime) + " to " + wake
 }
+
+/** "3:20 – 10:56 PM", or "10:30 PM – 6:08 AM" when the halves of the day differ. */
+internal fun clockRange(start: Instant, end: Instant, zone: ZoneId, use24HourTime: Boolean): String {
+    val (from, to) = betweenClocks(start, end, zone, use24HourTime)
+    return "$from – $to"
+}
+
+/** The newest night in a few words: its hours, and its day unless it ended today. */
+internal fun latestNightWords(start: Instant, end: Instant, zone: ZoneId, now: Instant, use24HourTime: Boolean): String {
+    val ended = end.atZone(zone).toLocalDate()
+    val day = if (ended == now.atZone(zone).toLocalDate()) "" else DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault()).format(end.atZone(zone)) + ", "
+    return day + clockRange(start, end, zone, use24HourTime)
+}
+
+/** "December", or "December 2025" once it is another year's. */
+internal fun monthName(month: YearMonth, current: YearMonth, locale: Locale): String =
+    DateTimeFormatter.ofPattern(if (month.year == current.year) "LLLL" else "LLLL yyyy", locale).format(month)
 
 private fun utcMillis(date: LocalDate): Long = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 
