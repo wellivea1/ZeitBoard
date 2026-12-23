@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	calendarcore "non24.app/core/calendar"
 	"non24.app/core/civilfmt"
 	"non24.app/core/domain"
 	"non24.app/core/outlook"
@@ -34,6 +35,9 @@ type AssistantStatusDTO struct {
 	Configured bool   `json:"configured"`
 	Provider   string `json:"provider,omitempty"`
 	Model      string `json:"model,omitempty"`
+	// Reasoning is how hard the owner asked the model to think, or nothing when
+	// that is left to ZeitBoard.
+	Reasoning string `json:"reasoning,omitempty"`
 	// Auth is "chatgpt_plan" when the owner's ChatGPT plan pays for the
 	// answers (ADR-0066), and Problem what a sign-in still needs.
 	Auth    string `json:"auth,omitempty"`
@@ -45,6 +49,8 @@ type AssistantMessageInput struct {
 	Message string `json:"message"`
 	// Earlier are the last few exchanges still on screen, oldest first.
 	Earlier []AssistantExchangeInput `json:"earlier"`
+	// WordsOnly is an owner who wants no figures under an answer.
+	WordsOnly bool `json:"wordsOnly"`
 }
 
 // AssistantExchangeInput is one exchange: what the owner wrote, the answer, and
@@ -53,18 +59,30 @@ type AssistantExchangeInput struct {
 	Asked      string `json:"asked"`
 	Answered   string `json:"answered"`
 	ProposalID string `json:"proposalId"`
+	// Shown is what the reply gave to send back with it.
+	Shown string `json:"shown"`
 }
 
 type AssistantReplyDTO struct {
 	Available bool `json:"available"`
 	// Local is an answer from this computer's own records, which no server and
 	// no model was asked for.
-	Local      bool   `json:"local,omitempty"`
-	Result     string `json:"result"`
-	Answer     string `json:"answer"`
+	Local  bool   `json:"local,omitempty"`
+	Result string `json:"result"`
+	// Answer has an id in brackets where a name belongs, and Names what each is
+	// called.
+	Answer string            `json:"answer"`
+	Names  map[string]string `json:"names,omitempty"`
+	// Figures are drawn under the answer.
+	Figures []AssistantFigureDTO `json:"figures,omitempty"`
+	// Said and Shown are the answer and its figures as they go back with the
+	// next message: without a name.
+	Said       string `json:"said,omitempty"`
+	Shown      string `json:"shown,omitempty"`
 	Configured bool   `json:"configured"`
 	Provider   string `json:"provider,omitempty"`
 	Model      string `json:"model,omitempty"`
+	Reasoning  string `json:"reasoning,omitempty"`
 	Auth       string `json:"auth,omitempty"`
 	// Reason says why the provider gave no answer, when the owner can act on
 	// it: the plan's limit, a sign-in to renew.
@@ -77,6 +95,7 @@ type assistantBackendStatus struct {
 	Configured bool   `json:"configured"`
 	Provider   string `json:"provider"`
 	Model      string `json:"model,omitempty"`
+	Reasoning  string `json:"reasoning,omitempty"`
 	Auth       string `json:"auth,omitempty"`
 	Problem    string `json:"problem,omitempty"`
 }
@@ -90,13 +109,15 @@ type assistantMessageRequest struct {
 	SchemaVersion string                  `json:"schema_version"`
 	Message       string                  `json:"message"`
 	Earlier       []assistantExchange     `json:"earlier,omitempty"`
+	WordsOnly     bool                    `json:"words_only,omitempty"`
 	Context       assistantContextPayload `json:"context"`
 }
 
 type assistantExchange struct {
-	Asked      string `json:"asked"`
-	Answered   string `json:"answered"`
-	ProposalID string `json:"proposal_id,omitempty"`
+	Asked      string          `json:"asked"`
+	Answered   string          `json:"answered"`
+	ProposalID string          `json:"proposal_id,omitempty"`
+	Shown      json.RawMessage `json:"shown,omitempty"`
 }
 
 // maxAssistantExchanges is how many earlier exchanges the server accepts.
@@ -139,7 +160,9 @@ type assistantAvailabilityEntry struct {
 }
 
 type assistantFixedEventContext struct {
-	EventID string    `json:"event_id"`
+	EventID string `json:"event_id"`
+	// TaskID is the task whose accepted time it is, if it is one's.
+	TaskID  string    `json:"task_id,omitempty"`
 	StartAt time.Time `json:"start_at"`
 	EndAt   time.Time `json:"end_at"`
 	ZoneID  string    `json:"zone_id"`
@@ -157,6 +180,8 @@ type assistantMessageResponse struct {
 	Answer        string                     `json:"answer"`
 	Reason        string                     `json:"reason,omitempty"`
 	Proposals     []assistantProposalSummary `json:"proposals"`
+	Figures       []assistantFigure          `json:"figures"`
+	Shown         json.RawMessage            `json:"shown"`
 }
 
 type assistantProposalSummary struct {
@@ -188,6 +213,7 @@ func (a *App) GetAssistantStatus() (AssistantStatusDTO, error) {
 		Configured: response.Assistant.Configured,
 		Provider:   response.Assistant.Provider,
 		Model:      response.Assistant.Model,
+		Reasoning:  response.Assistant.Reasoning,
 		Auth:       response.Assistant.Auth,
 		Problem:    response.Assistant.Problem,
 	}, nil
@@ -215,7 +241,8 @@ func (a *App) SendAssistantMessage(input AssistantMessageInput) (AssistantReplyD
 		return AssistantReplyDTO{Available: true, Local: true, Result: "answer_only", Answer: answer, Proposals: []BackendProposalDTO{}}, err
 	}
 
-	ctx := a.applicationContext()
+	ctx, done := a.beginAssistantMessage()
+	defer done()
 	planning, err := a.assistantPlanningContext(ctx)
 	if err != nil {
 		return AssistantReplyDTO{}, err
@@ -225,22 +252,39 @@ func (a *App) SendAssistantMessage(input AssistantMessageInput) (AssistantReplyD
 	markMentioned(message, titles, reaching.shown(), reaching.contactRefs(), &planning)
 	client := a.newDesktopBackendClient(cfg, token).patient(assistantMessageTimeout)
 	var response assistantMessageResponse
-	request := assistantMessageRequest{SchemaVersion: "v1", Message: message, Context: planning}
+	request := assistantMessageRequest{SchemaVersion: "v1", Message: message, WordsOnly: input.WordsOnly, Context: planning}
 	for _, exchange := range input.Earlier[max(0, len(input.Earlier)-maxAssistantExchanges):] {
-		request.Earlier = append(request.Earlier, assistantExchange(exchange))
+		earlier := assistantExchange{Asked: exchange.Asked, Answered: exchange.Answered, ProposalID: exchange.ProposalID}
+		if json.Valid([]byte(exchange.Shown)) {
+			earlier.Shown = json.RawMessage(exchange.Shown)
+		}
+		request.Earlier = append(request.Earlier, earlier)
 	}
 	if err := client.postJSON(ctx, "/v1/assistant/message", request, &response); err != nil {
+		if stopped, ok := stoppedReply(err); ok {
+			return stopped, nil
+		}
 		a.recordBackendSyncError(cfg, err)
 		return AssistantReplyDTO{Available: false, Result: "unavailable", Answer: serverErrorWords(err), Proposals: []BackendProposalDTO{}}, nil
 	}
 
+	names := a.assistantNames(planning, titles, reaching)
+	figures, err := a.assistantFigures(ctx, response.Figures, reaching, planning.Now)
+	if err != nil {
+		return AssistantReplyDTO{}, err
+	}
 	reply := AssistantReplyDTO{
 		Available:  true,
 		Result:     response.Result,
 		Answer:     response.Answer,
+		Names:      names.in(response.Answer),
+		Figures:    figures,
+		Said:       names.said(response.Answer),
+		Shown:      string(response.Shown),
 		Configured: response.Backend.Configured,
 		Provider:   response.Backend.Provider,
 		Model:      response.Backend.Model,
+		Reasoning:  response.Backend.Reasoning,
 		Auth:       response.Backend.Auth,
 		Reason:     response.Reason,
 		Proposals:  []BackendProposalDTO{},
@@ -342,13 +386,17 @@ func addPlannedEvents(ctx context.Context, store *storage.Store, payload *assist
 	if err != nil {
 		return err
 	}
-	titles := make(map[string]string, len(titled))
+	titles, tasks := make(map[string]string, len(titled)), map[string]string{}
 	for _, event := range titled {
 		titles[event.EventID] = event.Title
+		if event.Ownership == calendarcore.OwnershipAppOwned {
+			tasks[event.EventID] = event.TaskID
+		}
 	}
 	for index, event := range fixedEvents {
 		payload.FixedEvents = append(payload.FixedEvents, assistantFixedEventContext{
 			EventID: fmt.Sprintf("event_%03d", index+1),
+			TaskID:  tasks[string(event.ID)],
 			StartAt: event.Interval.Start.UTC,
 			EndAt:   event.Interval.End.UTC,
 			ZoneID:  zoneOr(event.Interval.Start.ZoneID, payload.ZoneID),

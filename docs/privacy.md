@@ -441,10 +441,16 @@ assistant in to their ChatGPT plan from Settings › Sync. Requests then count a
 an API key.
 
 - **What is sent** is the same minimized, redacted planning context as with any provider. It holds
-  the message itself, windows, durations, counts and opaque ids, and marks the tasks whose titles
-  share words with the message (ADR-0077). Times are written on the clock the owner chose. It never
-  holds titles, notes, labels, doses, disruptions or sleep records. The owner's server answers a message it recognises as being about medication or
-  a disruption by itself, and no provider is asked.
+  the message itself, windows, durations, counts and opaque ids. It marks the tasks, events and people
+  whose names share words with the message (ADR-0077, ADR-0082). Times are written on the clock the
+  owner chose. It never holds titles, notes, labels, doses, disruptions or sleep records.
+- **Names stay on the owner's computer.** The model writes an id where a name belongs, and the
+  computer puts the name there.
+- **The last three exchanges** go along with a new message, for an hour, so that "the longer one"
+  makes sense. They are kept in the open window and nowhere else, and go back with ids, not names.
+- **Questions about medication and disruptions.** What was logged is answered on the owner's
+  computer, from its own records, and nothing is sent. What to take, change or avoid is refused by the
+  owner's server. No provider is asked either way.
 - **Whom it is tied to.** The requests reach OpenAI tied to the owner's ChatGPT account, not to an
   API organisation. ZeitBoard asks OpenAI to keep none of them (`store: false`).
   - OpenAI's Sign in with ChatGPT documentation states no retention or training terms for these

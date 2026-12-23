@@ -1031,7 +1031,7 @@ func backendProposalDTO(record backendProposalRecord, titles map[string]string) 
 	if err := json.Unmarshal(record.Payload, &payload); err != nil {
 		return dto
 	}
-	dto.Answer = payload.Answer
+	dto.Answer = plainAnswer(payload.Answer, titles)
 	if len(payload.ScheduleProposals.Proposals) == 0 {
 		return dto
 	}

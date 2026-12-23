@@ -42,6 +42,9 @@ type chatGPTFinishRequest struct {
 
 type chatGPTModelRequest struct {
 	Model string `json:"model"`
+	// Reasoning is one of the model's levels, or nothing to leave it to
+	// ZeitBoard.
+	Reasoning string `json:"reasoning"`
 }
 
 const maxChatGPTBodyBytes = 16 * 1024
@@ -118,7 +121,7 @@ func (s *Server) handleChatGPTModel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	device := deviceFromContext(r.Context())
-	if _, err := s.chatgpt.ChooseModel(r.Context(), device.ID, req.Model); err != nil {
+	if _, err := s.chatgpt.Choose(r.Context(), device.ID, req.Model, req.Reasoning); err != nil {
 		writeChatGPTError(w, err)
 		return
 	}

@@ -4392,6 +4392,72 @@ server. The phone's own reader took the same download. Nothing ran on a phone.
 **Automated, all passing.** Core, the server, the desktop (308 tests) and its tools; the window (751
 tests), lint, formatting and types.
 
+## The assistant with a real model, and what it can show — 2026-12-23
+
+The owner signed a throwaway server in to their own ChatGPT plan. The assistant was asked the
+evaluation's questions as a made-up person, and every answer was read. No record of the owner's was
+used. Then the assistant was changed, by what the answers showed and by what the owner asked for on
+watching them (ADR-0082, ADR-0083), and asked again.
+
+**The first answers.** GPT-6.2-Sol at OpenAI's default level, 64 questions, 3.1 seconds for the middle
+one. Its facts, days and times were right, through the clock change, the year's end, Tokyo, Spanish,
+typing errors and a long dictated message. Every suggested time could be accepted. Eleven faults were
+found, and are fixed:
+
+- It gave treatment advice on bright light. That is refused now, as medicines are.
+- It forgot its own question, and could not tell which event or person was named.
+- Dose questions got "Medication 2 has set times". This computer answers them, by name.
+- Times were written as no one says them, and the fit rating was given as how sure it was.
+- "A few hours ago" was said of records five days old, and in the first week it did not say that a
+  forecast needs seven nights.
+- It implied that it could set reminders.
+- The panel's card still read "accepted" after an undo.
+- The forecast's last waking stretch ran for about 16 hours, for the planner, the phone and visitors.
+
+**Found while it was being built.**
+
+- A drawing with no words was taken for no answer and thrown away: 6 of the first 15.
+- "Until 3:10 PM" was said of someone who answers until four, because the facts stop after three days.
+- A smaller model said that a task in the calendar had no time, which stood in another list.
+- A smaller model's words offered tomorrow at 8 PM beside a card for that same afternoon.
+- The server always took the earliest time that fits, against a later one the model had a reason for.
+
+**Models and levels compared**, on the version just before the last: 29 questions for each pair, nine
+of them about figures. An answer counts when nothing in it is wrong and it answers the question.
+
+| Model and level | Answers right | Figures right | Middle time | Longest |
+|---|---:|---:|---:|---:|
+| GPT-6.2-Sol, low | 20 of 20 | 9 of 9 | 5 s | 11 s |
+| GPT-6.2-Sol, medium | 20 of 20 | 9 of 9 | 5 s | 11 s |
+| GPT-6.2-Sol, high | 6 of 6 | 9 of 9 | 10 s | 15 s |
+| GPT-6.2-Sol, max | 6 of 6 | not asked | 67 s | 192 s |
+| GPT-6.3-Astra, low | 20 of 20 | 9 of 9 | 6 s | 15 s |
+| GPT-6.1 Terra, low | 20 of 20 | 9 of 9 | 3 s | 36 s |
+| GPT-6-Luna, medium | 15 of 20 | 8 of 9 | 3 s | 8 s |
+| GPT-6-Luna, low | 14 of 20 | 7 of 9 | 3 s | 10 s |
+
+**The drawings.** Fifteen were asked for, looked at in the panel in a light and a dark look, and asked
+for again after each change to the instructions. All fifteen of the last set can be told for what they
+are, and no label runs into a line.
+
+**The last run**, of all 86 questions, with GPT-6.2-Sol at `low`, the finished version and the forecast
+of ADR-0084: 3.5 seconds for the middle one and 11 for the longest. 85 answers were right. The other told
+someone who uses the 24-hour clock "between 4:05 and 5:55 AM": every fact said 04:05, and the examples in
+the instructions "9:30 PM". The examples follow the owner's clock now. That question and ten more were
+asked again after the last changes, and all eleven were right.
+
+**In the window**, on the made-up profile:
+
+- A clock of the day was drawn, and "Now the same for Friday" drew the next one.
+- At `max` the panel said that higher levels take longer. Stop ended it, and nothing was changed.
+- The level chosen in the panel was the one shown in Settings › Sync, and the other way round.
+- With figures off, "Show me my next three days" was answered in headings and lists.
+- Found and fixed there: the "?" of the panel opened below the screen; lines that a model drew over a
+  clock ran through its hours; "6 PM" ran into the rim of a 24-hour dial; a day's strip judged what was
+  left of today against the whole day; Plan offered "more suggestions (0 waiting)".
+
+About 750 questions of the owner's plan were used in all, the comparison included.
+
 ## The forecast on the owner's own nights — 2026-12-23
 
 The owner pointed to their sleep history: Fitbit exports from October 2021 to April 2024 and

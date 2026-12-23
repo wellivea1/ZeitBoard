@@ -72,8 +72,8 @@ func TestAssistantSnapshotReachesTheModelAsEnumsIdsAndCivilTime(t *testing.T) {
 	}
 	for _, required := range []string{
 		`"snapshot"`, `"presence":"awake"`, `"freshness":"current"`, `"sleep_likely_begins"`, `"waking_likely"`,
-		`"later_each_day_minutes":50`, `"timeline"`, `"people"`, `"person":"contact_01"`, `"suggested_times_waiting"`,
-		`"task_unplaced_01"`, `"task_conflicts":1`, `"needs_review":true`, `Thu Mar 5, 6:00 PM to 6:45 PM`,
+		`"later_each_day_minutes":50`, `"timeline"`, `"people"`, `"person":"contact_01"`,
+		`"suggested_time":"Thu Mar 5, 3:00 PM to 3:30 PM"`, `"task_conflicts":1`, `"needs_review":true`, `Thu Mar 5, 6:00 PM to 6:45 PM`,
 	} {
 		if !bytes.Contains(captured, []byte(required)) {
 			t.Fatalf("model context omitted %s: %s", required, captured)
@@ -107,7 +107,7 @@ func TestSnapshotSanitizingDropsWhatAModelMustNotRead(t *testing.T) {
 		t.Fatalf("sanitized snapshot kept unreadable text: %s", encoded)
 	}
 	if out.Rhythm.Presence != "unknown" || out.Rhythm.Status != "unavailable" || out.Rhythm.LaterEachDayMinutes != nil ||
-		len(out.Timeline) != 1 || len(out.People) != 1 || len(out.Suggested) != 0 || len(out.WithoutATime) != 0 {
+		len(out.Timeline) != 1 || len(out.People) != 1 {
 		t.Fatalf("sanitized snapshot = %s", encoded)
 	}
 
@@ -134,7 +134,7 @@ func TestSnapshotSanitizingDropsWhatAModelMustNotRead(t *testing.T) {
 		t.Fatal("no snapshot became one")
 	}
 	compact := sanitizeSnapshot(planningSnapshot(), nil, fixedNow(), ownerTimes{zoneID: "America/New_York"}, true)
-	if len(compact.People) > 2 || len(compact.Suggested) > 2 {
+	if len(compact.People) > 2 {
 		t.Fatalf("compact snapshot kept too much: %+v", compact)
 	}
 }
@@ -195,5 +195,63 @@ func TestAChatSnapshotCannotCarryHealthOrSleepSections(t *testing.T) {
 		if err := decoder.Decode(&request); err == nil {
 			t.Fatalf("a chat snapshot carrying %s was accepted", section)
 		}
+	}
+}
+
+// The snapshot stops after three days. What runs up to its end was cut there, and
+// a model took the cut for someone's closing time.
+func TestAStretchCutByTheSnapshotsEndIsOpen(t *testing.T) {
+	planning := planningContext()
+	planning.Snapshot = planningSnapshot()
+	end := planning.Snapshot.Plans.ReachableHours[0].End
+	planning.Snapshot.Plans.Horizon = &SnapshotRange{Start: planning.Now, End: end}
+	told, err := buildRedactedContext(planning, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"can_be_reached":"Thu Mar 5, 9:00 AM to 5:00 PM or later"`, `"when":"Thu Mar 5, 9:00 AM to 6:00 PM"`} {
+		if !bytes.Contains(told, []byte(want)) {
+			t.Errorf("the model was not told %s: %s", want, told)
+		}
+	}
+}
+
+// All there is to know of a task is in one place. With its time in another list,
+// by its id, a model said that a task in the calendar had none.
+func TestATaskSaysWhereItStands(t *testing.T) {
+	planning := planningContext()
+	planning.Snapshot = planningSnapshot()
+	at := func(hour int) time.Time { return time.Date(2026, 3, 9, hour, 0, 0, 0, time.UTC) }
+	planning.Tasks = nil
+	for _, id := range []string{"task_planned", "task_flexible_01", "task_unplaced_01", "task_odd_reason", "task_plain"} {
+		planning.Tasks = append(planning.Tasks, TaskContext{TaskID: id, DurationMinutes: 30})
+	}
+	// An accepted time days past the snapshot's three is still its task's.
+	planning.FixedEvents = []FixedEventContext{{EventID: "event_001", TaskID: "task_planned", StartAt: at(20), EndAt: at(21), ZoneID: "America/New_York"}, {EventID: "event_002", StartAt: at(22), EndAt: at(23)}}
+	planning.Snapshot.Plans.Unplaced = append(planning.Snapshot.Plans.Unplaced, SnapshotUnplaced{TaskID: "task_odd_reason", Reason: "CANARY"})
+	encoded, err := buildRedactedContext(planning, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var told struct {
+		Tasks  []redactedTask  `json:"tasks"`
+		Events []redactedEvent `json:"events"`
+	}
+	if err := json.Unmarshal(encoded, &told); err != nil {
+		t.Fatal(err)
+	}
+	for index, want := range []redactedTask{
+		{TaskID: "task_planned", TakesMinutes: 30, Planned: "Mon Mar 9, 4:00 PM to 5:00 PM EDT"},
+		{TaskID: "task_flexible_01", TakesMinutes: 30, Suggested: "Thu Mar 5, 3:00 PM to 3:30 PM"},
+		{TaskID: "task_unplaced_01", TakesMinutes: 30, NoTimeBecause: "no_available_interval"},
+		{TaskID: "task_odd_reason", TakesMinutes: 30},
+		{TaskID: "task_plain", TakesMinutes: 30},
+	} {
+		if told.Tasks[index] != want {
+			t.Errorf("told %+v, want %+v", told.Tasks[index], want)
+		}
+	}
+	if len(told.Events) != 2 || told.Events[0].TimeOfTask != "task_planned" || told.Events[1].TimeOfTask != "" {
+		t.Errorf("events %+v", told.Events)
 	}
 }

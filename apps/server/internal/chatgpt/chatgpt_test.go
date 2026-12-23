@@ -5,11 +5,13 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
+	"encoding/json"
 	"errors"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -65,13 +67,13 @@ func problemOf(err error) chatgpt.Problem {
 	return ""
 }
 
-// A first sign-in registers a client, names ZeitBoard and this server's host,
-// and keeps a connection that shares the plan, with the plan's first model.
-// saying is a conversation of one message.
-func saying(text string) []map[string]string {
-	return []map[string]string{{"role": "user", "content": text}}
+// asking is a request with a conversation of one message.
+func asking(text string) chatgpt.Ask {
+	return chatgpt.Ask{Instructions: "Synthetic instructions.", Conversation: []map[string]string{{"role": "user", "content": text}}}
 }
 
+// A first sign-in registers a client, names ZeitBoard and this server's host,
+// and keeps a connection that shares the plan, with the plan's first model.
 func TestASignInKeepsAConnectionThatSharesThePlan(t *testing.T) {
 	fake := chatgpttest.New(t)
 	path := filepath.Join(t.TempDir(), "zeitboardd.db")
@@ -150,7 +152,7 @@ func TestRespondStreamsTheModelsText(t *testing.T) {
 	if _, _, err := signIn(t, account, fake); err != nil {
 		t.Fatal(err)
 	}
-	text, err := account.Respond(ctx, "Synthetic instructions.", saying("Synthetic question."))
+	text, err := account.Respond(ctx, asking("Synthetic question."))
 	if err != nil || text != fake.Reply {
 		t.Fatalf("answered %q, %v", text, err)
 	}
@@ -186,7 +188,7 @@ func TestARefreshRotatesTheTokenOnce(t *testing.T) {
 		wait.Add(1)
 		go func() {
 			defer wait.Done()
-			if _, err := account.Respond(ctx, "i", saying("q")); err != nil {
+			if _, err := account.Respond(ctx, asking("q")); err != nil {
 				failures <- err
 			}
 		}()
@@ -219,7 +221,7 @@ func TestASpentRefreshTokenEndsTheSignIn(t *testing.T) {
 	fake.Lock()
 	fake.RefuseRefresh = "refresh_token_invalidated"
 	fake.Unlock()
-	if _, err := account.Respond(ctx, "i", saying("q")); problemOf(err) != chatgpt.SignInEnded {
+	if _, err := account.Respond(ctx, asking("q")); problemOf(err) != chatgpt.SignInEnded {
 		t.Fatalf("a spent token answered %v", err)
 	}
 	if status := account.Status(); status.State != chatgpt.Ended || status.Email != "owner@example.com" || status.Problem != chatgpt.SignInEnded {
@@ -386,7 +388,7 @@ func TestDisconnectingWithdrawsTheGrant(t *testing.T) {
 		t.Fatal(err)
 	}
 	fake.ExpireAccess()
-	if _, err := account.Respond(ctx, "i", saying("q")); err != nil {
+	if _, err := account.Respond(ctx, asking("q")); err != nil {
 		t.Fatalf("a refused access token was not renewed: %v", err)
 	}
 	refresh := fake.RefreshToken()
@@ -403,7 +405,7 @@ func TestDisconnectingWithdrawsTheGrant(t *testing.T) {
 	if status := account.Status(); status.State != chatgpt.Disconnected || status.Email != "" {
 		t.Errorf("after disconnecting: %+v", status)
 	}
-	if _, err := account.Respond(ctx, "i", saying("q")); problemOf(err) != chatgpt.SignInEnded {
+	if _, err := account.Respond(ctx, asking("q")); problemOf(err) != chatgpt.SignInEnded {
 		t.Errorf("a disconnected account answered %v", err)
 	}
 	begun, _ := account.BeginSignIn(ctx, redirect)
@@ -444,7 +446,7 @@ func TestAFailedAnswerSaysWhy(t *testing.T) {
 			fake.Lock()
 			fake.Status, fake.Body, fake.Stream = tc.status, tc.body, tc.stream
 			fake.Unlock()
-			text, err := account.Respond(ctx, "i", saying("q"))
+			text, err := account.Respond(ctx, asking("q"))
 			if problemOf(err) != tc.want || text != "" {
 				t.Fatalf("answered %q, %v", text, err)
 			}
@@ -469,16 +471,84 @@ func TestOnlyAListedModelCanBeChosen(t *testing.T) {
 	if err != nil || len(models) != 2 || models[0].Slug != "synthetic-fast" || models[1].DisplayName != "Synthetic Deep" {
 		t.Fatalf("listed %+v, %v", models, err)
 	}
-	if status, err := account.ChooseModel(ctx, "d", "synthetic-deep"); err != nil || status.Model != "synthetic-deep" {
+	if status, err := account.Choose(ctx, "d", "synthetic-deep", ""); err != nil || status.Model != "synthetic-deep" {
 		t.Fatalf("chose %+v, %v", status, err)
 	}
 	for _, unlisted := range []string{"synthetic-hidden", "synthetic-unknown", ""} {
-		if _, err := account.ChooseModel(ctx, "d", unlisted); problemOf(err) != chatgpt.ModelUnavailable {
+		if _, err := account.Choose(ctx, "d", unlisted, ""); problemOf(err) != chatgpt.ModelUnavailable {
 			t.Errorf("%q chosen as %v", unlisted, err)
 		}
 	}
 	if account.Status().Model != "synthetic-deep" {
 		t.Errorf("model %q", account.Status().Model)
+	}
+}
+
+// How hard a model thinks is the owner's to choose, among the levels a request
+// may name; left alone, it is what the assistant asks for. A level the model has
+// lost since is dropped rather than its answer.
+func TestTheOwnersLevelOfReasoningIsAskedFor(t *testing.T) {
+	fake := chatgpttest.New(t)
+	account, _ := open(t, ":memory:", fake, chatgpt.Options{})
+	if _, _, err := signIn(t, account, fake); err != nil {
+		t.Fatal(err)
+	}
+	models, err := account.Models(ctx)
+	if err != nil || !slices.Equal(models[0].Reasoning, []string{"low", "medium"}) || !slices.Equal(models[1].Reasoning, []string{"low", "medium", "high", "xhigh", "max"}) {
+		t.Fatalf("levels %+v, %v", models, err)
+	}
+	asked := func(ask chatgpt.Ask) (any, any) {
+		t.Helper()
+		if _, err := account.Respond(ctx, ask); err != nil {
+			t.Fatal(err)
+		}
+		fake.Lock()
+		defer fake.Unlock()
+		return fake.LastResponse["reasoning"], fake.LastResponse["text"]
+	}
+	effort := func(value any) any {
+		if fields, ok := value.(map[string]any); ok {
+			return fields["effort"]
+		}
+		return nil
+	}
+	ask := asking("q")
+	if level, format := asked(ask); level != nil || format != nil {
+		t.Errorf("nothing was asked for, and %v and %v were sent", level, format)
+	}
+	ask.Reasoning, ask.Schema = "low", json.RawMessage(`{"type":"object"}`)
+	level, format := asked(ask)
+	if effort(level) != "low" {
+		t.Errorf("left to ZeitBoard it asked for %v", level)
+	}
+	if fields, _ := format.(map[string]any)["format"].(map[string]any); fields["type"] != "json_schema" || fields["strict"] != true || fields["schema"] == nil {
+		t.Errorf("the reply's shape was sent as %v", format)
+	}
+	if status, err := account.Choose(ctx, "d", "synthetic-deep", "xhigh"); err != nil || status.Reasoning != "xhigh" {
+		t.Fatalf("chose %+v, %v", status, err)
+	}
+	if level, _ := asked(ask); effort(level) != "xhigh" {
+		t.Errorf("the owner's level was sent as %v", level)
+	}
+
+	// The level is refused, and only the level.
+	fake.Lock()
+	fake.RefuseReasoning = true
+	calls := fake.ResponseCalls
+	fake.Unlock()
+	if level, format := asked(ask); level != nil || format == nil {
+		t.Errorf("after a refusal of the level it sent %v and %v", level, format)
+	}
+	if fake.ResponseCalls != calls+2 {
+		t.Errorf("a refused level took %d requests", fake.ResponseCalls-calls)
+	}
+
+	// A model without the level leaves it to ZeitBoard, as does "ultra", which a
+	// request may not name.
+	for _, choice := range [][2]string{{"synthetic-fast", "xhigh"}, {"synthetic-deep", "ultra"}} {
+		if status, err := account.Choose(ctx, "d", choice[0], choice[1]); err != nil || status.Model != choice[0] || status.Reasoning != "" {
+			t.Errorf("%v chose %+v, %v", choice, status, err)
+		}
 	}
 }
 
@@ -494,7 +564,7 @@ func TestAPlanWithdrawnOnARefreshAsksForConsentAgain(t *testing.T) {
 	fake.Lock()
 	fake.RefreshScope = "openid profile email offline_access"
 	fake.Unlock()
-	if _, err := account.Respond(ctx, "i", saying("q")); problemOf(err) != chatgpt.PlanNotShared {
+	if _, err := account.Respond(ctx, asking("q")); problemOf(err) != chatgpt.PlanNotShared {
 		t.Fatalf("a plan withdrawn answered %v", err)
 	}
 	if fake.RefreshToken() != "" {
@@ -537,7 +607,7 @@ func TestARefusalInTheStreamEndsTheSignInToo(t *testing.T) {
 			fake.Lock()
 			fake.Status, fake.Body, fake.Stream = tc.status, tc.body, tc.stream
 			fake.Unlock()
-			if _, err := account.Respond(ctx, "i", saying("q")); problemOf(err) != tc.want {
+			if _, err := account.Respond(ctx, asking("q")); problemOf(err) != tc.want {
 				t.Fatalf("answered %v", err)
 			}
 			if status := account.Status(); status.State != chatgpt.Ended || status.Problem != tc.want {
@@ -569,7 +639,7 @@ func TestARefreshThatKeepsItsTokenCarriesOn(t *testing.T) {
 	fake.KeepRefreshToken = true
 	fake.Unlock()
 	for range 2 {
-		if _, err := account.Respond(ctx, "i", saying("q")); err != nil {
+		if _, err := account.Respond(ctx, asking("q")); err != nil {
 			t.Fatalf("a refresh that kept its token answered %v", err)
 		}
 	}

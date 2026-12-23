@@ -28,9 +28,10 @@ const (
 	// sign-in route: the discovery document, the exchange, the keys and the
 	// models, each up to fifteen seconds, and withdrawing an earlier grant.
 	chatGPTServerTimeout = 130 * time.Second
-	// assistantMessageTimeout outlasts the 150 seconds the server allows an
-	// assistant message, two model calls that may think before answering.
-	assistantMessageTimeout = 160 * time.Second
+	// assistantMessageTimeout outlasts the six minutes the server allows an
+	// assistant message, for a model asked to think as hard as it can. The owner
+	// can stop one sooner.
+	assistantMessageTimeout = 6*time.Minute + 20*time.Second
 )
 
 // AssistantConnectionDTO is where the assistant's ChatGPT sign-in stands, as
@@ -44,8 +45,11 @@ type AssistantConnectionDTO struct {
 	State   string `json:"state,omitempty"`
 	Email   string `json:"email,omitempty"`
 	Model   string `json:"model,omitempty"`
-	Problem string `json:"problem,omitempty"`
-	Message string `json:"message,omitempty"`
+	// Reasoning is how hard the owner asked the model to think, or nothing when
+	// that is left to ZeitBoard.
+	Reasoning string `json:"reasoning,omitempty"`
+	Problem   string `json:"problem,omitempty"`
+	Message   string `json:"message,omitempty"`
 	// Revoked answers a disconnection: false when ChatGPT did not confirm it
 	// withdrew the grant.
 	Revoked *bool `json:"revoked,omitempty"`
@@ -54,21 +58,27 @@ type AssistantConnectionDTO struct {
 type AssistantModelDTO struct {
 	Slug        string `json:"slug"`
 	DisplayName string `json:"displayName"`
+	// Reasoning are the levels it can be asked to think at, least first.
+	Reasoning []string `json:"reasoning"`
 }
 
 type AssistantModelInput struct {
 	Model string `json:"model"`
+	// Reasoning is one of the model's levels, or nothing to leave it to
+	// ZeitBoard.
+	Reasoning string `json:"reasoning"`
 }
 
 type chatGPTStatusResponse struct {
 	SchemaVersion string `json:"schema_version"`
 	ChatGPT       struct {
-		Offered  bool   `json:"offered"`
-		State    string `json:"state"`
-		Email    string `json:"email,omitempty"`
-		Model    string `json:"model,omitempty"`
-		Problem  string `json:"problem,omitempty"`
-		UsageURL string `json:"usageUrl"`
+		Offered   bool   `json:"offered"`
+		State     string `json:"state"`
+		Email     string `json:"email,omitempty"`
+		Model     string `json:"model,omitempty"`
+		Reasoning string `json:"reasoning,omitempty"`
+		Problem   string `json:"problem,omitempty"`
+		UsageURL  string `json:"usageUrl"`
 	} `json:"chatgpt"`
 	Revoked *bool `json:"revoked,omitempty"`
 }
@@ -77,7 +87,7 @@ func connectionDTO(response chatGPTStatusResponse) AssistantConnectionDTO {
 	status := response.ChatGPT
 	return AssistantConnectionDTO{
 		Reachable: true, Offered: status.Offered, State: status.State, Email: status.Email,
-		Model: status.Model, Problem: status.Problem, Revoked: response.Revoked,
+		Model: status.Model, Reasoning: status.Reasoning, Problem: status.Problem, Revoked: response.Revoked,
 	}
 }
 
@@ -212,13 +222,14 @@ func (a *App) ListAssistantModels() ([]AssistantModelDTO, error) {
 	return response.Models, nil
 }
 
-// ChooseAssistantModel sets the model the assistant asks.
+// ChooseAssistantModel sets the model the assistant asks, and how hard it
+// thinks.
 func (a *App) ChooseAssistantModel(input AssistantModelInput) (AssistantConnectionDTO, error) {
 	model := strings.TrimSpace(input.Model)
-	if model == "" || len(model) > 200 {
+	if model == "" || len(model) > 200 || len(input.Reasoning) > 20 {
 		return AssistantConnectionDTO{}, errors.New("Choose one of your plan's models.")
 	}
-	return a.chatGPTChange(http.MethodPut, "/v1/assistant/chatgpt/model", map[string]string{"model": model})
+	return a.chatGPTChange(http.MethodPut, "/v1/assistant/chatgpt/model", map[string]string{"model": model, "reasoning": input.Reasoning})
 }
 
 // DisconnectChatGPT withdraws the assistant's ChatGPT sign-in.

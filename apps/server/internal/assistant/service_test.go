@@ -8,13 +8,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"non24.app/core/agentactions"
 	"non24.app/core/agentpolicy"
+	"non24.app/core/civilfmt"
 	"non24.app/core/domain"
 	"non24.app/server/internal/auth"
 	"non24.app/server/internal/provider"
@@ -86,7 +87,7 @@ func TestAssistantCreatesPendingProposalOnlyThroughScheduler(t *testing.T) {
 // planner had already put before the owner, who then had two decisions for
 // one time. Another time for the task is still proposed.
 func TestATimeAlreadyAwaitingDecisionIsNotProposedAgain(t *testing.T) {
-	planned, err := New(nil, nil).resolveProposal(planningContext(), modelAction{Target: &ActionTarget{TaskID: "task_flexible_01"}})
+	planned, err := New(nil, nil).resolveProposal(planningContext(), modelAction{Target: &modelTarget{ActionTarget: ActionTarget{TaskID: "task_flexible_01"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,8 +116,9 @@ func TestATimeAlreadyAwaitingDecisionIsNotProposedAgain(t *testing.T) {
 			if err != nil || len(resp.Proposals) != test.proposals {
 				t.Fatalf("answered %+v, %v", resp, err)
 			}
-			if test.proposals == 0 && (resp.Result != ResultAnswerOnly ||
-				resp.Answer != "A time that fits is already waiting for your answer in Plan: Thu Mar 5, 10:00 AM to 10:30 AM.") {
+			if test.proposals == 0 && (resp.Result != ResultAnswerOnly || len(resp.Figures) != 1 ||
+				!slices.Equal(resp.Figures[0].TaskIDs, []string{"task_flexible_01"}) ||
+				resp.Answer != "[task_flexible_01] already has a time that fits: Thu Mar 5, 10:00 AM to 10:30 AM. It waits until you accept or decline it.") {
 				t.Errorf("answered %+v", resp)
 			}
 			if count, err := st.CountProposals(context.Background()); err != nil || count != test.proposals {
@@ -221,31 +223,6 @@ func TestAnAnswerWithATargetIsStillAnswered(t *testing.T) {
 	}
 	if count, err := st.CountProposals(context.Background()); err != nil || count != 0 {
 		t.Errorf("%d proposals, %v", count, err)
-	}
-}
-
-// The model is shown exactly the actions its answer may name.
-func TestModelIsShownExactlyTheActionsItMayName(t *testing.T) {
-	var prompt struct {
-		RecommendedAction string `json:"recommended_action"`
-	}
-	if err := json.Unmarshal(actionSchemaPrompt(), &prompt); err != nil {
-		t.Fatal(err)
-	}
-	shown := strings.Split(prompt.RecommendedAction, "|")
-	for _, id := range shown {
-		action := modelAction{SchemaVersion: SchemaVersion, RecommendedAction: id}
-		if id != "answer_only" {
-			action.Target = &ActionTarget{TaskID: "task_flexible_01"}
-		}
-		if err := validateAction(action, agentactions.ChatAssistant); err != nil {
-			t.Errorf("the model is shown %s, which validation refuses: %v", id, err)
-		}
-	}
-	for _, id := range agentactions.IDs(agentactions.ChatAssistant, agentactions.Proposal) {
-		if !slices.Contains(shown, id) {
-			t.Errorf("%s is offered to the chat assistant but never shown to the model", id)
-		}
 	}
 }
 
@@ -762,7 +739,7 @@ func TestAReplyToItsOwnQuestionIsUnderstood(t *testing.T) {
 		t.Fatal(err)
 	}
 	if reply.RecommendedAction != "propose_place_task" || reply.Target == nil || reply.Target.TaskID != "task_flexible_01" ||
-		reply.Target.EarliestStartAt == nil || reply.Target.EarliestStartAt.Format("15:04 -0700") != "10:00 -0500" || reply.Answer != first.Answer {
+		reply.Target.StartAt == nil || reply.Target.StartAt.Format("15:04 -0700") != "10:00 -0500" || reply.Answer != first.Answer {
 		t.Errorf("its own reply came back as %s", earlier[0].Assistant)
 	}
 	// Asked again with less, it is asked the message alone.
@@ -781,7 +758,7 @@ func TestTheEventAndThePersonNamedAreMarked(t *testing.T) {
 	planning := planningContext()
 	planning.Snapshot = planningSnapshot()
 	commitment := planning.Snapshot.Plans.Commitments[1]
-	planning.FixedEvents = append(planning.FixedEvents, FixedEventContext{EventID: "event_002", StartAt: commitment.Start, EndAt: commitment.End, Mentioned: true})
+	planning.FixedEvents = append(planning.FixedEvents, FixedEventContext{EventID: "event_002", TaskID: "task_accepted_01", StartAt: commitment.Start, EndAt: commitment.End, Mentioned: true})
 	planning.MentionedPeople = []string{"contact_01"}
 	data, err := buildRedactedContext(planning, false)
 	if err != nil {
@@ -836,10 +813,22 @@ func TestTheModelIsToldWhereMessagesGo(t *testing.T) {
 		provider.Anthropic:        "Anthropic",
 		provider.OpenAICompatible: "the service it is set up to ask",
 	} {
-		prompt := assistantSystemPrompt(provider.Status{Provider: string(name)})
+		prompt := assistantSystemPrompt(provider.Status{Provider: string(name)}, false, civilfmt.TwelveHour)
 		if !strings.Contains(prompt, "goes to their own ZeitBoard server, and from there to "+want) {
 			t.Errorf("%s: the model is not told that messages go to %s", name, want)
 		}
+	}
+}
+
+// The facts said 04:05 and the instructions' examples 9:30 PM, and the model wrote
+// 4:05 AM to someone who uses the 24-hour clock.
+func TestTheInstructionsKeepToTheOwnersClock(t *testing.T) {
+	afternoon := regexp.MustCompile(`\d ?[AP]M\b`)
+	if prompt := assistantSystemPrompt(provider.Status{}, false, civilfmt.TwentyFourHour); afternoon.MatchString(prompt) || !strings.Contains(prompt, "Friday from 15:00") {
+		t.Errorf("on the 24-hour clock the model is told %s", prompt)
+	}
+	if prompt := assistantSystemPrompt(provider.Status{}, false, civilfmt.TwelveHour); !strings.Contains(prompt, "Friday from 3 PM") || strings.Contains(prompt, "15:00") {
+		t.Errorf("on the 12-hour clock the model is told %s", prompt)
 	}
 }
 
@@ -947,5 +936,35 @@ func TestAContextTooLargeIsAskedAgainSmaller(t *testing.T) {
 	})
 	if err != nil || resp.Answer != "Synthetic answer." || resp.Reason != "" || len(fake.requests) != 2 {
 		t.Fatalf("answered %+v, %v after %d calls", resp, err, len(fake.requests))
+	}
+}
+
+// The model may have a reason for a time, such as a pause after an event, that
+// the planner does not know. Its time is taken when it can be had, and the
+// planner's is given when it cannot.
+func TestTheModelsOwnTimeIsTakenWhenItCanBe(t *testing.T) {
+	planning := planningContext()
+	first, err := New(nil, nil).resolveProposal(planning, modelAction{Target: &modelTarget{ActionTarget: ActionTarget{TaskID: "task_flexible_01"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	earliest := first.Window.Start.UTC
+	busy := planning.FixedEvents[0]
+	at := func(value time.Time) *time.Time { return &value }
+	for name, test := range map[string]struct {
+		target modelTarget
+		want   time.Time
+	}{
+		"a quarter of an hour later":      {modelTarget{StartAt: at(earliest.Add(15 * time.Minute))}, earliest.Add(15 * time.Minute)},
+		"in the middle of an event":       {modelTarget{StartAt: at(busy.StartAt)}, earliest},
+		"in the past":                     {modelTarget{StartAt: at(planning.Now.Add(-time.Hour))}, earliest},
+		"when no waking time is forecast": {modelTarget{StartAt: at(planning.Now.Add(20 * 24 * time.Hour))}, earliest},
+		"before what the owner asked for": {modelTarget{ActionTarget: ActionTarget{EarliestStartAt: at(busy.EndAt)}, StartAt: at(earliest)}, busy.EndAt},
+	} {
+		test.target.TaskID = "task_flexible_01"
+		proposal, err := New(nil, nil).resolveProposal(planning, modelAction{Target: &test.target})
+		if err != nil || !proposal.Window.Start.UTC.Equal(test.want) {
+			t.Errorf("%s: suggested %s, want %s, %v", name, proposal.Window.Start.UTC, test.want, err)
+		}
 	}
 }

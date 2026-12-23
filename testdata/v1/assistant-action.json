@@ -3,10 +3,28 @@
   "recommended_action": "propose_place_task",
   "target": {
     "task_id": "task_flexible_01",
+    "start_at": null,
     "earliest_start_at": "2026-03-15T21:20:00Z",
     "latest_finish_at": "2026-03-16T11:40:00Z",
-    "duration_minutes": 30,
-    "preferred_after_wake_minutes": 90
+    "duration_minutes": null,
+    "preferred_after_wake_minutes": 90,
+    "reminder_id": null
   },
-  "answer": "I can queue a schedule proposal inside a predicted waking window."
+  "show": [
+    {
+      "first_day": "2026-03-15",
+      "from": "09:00",
+      "hours_of": null,
+      "kind": "days",
+      "last_day": "2026-03-16",
+      "to": "17:00"
+    },
+    {
+      "caption": "Fourteen minutes past four",
+      "height": 110,
+      "kind": "drawing",
+      "svg": "<clock cx='60' cy='55' r='50' time='16:14'/>"
+    }
+  ],
+  "answer": "I suggest [task_flexible_01] soon after you wake."
 }

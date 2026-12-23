@@ -18,7 +18,9 @@ type MessageRequest struct {
 	// Earlier are the last few exchanges still on the owner's screen, oldest
 	// first, so that an answer to the assistant's own question makes sense.
 	Earlier []EarlierExchange `json:"earlier,omitempty"`
-	Context PlanningContext   `json:"context"`
+	// WordsOnly is an owner who wants no figures under an answer.
+	WordsOnly bool            `json:"words_only,omitempty"`
+	Context   PlanningContext `json:"context"`
 }
 
 // EarlierExchange is something the owner asked, what the assistant answered, and
@@ -27,6 +29,8 @@ type EarlierExchange struct {
 	Asked      string `json:"asked"`
 	Answered   string `json:"answered"`
 	ProposalID string `json:"proposal_id,omitempty"`
+	// Shown are the figures drawn with the answer, as MessageResponse gave them.
+	Shown json.RawMessage `json:"shown,omitempty"`
 }
 
 type PlanningContext struct {
@@ -75,7 +79,9 @@ type AvailabilityContext struct {
 }
 
 type FixedEventContext struct {
-	EventID string    `json:"event_id"`
+	EventID string `json:"event_id"`
+	// TaskID is the task whose accepted time it is, if it is one's.
+	TaskID  string    `json:"task_id,omitempty"`
 	StartAt time.Time `json:"start_at"`
 	EndAt   time.Time `json:"end_at"`
 	ZoneID  string    `json:"zone_id"`
@@ -94,6 +100,10 @@ type MessageResponse struct {
 	// on it: a usage limit, a sign-in to renew. The answer says so too.
 	Reason    provider.Reason   `json:"reason,omitempty"`
 	Proposals []ProposalSummary `json:"proposals"`
+	// Figures are drawn under the answer. Shown is the same as the model wrote
+	// them, to come back with the next message.
+	Figures []Figure        `json:"figures,omitempty"`
+	Shown   json.RawMessage `json:"shown,omitempty"`
 }
 
 type ProposalSummary struct {
@@ -113,8 +123,16 @@ type DirectProposalRequest struct {
 type modelAction struct {
 	SchemaVersion     string        `json:"schema_version"`
 	RecommendedAction string        `json:"recommended_action"`
-	Target            *ActionTarget `json:"target,omitempty"`
-	Answer            string        `json:"answer,omitempty"`
+	Target            *modelTarget  `json:"target"`
+	Show              []modelFigure `json:"show"`
+	Answer            string        `json:"answer"`
+}
+
+// modelTarget is what the chat's model names: a task and its bounds, as every
+// proposal does, and the start it has in mind.
+type modelTarget struct {
+	ActionTarget
+	StartAt *time.Time `json:"start_at"`
 }
 
 // ActionTarget is what every task proposal names, on every surface.

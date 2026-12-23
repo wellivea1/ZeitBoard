@@ -38,8 +38,13 @@ windows, zones, confidence, refusal, source cursor and cache expiry. It is not a
 trusted, MCP or provider allowlists. Its sleep row IDs are presentation hashes and cannot be used to
 erase observations.
 
+`assistant-action.schema.json` is what the chat assistant's model returns: an answer, with at most
+one suggested time and two figures (ADR-0082). It is written in the strict subset of JSON Schema that
+OpenAI can hold a model to, so every property is present and one that does not apply is null. The
+server embeds a copy as `reply.schema.json`, and a test keeps the two equal.
+
 `direct-proposal-request.schema.json` and `proposal-response.schema.json` cover the M4
-agent/direct proposal path. The request reuses the assistant action target shape plus a
+agent/direct proposal path. The request has a task target and a
 request-scoped planning context; the response contains a pending proposal and one-use
 decision token, but no approval/apply operation. The action enums in these two contracts and in
 `assistant-action.schema.json` must equal the action registry in `core/agentactions` (ADR-0050).

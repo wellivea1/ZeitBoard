@@ -83,6 +83,7 @@ describe("assistant adapter", () => {
     expect(sent).toEqual({
       message: "when should I take melatonin?",
       earlier: [{ asked: "hi", answered: "Hello." }],
+      wordsOnly: false,
     });
     expect(reply.result).toBe("refused_medical");
     expect(reply.proposals).toEqual([]);
@@ -129,6 +130,7 @@ describe("assistant adapter", () => {
         state: "connected",
         email: "owner@example.com",
         model: "synthetic-fast",
+        reasoning: "high",
         revoked: false,
       }),
     ).toEqual({
@@ -137,6 +139,7 @@ describe("assistant adapter", () => {
       state: "connected",
       email: "owner@example.com",
       model: "synthetic-fast",
+      reasoning: "high",
       revoked: false,
     });
     expect(normalizeAssistantConnection({ offered: true })).toBeUndefined();
@@ -151,7 +154,8 @@ describe("assistant adapter", () => {
         main: {
           App: {
             ListAssistantModels: async () => [
-              { slug: "synthetic-fast", displayName: "Synthetic Fast" },
+              { slug: "synthetic-fast", displayName: "Synthetic Fast", reasoning: ["low", 4] },
+              { slug: "synthetic-plain", displayName: "Synthetic Plain" },
               { slug: "", displayName: "No slug" },
               { slug: "synthetic-nameless" },
               "not a model",
@@ -161,7 +165,8 @@ describe("assistant adapter", () => {
       },
     };
     expect(await listAssistantModels(root)).toEqual([
-      { slug: "synthetic-fast", displayName: "Synthetic Fast" },
+      { slug: "synthetic-fast", displayName: "Synthetic Fast", reasoning: ["low"] },
+      { slug: "synthetic-plain", displayName: "Synthetic Plain", reasoning: [] },
     ]);
   });
 });

@@ -10,7 +10,7 @@
       "type": "string",
       "enum": ["propose_move_task", "propose_place_task", "propose_reminder_shift"]
     },
-    "target": {"$ref": "assistant-action.schema.json#/$defs/target"},
+    "target": {"$ref": "#/$defs/target"},
     "answer": {
       "type": "string",
       "minLength": 1,
@@ -20,6 +20,19 @@
     "context": {"$ref": "#/$defs/planningContext"}
   },
   "$defs": {
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["task_id"],
+      "properties": {
+        "task_id": {"$ref": "common.schema.json#/$defs/identifier"},
+        "earliest_start_at": {"$ref": "common.schema.json#/$defs/timestamp"},
+        "latest_finish_at": {"$ref": "common.schema.json#/$defs/timestamp"},
+        "duration_minutes": {"type": "integer", "minimum": 5, "maximum": 1440},
+        "preferred_after_wake_minutes": {"type": "integer", "minimum": 0, "maximum": 1440},
+        "reminder_id": {"$ref": "common.schema.json#/$defs/identifier"}
+      }
+    },
     "planningContext": {
       "type": "object",
       "additionalProperties": false,
@@ -76,6 +89,7 @@
       "required": ["event_id", "start_at", "end_at", "zone_id"],
       "properties": {
         "event_id": {"$ref": "common.schema.json#/$defs/identifier"},
+        "task_id": {"$ref": "common.schema.json#/$defs/identifier", "description": "The task whose accepted time it is, if it is one's."},
         "start_at": {"$ref": "common.schema.json#/$defs/timestamp"},
         "end_at": {"$ref": "common.schema.json#/$defs/timestamp"},
         "zone_id": {"$ref": "common.schema.json#/$defs/zoneId"}

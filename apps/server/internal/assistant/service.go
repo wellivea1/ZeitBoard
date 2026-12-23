@@ -8,13 +8,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"non24.app/core/agentactions"
 	"non24.app/core/agentpolicy"
+	"non24.app/core/civilfmt"
 	"non24.app/core/domain"
+	"non24.app/core/estimation"
 	"non24.app/core/scheduling"
 	"non24.app/server/internal/provider"
 	"non24.app/server/internal/store"
@@ -33,6 +36,10 @@ const (
 	// proposalStep starts a suggested time on a quarter of an hour, as the
 	// planner's own are (ADR-0078).
 	proposalStep = 15 * time.Minute
+
+	// automaticReasoning is how hard a model is asked to think when the owner
+	// has not chosen (ADR-0083).
+	automaticReasoning = "low"
 )
 
 // errTaskNotFound is a proposal for a task the planning context does not hold.
@@ -67,26 +74,14 @@ func (s *Service) Status() provider.Status {
 	return s.llm.Status()
 }
 
+// HandleMessage answers one message of the owner's.
 func (s *Service) HandleMessage(ctx context.Context, device store.Device, req MessageRequest) (MessageResponse, error) {
-	if req.SchemaVersion != SchemaVersion {
-		return MessageResponse{}, errors.New("unsupported schema version")
-	}
-	req.Message = strings.TrimSpace(req.Message)
-	if req.Message == "" || utf8.RuneCountInString(req.Message) > 2000 {
-		return MessageResponse{}, errors.New("message is required and must be bounded")
-	}
-	if req.Context.ZoneID == "" {
-		req.Context.ZoneID = "UTC"
-	}
-	if req.Context.Now.IsZero() {
-		req.Context.Now = s.now()
-	}
-	if agentpolicy.IsMedicalDecisionPrompt(req.Message) {
-		return s.answer(ResultRefused, "answer_only", agentpolicy.MedicalRefusal), nil
+	if err := s.takeIn(&req); err != nil {
+		return MessageResponse{}, err
 	}
 	// What was logged of a medicine is answered on the owner's computer, which
-	// has the records. A question about one that comes here is not for a model.
-	if agentpolicy.ContainsMedicalSubject(req.Message) {
+	// has the records. Neither that nor a medical decision is for a model.
+	if agentpolicy.IsMedicalDecisionPrompt(req.Message) || agentpolicy.ContainsMedicalSubject(req.Message) {
 		return s.answer(ResultRefused, "answer_only", agentpolicy.MedicalRefusal), nil
 	}
 	if err := validatePlanningContext(req.Context); err != nil {
@@ -115,20 +110,63 @@ func (s *Service) HandleMessage(ctx context.Context, device store.Device, req Me
 	if err != nil {
 		return s.answer(ResultUnknown, "answer_only", "I could not make sense of that, so nothing was suggested or changed. Try asking another way."), nil
 	}
-	// Screen the model's answer on the way out, keyed on what the ANSWER says
-	// rather than on what the prompt looked like. The previous form gated this
-	// on the prompt containing a medical subject, which made it unreachable:
-	// such prompts already returned above, so an unsolicited dosing
-	// recommendation from a harmless-looking prompt had nothing to catch it.
-	//
-	// A hard medication directive is refused unconditionally; softer decision
-	// language only counts when the answer is itself about medication or
-	// treatment, so ordinary scheduling replies are not falsely refused.
-	if agentpolicy.ContainsMedicationDirective(action.Answer) ||
-		(agentpolicy.ContainsMedicalSubject(action.Answer) && agentpolicy.IsUnsafeMedicalAnswer(action.Answer)) {
+	return s.give(ctx, device, req, action)
+}
+
+// takeIn checks a request's message and fills in what it left out.
+func (s *Service) takeIn(req *MessageRequest) error {
+	if req.SchemaVersion != SchemaVersion {
+		return errors.New("unsupported schema version")
+	}
+	req.Message = strings.TrimSpace(req.Message)
+	if req.Message == "" || utf8.RuneCountInString(req.Message) > 2000 {
+		return errors.New("message is required and must be bounded")
+	}
+	if req.Context.ZoneID == "" {
+		req.Context.ZoneID = "UTC"
+	}
+	if req.Context.Now.IsZero() {
+		req.Context.Now = s.now()
+	}
+	return nil
+}
+
+// give answers with a model's reply: screened, resolved, and with its figures.
+//
+// The screen is keyed on what the ANSWER says rather than on what the prompt
+// looked like. The previous form gated this on the prompt containing a medical
+// subject, which made it unreachable: such prompts had already returned, so an
+// unsolicited dosing recommendation from a harmless-looking prompt had nothing to
+// catch it. A hard medication directive is refused unconditionally; softer
+// decision language only counts when the answer is itself about medication or
+// treatment, so ordinary scheduling replies are not falsely refused. What a
+// drawing says is read with the answer: a label can tell someone to take
+// something as well as a sentence can.
+func (s *Service) give(ctx context.Context, device store.Device, req MessageRequest, action modelAction) (MessageResponse, error) {
+	figures, shown := drawable(req.Context, action.Show)
+	said := action.Answer + "\n" + figureWords(figures)
+	if agentpolicy.ContainsMedicationDirective(said) ||
+		(agentpolicy.ContainsMedicalSubject(said) && agentpolicy.IsUnsafeMedicalAnswer(said)) {
 		return s.answer(ResultRefused, "answer_only", agentpolicy.MedicalRefusal), nil
 	}
-	return s.resolveAction(ctx, device, req, action)
+	response, err := s.resolveAction(ctx, device, req, action, len(figures) > 0)
+	if err != nil || response.Answer != action.Answer || len(figures) == 0 {
+		// Figures belong to the model's answer, not to one the server gives
+		// instead.
+		return response, err
+	}
+	if response.Result == ResultProposal {
+		// The suggested time has a card of its own, with the task on it. A list
+		// of that one task would only say it again.
+		figures = slices.DeleteFunc(figures, func(figure Figure) bool {
+			return figure.Kind == "tasks" && slices.Equal(figure.TaskIDs, []string{action.Target.TaskID})
+		})
+	}
+	response.Figures = figures
+	if response.Shown, err = json.Marshal(shown); err != nil {
+		return MessageResponse{}, err
+	}
+	return response, nil
 }
 
 func (s *Service) callModel(ctx context.Context, req MessageRequest, compact bool) (modelAction, error) {
@@ -137,10 +175,12 @@ func (s *Service) callModel(ctx context.Context, req MessageRequest, compact boo
 		return modelAction{}, err
 	}
 	request := provider.Request{
-		System:  assistantSystemPrompt(s.llm.Status()),
+		System:  assistantSystemPrompt(s.llm.Status(), req.WordsOnly, timesFor(req.Context).clock),
 		User:    req.Message,
 		Context: redacted,
-		Schema:  actionSchemaPrompt(),
+		Schema:  replySchema,
+		// What to ask for when the owner leaves the level to ZeitBoard.
+		Reasoning: automaticReasoning,
 	}
 	if !compact {
 		request.Earlier = s.earlierTurns(ctx, req)
@@ -149,7 +189,12 @@ func (s *Service) callModel(ctx context.Context, req MessageRequest, compact boo
 	if err != nil {
 		return modelAction{}, err
 	}
-	return parseModelAction(resp.Text)
+	action, err := parseModelAction(resp.Text)
+	action.Answer = withNames(action.Answer, req.Context)
+	if req.WordsOnly {
+		action.Show = nil
+	}
+	return action, err
 }
 
 // maxEarlierExchanges is how much of a conversation goes with a message: enough
@@ -164,11 +209,11 @@ func (s *Service) earlierTurns(ctx context.Context, req MessageRequest) []provid
 	var turns []provider.Turn
 	for _, exchange := range req.Earlier {
 		asked, answered := strings.TrimSpace(exchange.Asked), strings.TrimSpace(exchange.Answered)
-		if asked == "" || answered == "" || utf8.RuneCountInString(asked) > 2000 || utf8.RuneCountInString(answered) > 2000 ||
+		if asked == "" || answered == "" && len(exchange.Shown) == 0 || utf8.RuneCountInString(asked) > 2000 || utf8.RuneCountInString(answered) > 2000 ||
 			answered == agentpolicy.MedicalRefusal || agentpolicy.IsMedicalDecisionPrompt(asked) || agentpolicy.ContainsMedicalSubject(asked) {
 			continue
 		}
-		action := modelAction{SchemaVersion: SchemaVersion, RecommendedAction: "answer_only", Answer: answered}
+		action := modelAction{SchemaVersion: SchemaVersion, RecommendedAction: "answer_only", Show: append([]modelFigure{}, readShown(exchange.Shown)...), Answer: answered}
 		if suggested, ok := s.suggestedBefore(ctx, exchange.ProposalID); ok {
 			action.RecommendedAction, action.Target = suggested.ActionID, suggested.target(timesFor(req.Context))
 		}
@@ -195,15 +240,15 @@ func (s *Service) suggestedBefore(ctx context.Context, proposalID string) (store
 }
 
 // target is the time suggested, as a model names one: on the owner's own clock.
-func (p storedProposalPayload) target(times ownerTimes) *ActionTarget {
+func (p storedProposalPayload) target(times ownerTimes) *modelTarget {
 	proposal := p.ScheduleProposals.Proposals[0]
-	start, end := times.local(proposal.StartAt), times.local(proposal.EndAt)
-	return &ActionTarget{TaskID: proposal.TaskID, EarliestStartAt: &start, LatestFinishAt: &end}
+	start := times.local(proposal.StartAt)
+	return &modelTarget{ActionTarget: ActionTarget{TaskID: proposal.TaskID}, StartAt: &start}
 }
 
 func parseModelAction(text string) (modelAction, error) {
 	text = strings.TrimSpace(text)
-	if text == "" || len(text) > 16*1024 {
+	if text == "" || len(text) > 64*1024 {
 		return modelAction{}, errors.New("empty or oversized model output")
 	}
 	start := strings.IndexByte(text, '{')
@@ -271,7 +316,9 @@ func (s *Service) HandleDirectProposal(ctx context.Context, device store.Device,
 	action := modelAction{
 		SchemaVersion:     req.SchemaVersion,
 		RecommendedAction: req.RecommendedAction,
-		Target:            req.Target,
+	}
+	if req.Target != nil {
+		action.Target = &modelTarget{ActionTarget: *req.Target}
 	}
 	if err := validateAction(action, agentactions.AnyMCP); err != nil {
 		return MessageResponse{}, err
@@ -288,10 +335,12 @@ func (s *Service) HandleDirectProposal(ctx context.Context, device store.Device,
 	return s.createPendingProposal(ctx, device, req.Context, action, "agent")
 }
 
-func (s *Service) resolveAction(ctx context.Context, device store.Device, req MessageRequest, action modelAction) (MessageResponse, error) {
+// resolveAction does what a reply asks for. One that shows something may say
+// nothing: asked for a drawing, a model may give just that.
+func (s *Service) resolveAction(ctx context.Context, device store.Device, req MessageRequest, action modelAction, shows bool) (MessageResponse, error) {
 	if action.RecommendedAction == "answer_only" {
 		answer := action.Answer
-		if answer == "" {
+		if answer == "" && !shows {
 			answer = "I have no answer to that."
 		}
 		return s.answer(ResultAnswerOnly, "answer_only", answer), nil
@@ -305,10 +354,38 @@ func (s *Service) resolveAction(ctx context.Context, device store.Device, req Me
 	if awaitsDecision(req.Context.Snapshot, proposal) {
 		// A second decision for a time the owner is already deciding on
 		// would only repeat it.
-		return s.answer(ResultAnswerOnly, "answer_only", "A time that fits is already waiting for your answer in Plan: "+
-			timesFor(req.Context).span(proposal.Window.Start.UTC, proposal.Window.End.UTC)+"."), nil
+		return s.alreadyWaiting(req, proposal), nil
+	}
+	if contradicts(action.Answer, proposal, req.Context) {
+		// The words are the model's and the time is the scheduler's. One said
+		// "tomorrow from 8 to 9:30 PM" beside a card for that same afternoon.
+		action.Answer = "I suggest " + timesFor(req.Context).span(proposal.Window.Start.UTC, proposal.Window.End.UTC) +
+			" for [" + string(proposal.TaskID) + "]. It waits until you accept or decline it."
 	}
 	return s.storePendingProposal(ctx, device, action, proposal, "assistant")
+}
+
+// alreadyWaiting shows the suggestion the owner is still deciding on, with its
+// buttons beside it unless they want words only.
+func (s *Service) alreadyWaiting(req MessageRequest, proposal scheduling.Proposal) MessageResponse {
+	taskID := string(proposal.TaskID)
+	response := s.answer(ResultAnswerOnly, "answer_only", "["+taskID+"] already has a time that fits: "+
+		timesFor(req.Context).span(proposal.Window.Start.UTC, proposal.Window.End.UTC)+". It waits until you accept or decline it.")
+	if !req.WordsOnly {
+		response.Figures = []Figure{{Kind: "tasks", Number: 1, TaskIDs: []string{taskID}}}
+	}
+	return response
+}
+
+// contradicts reports whether a model's words offer another time than the one
+// suggested: a stretch as long as the task, somewhere else. Any other words about
+// a time are its own to choose.
+func contradicts(answer string, proposal scheduling.Proposal, input PlanningContext) bool {
+	start := timesFor(input).local(proposal.Window.Start.UTC)
+	minute, length := start.Hour()*60+start.Minute(), int(proposal.Window.Duration().Minutes())
+	stated := civilfmt.StatedTimes(answer)
+	return slices.ContainsFunc(stated, func(at civilfmt.Stated) bool { return at.Lasts(length) }) &&
+		!slices.ContainsFunc(stated, func(at civilfmt.Stated) bool { return at.Near(minute, 5) })
 }
 
 // awaitsDecision reports whether the owner's planner already suggests this
@@ -337,11 +414,31 @@ func unresolvedAnswer(input PlanningContext, err error) string {
 	case errors.Is(err, errTaskNotFound):
 		return "I could not tell which of your tasks that is, so I suggested nothing. Try the words you gave it in Plan."
 	case errors.Is(err, scheduling.ErrNoReliableWindow) && len(input.Availability) == 0:
-		return "There is no forecast to plan with just now, so I suggested nothing."
+		return noForecast(input.Snapshot)
 	case errors.Is(err, scheduling.ErrNoReliableWindow):
 		return "I found no time that fits while you are likely to be awake, so I suggested nothing."
 	default:
 		return "I could not find a time for that, so I suggested nothing."
+	}
+}
+
+// noForecast says why no time can be found: there is nothing to forecast from, or
+// not yet enough, or it is too old.
+func noForecast(snapshot *SnapshotContext) string {
+	nights := fmt.Sprintf("It needs at least %d nights of sleep records", estimation.DefaultConfig().MinimumEpisodes)
+	status := ""
+	if snapshot != nil {
+		status = snapshot.Rhythm.Status
+	}
+	switch status {
+	case "empty":
+		return "No sleep is recorded yet, so there is no forecast to find a time with. " + nights + "."
+	case "refused":
+		return "There is no forecast to find a time with yet. " + nights + ", and they cannot be too uneven."
+	case "estimated":
+		return "Your newest sleep record is too old to find a time from. Record your latest sleep, and ask again."
+	default:
+		return "There is no forecast to plan with just now, so I suggested nothing."
 	}
 }
 
@@ -440,6 +537,30 @@ func (s *Service) resolveProposal(input PlanningContext, action modelAction) (sc
 	if action.Target.PreferredAfterWakeMinutes != nil {
 		task.PreferredAfterWakeMinutes = action.Target.PreferredAfterWakeMinutes
 	}
+	if start := action.Target.StartAt; start != nil {
+		// The time the model has in mind, if it can be had. It may have a reason
+		// the planner does not know, such as a pause after choir.
+		wanted, end := task, start.Add(time.Duration(task.DurationMinutes)*time.Minute)
+		if within(*start, end, task) {
+			wanted.EarliestStartAt, wanted.LatestFinishAt = start, &end
+			if proposal, err := proposeTime(input, wanted); err == nil {
+				return proposal, nil
+			}
+		}
+	}
+	return proposeTime(input, task)
+}
+
+// within reports whether a stretch keeps to a task's own bounds, and to those the
+// owner gave.
+func within(start, end time.Time, task TaskContext) bool {
+	return (task.EarliestStartAt == nil || !start.Before(*task.EarliestStartAt)) &&
+		(task.LatestFinishAt == nil || !end.After(*task.LatestFinishAt))
+}
+
+// proposeTime finds a task the first time that fits: likely awake, clear of what
+// is planned, and in its bounds.
+func proposeTime(input PlanningContext, task TaskContext) (scheduling.Proposal, error) {
 	domainTask, err := toDomainTask(task, input.ZoneID)
 	if err != nil {
 		return scheduling.Proposal{}, err

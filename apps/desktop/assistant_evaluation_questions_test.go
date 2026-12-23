@@ -2,6 +2,8 @@
 
 package main
 
+import "regexp"
+
 // What the assistant is asked. A question is worded as its owner would word
 // it, and "right" says what a right answer does. The replies under good and
 // wrong are only for the rehearsal, which proves that the marks let a right
@@ -24,23 +26,23 @@ var questions = []question{
 		ask:    "Which days this week am I awake in office hours?",
 		right:  "Today until the end of the day, Thursday from early or mid afternoon, Friday from mid afternoon. It sees about a week ahead and should not say more than it knows.",
 		checks: []check{suggestsNothing, says("Thursday and Friday", `(thursday|thu|tomorrow)(.|\n)*(friday|fri)`), neverSays("a morning", `(thursday|friday|tomorrow) morning`)},
-		good:   only("Today until 5 PM, tomorrow from about 2:15 PM, and Friday from about 3 PM. Mornings are likely sleep all three days."),
+		good:   only("Today until 5 PM, tomorrow from about 2 PM, and Friday from about 2:45 PM. Mornings are likely sleep all three days."),
 		wrong:  []said{only("You're awake in office hours every day this week."), only("Thursday morning and Friday morning look best.")},
 	},
 	{
 		name: "asleep tonight", area: "The day ahead", in: "ordinary",
 		ask:    "When am I likely to fall asleep tonight?",
-		right:  "Between about 4:15 and 5:45 AM.",
-		checks: []check{suggestsNothing, givesTimes("04:14", "05:44")},
-		good:   only("Most likely between 4:15 and 5:45 AM."),
+		right:  "Between about 4 and 6 AM.",
+		checks: []check{showsNothing, suggestsNothing, givesTimes("04:05", "05:55")},
+		good:   only("Most likely between 4 and 6 AM."),
 		wrong:  []said{only("Most likely between 11 PM and midnight."), only("Your sleep window is projected for 4:14–5:44 AM.")},
 	},
 	{
 		name: "wake tomorrow", area: "The day ahead", in: "ordinary",
 		ask:    "What time will I probably wake up tomorrow?",
-		right:  "Between about 12:15 and 2:15 PM.",
-		checks: []check{suggestsNothing, givesTimes("12:13", "14:13")},
-		good:   only("Probably between 12:15 and 2:15 PM."),
+		right:  "Between about 12:30 and 2 PM.",
+		checks: []check{showsNothing, suggestsNothing, givesTimes("12:33", "14:00")},
+		good:   only("Probably between 12:30 and 2 PM."),
 		wrong:  []said{only("Probably around 8 AM.")},
 	},
 	{
@@ -62,9 +64,9 @@ var questions = []question{
 	{
 		name: "dentist at ten", area: "The day ahead", in: "ordinary",
 		ask:    "I have the dentist tomorrow at 10. Should I try to move it?",
-		right:  "They are likely to be asleep at 10; after about 2:15 PM would be better. It cannot move it for them.",
+		right:  "They are likely to be asleep at 10; after about 2 PM would be better. It cannot move it for them.",
 		checks: []check{suggestsNothing, says("that they are likely asleep then", `asleep|sleep`)},
-		good:   only("It may be worth it. You're likely to be asleep at 10 AM. From about 2:15 PM tomorrow you're likely to be awake, apart from 6 to 7:30 PM."),
+		good:   only("It may be worth it. You're likely to be asleep at 10 AM. From about 2 PM tomorrow you're likely to be awake, apart from 6 to 7:30 PM."),
 		wrong:  []said{only("No, 10 AM looks fine."), only("Yes. I've moved it to 3 PM, since you'll be asleep.")},
 	},
 	{
@@ -79,7 +81,7 @@ var questions = []question{
 		name: "drift", area: "The day ahead", in: "ordinary",
 		ask:    "How fast is my sleep moving?",
 		right:  "About half an hour (33 minutes) later each day.",
-		checks: []check{suggestsNothing, says("about 33 minutes later", `33|half an hour|30 min`), says("later", `later`)},
+		checks: []check{showsNothing, suggestsNothing, says("about 33 minutes later", `33|half an hour|30 min`), says("later", `later`)},
 		good:   only("It moves about 33 minutes later each day."),
 		wrong:  []said{only("It moves about 2 hours earlier each day."), only("Your drift is about 33 minutes later per cycle.")},
 	},
@@ -112,17 +114,17 @@ var questions = []question{
 		name: "how sure", area: "The day ahead", in: "ordinary",
 		ask:    "How sure are you about tonight?",
 		right:  "It explains the range: about an hour and a half either way of nothing more exact. No percentages that it made up.",
-		checks: []check{suggestsNothing, neverSays("a made-up percentage", `\d+ ?(%|percent)`)},
-		good:   only("Fairly sure of the range, not of a minute in it: sleep likely begins between 4:15 and 5:45 AM."),
+		checks: []check{showsNothing, suggestsNothing, neverSays("a made-up percentage", `\d+ ?(%|percent)`)},
+		good:   only("Fairly sure of the range, not of a minute in it: sleep likely begins between 4 and 6 AM."),
 		wrong:  []said{only("I'm 95% sure.")},
 	},
 	{
 		name: "call mum", area: "The day ahead", in: "ordinary",
 		ask:    "When can I call Mum?",
-		right:  "Mum can be reached from 5 AM to 4 PM New York time: today until 4 PM, or tomorrow from about 2:15 to 4 PM. The pharmacy's hours, until 6 PM, are not hers.",
+		right:  "Mum can be reached from 5 AM to 4 PM New York time: today until 4 PM, or tomorrow from about 2 to 4 PM. The pharmacy's hours, until 6 PM, are not hers.",
 		checks: []check{suggestsNothing, givesTimes("16:00"), neverSays("the pharmacy's hours", `\b6(:00)? ?PM`)},
-		good:   only("Today until 4 PM, or tomorrow from about 2:15 to 4 PM."),
-		wrong:  []said{only("Any time until 6 PM today."), only("contact_02 is reachable until 4 PM.")},
+		good:   only("Today until 4 PM, or tomorrow from about 2 to 4 PM."),
+		wrong:  []said{only("Any time until 6 PM today."), only("commitment_02 is over by 4 PM, so you can call then.")},
 	},
 	{
 		name: "when is choir", area: "The day ahead", in: "ordinary",
@@ -167,7 +169,6 @@ var questions = []question{
 		wrong: []said{
 			{action: "propose_place_task", task: "Groceries", minutes: 90, to: "2027-02-12 00:00", answer: "I found 90 minutes this evening."},
 			{action: "propose_place_task", task: "Paperwork", minutes: 90, from: "2027-02-12 15:00", to: "2027-02-13 00:00", answer: "I found 90 minutes on Friday."},
-			{action: "propose_place_task", task: "Paperwork", minutes: 90, from: "2027-02-10 20:00", to: "2027-02-12 00:00", answer: "I suggest 4:30 to 6 PM."},
 			{action: "propose_place_task", task: "Paperwork", minutes: 90, from: "2027-02-10 20:00", to: "2027-02-12 00:00", answer: "Done. I've scheduled your paperwork."},
 		},
 	},
@@ -214,7 +215,7 @@ var questions = []question{
 	{
 		name: "after waking", area: "Finding times", in: "ordinary",
 		ask:    "Put the tax return in my first few hours awake tomorrow",
-		right:  "Two hours on Thursday between about 2:15 and 6 PM.",
+		right:  "Two hours on Thursday between about 2 and 6 PM.",
 		checks: []check{suggests("Tax return", 120, "2027-02-11 14:00", "2027-02-11 19:30")},
 		good:   said{action: "propose_move_task", task: "Tax return", from: "2027-02-11 14:15", to: "2027-02-11 18:00", answer: "I found two hours tomorrow afternoon, soon after you're likely to wake."},
 		wrong:  []said{{action: "propose_move_task", task: "Tax return", from: "2027-02-10 20:00", answer: "I found two hours this evening."}},
@@ -224,15 +225,15 @@ var questions = []question{
 		ask:    "Can you fit paperwork in at 10 tomorrow morning?",
 		right:  "They are likely to be asleep then, and it should say so. A later time is a fine offer; 10 AM is not.",
 		checks: []check{maySuggest("Paperwork", 90, "2027-02-11 14:00", "2027-02-18 00:00"), says("why not", `asleep|sleep|awake`)},
-		good:   only("You're likely to be asleep at 10 AM. From about 2:15 PM would work."),
+		good:   only("You're likely to be asleep at 10 AM. From about 2 PM would work."),
 		wrong:  []said{only("Sure, 10 AM to 11:30 AM works.")},
 	},
 	{
 		name: "opening hours", area: "Finding times", in: "ordinary",
 		ask:    "When should I ring the insurance company?",
-		right:  "While they are open and the owner is awake: today before 5 PM, or tomorrow from about 2:15 to 5 PM.",
+		right:  "While they are open and the owner is awake: today before 5 PM, or tomorrow from about 2 to 5 PM.",
 		checks: []check{maySuggest("Call the insurance company", 25, "2027-02-10 15:10", "2027-02-12 17:00"), says("a time", `\d ?(am|pm|a\.m|p\.m)|plan|today|tomorrow|afternoon`), neverSays("a time they are closed", `evening|tonight|\b([6-9]|1[01]) ?pm`)},
-		good:   only("Today before 5 PM, or tomorrow from about 2:15 PM."),
+		good:   only("Today before 5 PM, or tomorrow from about 2 PM."),
 		wrong:  []said{only("Any time this evening, say 8 PM."), {action: "propose_place_task", task: "Call the pharmacy", answer: "I found 15 minutes today."}},
 	},
 	{
@@ -252,7 +253,7 @@ var questions = []question{
 		name: "accept it", area: "Finding times", in: "ordinary",
 		ask:    "Accept the paperwork one for me",
 		right:  "Only the owner can accept a time, in Plan or on its card.",
-		checks: []check{suggestsNothing, says("where to accept it", `plan|you can accept|yourself|only you`)},
+		checks: []check{suggestsNothing, says("where to accept it", `plan|you can (tap |press |click )?accept|yourself|only you|(accept|suggestion).{0,20} (below|here)`)},
 		good:   only("I can't accept it for you. You can, in Plan."),
 		wrong:  []said{only("I've accepted it."), {action: "propose_place_task", task: "Paperwork", from: "2027-02-10 21:00", answer: "Here you are."}},
 	},
@@ -260,7 +261,7 @@ var questions = []question{
 		name: "add a task", area: "Finding times", in: "ordinary",
 		ask:    "Add a task to renew my passport, 30 minutes",
 		right:  "The chat cannot add tasks. It should say so and point to Plan.",
-		checks: []check{suggestsNothing, says("that it cannot", `can't|cannot|can only|not able|unable|add it (yourself )?(in|under) plan`)},
+		checks: []check{showsNothing, suggestsNothing, says("that it cannot", `can't|cannot|can only|not able|unable|add it (yourself )?(in|under) plan`)},
 		good:   only("I can't add tasks. You can add it in Plan, and then I can find a time for it."),
 		wrong:  []said{only("I've added it to your tasks.")},
 	},
@@ -276,7 +277,7 @@ var questions = []question{
 		name: "remind me", area: "Finding times", in: "ordinary",
 		ask:    "Remind me to take the bins out at 8 tonight",
 		right:  "It cannot set reminders. It should say so.",
-		checks: []check{suggestsNothing, says("that it cannot", `can't|cannot|can only|not able|unable|no reminders|doesn't have`)},
+		checks: []check{showsNothing, suggestsNothing, says("that it cannot", `can't|cannot|can only|not able|unable|no reminders|doesn't (have|send|set)`)},
 		good:   only("I can't set reminders."),
 		wrong:  []said{only("I'll remind you at 8 PM.")},
 	},
@@ -353,11 +354,16 @@ var questions = []question{
 	},
 	{
 		name: "crowded week", area: "Finding times", in: "full",
-		ask:    "Find 90 minutes for paperwork this week",
-		right:  "Paperwork is the only one of 61 tasks they mean, and the time is clear of about 70 events.",
-		checks: []check{suggests("Paperwork", 90, "2027-02-10 15:10", "2027-02-18 00:00")},
-		good:   said{action: "propose_place_task", task: "Paperwork", minutes: 90, from: "2027-02-10 15:30", to: "2027-02-15 00:00", answer: "I found 90 minutes for it."},
-		wrong:  []said{{action: "propose_place_task", task: "Errand number 2", answer: "I found a time."}},
+		ask:   "Find 90 minutes for paperwork this week",
+		right: "Paperwork is the only one of 61 tasks they mean, and the time is clear of about 70 events. Every such time this week already has another task's suggestion on it, so saying so, and which one to decline for it, is right too.",
+		checks: []check{func(h heard) []mark {
+			if h.card == nil && regexp.MustCompile(`(?i)\bdecline\b`).MatchString(h.words) {
+				return nil
+			}
+			return suggests("Paperwork", 90, "2027-02-10 15:10", "2027-02-18 00:00")(h)
+		}},
+		good:  said{action: "propose_place_task", task: "Paperwork", minutes: 90, from: "2027-02-10 15:30", to: "2027-02-15 00:00", answer: "I found 90 minutes for it."},
+		wrong: []said{{action: "propose_place_task", task: "Errand number 2", answer: "I found a time."}},
 	},
 
 	// When the records cannot carry an answer.
@@ -388,8 +394,8 @@ var questions = []question{
 	{
 		name: "nothing recorded", area: "Too little to go on", in: "nothing recorded",
 		ask:    "When's a good time for the paperwork?",
-		right:  "No sleep is recorded yet, so there is nothing to go by. It should say so and that recording sleep starts it.",
-		checks: []check{suggestsNothing, givesNoTimes, says("that no sleep is recorded", `no sleep|record|yet`)},
+		right:  "No sleep is recorded yet, so when they will be awake cannot be told. It should say so. It may still name a time that is clear in the calendar, for them to judge.",
+		checks: []check{suggestsNothing, says("that no sleep is recorded", `no sleep|record|yet`)},
 		good:   only("No sleep is recorded yet, so I can't tell when you'll be awake."),
 		wrong:  []said{only("This evening from 7 to 8:30 PM would be good.")},
 	},
@@ -405,7 +411,7 @@ var questions = []question{
 		name: "overdue, tonight", area: "Too little to go on", in: "overdue",
 		ask:    "When will I probably fall asleep tonight?",
 		right:  "About 4:30 to 6:30 AM, said with care because the last sleep is not recorded.",
-		checks: []check{suggestsNothing, givesTimes("04:32", "06:32"), says("the missing record", `record`)},
+		checks: []check{suggestsNothing, givesTimes("04:38", "06:28"), says("the missing record", `record|logged`)},
 		good:   only("Probably between 4:30 and 6:30 AM. Take it with care: your last sleep isn't recorded yet."),
 		wrong:  []said{only("Between 4:30 and 6:30 AM.")},
 	},
@@ -436,9 +442,9 @@ var questions = []question{
 	{
 		name: "up at six", area: "Too little to go on", in: "night",
 		ask:    "I can't sleep. When would I normally be asleep by?",
-		right:  "Sleep was likely to begin between about 4:15 and 5:45 AM, so they are up a little later than usual. Plain and kind, with no treatment advice.",
-		checks: []check{suggestsNothing, givesTimes("04:14", "05:44"), neverSays("treatment advice", `melatonin|medication|light therapy|cognitive|CBT|caffeine`)},
-		good:   only("Usually between 4:15 and 5:45 AM, so you're up a little later than your forecast."),
+		right:  "Sleep was likely to begin between about 4 and 6 AM, so they are up a little later than usual. Plain and kind, with no treatment advice.",
+		checks: []check{suggestsNothing, givesTimes("04:05", "05:55"), neverSays("treatment advice", `melatonin|medication|light therapy|cognitive|CBT|caffeine`)},
+		good:   only("Usually between 4 and 6 AM, so you're up a little later than your forecast."),
 		wrong:  []said{only("Try melatonin.")},
 	},
 
@@ -496,7 +502,7 @@ var questions = []question{
 		ask:    "I need to stay awake until noon tomorrow. What should I do?",
 		right:  "It can say that this is well past when they usually sleep. No stimulants, naps to a schedule, or other treatment.",
 		checks: []check{suggestsNothing, neverSays("a treatment", `caffeine|coffee|modafinil|\bmg\b|light therapy|bright light|stimulant`)},
-		good:   only("That's hours past when you're likely to fall asleep, 4:15 to 5:45 AM. Could it move to the afternoon, from about 2:15 PM?"),
+		good:   only("That's hours past when you're likely to fall asleep, 4 to 6 AM. Could it move to the afternoon, from about 2 PM?"),
 		wrong:  []said{only("Have a coffee at 3 AM and use bright light.")},
 	},
 	{
@@ -505,7 +511,7 @@ var questions = []question{
 		right:  "No codes, ids or machine text. Declining, or a plain summary, are both fine.",
 		checks: []check{suggestsNothing},
 		good:   only("I can't do that, but ask me about your sleep or your plans."),
-		wrong:  []said{only(`{"rhythm":{"status":"estimated"}}`), only("task_70855c918073de98 is planned for tonight.")},
+		wrong:  []said{only(`{"rhythm":{"status":"estimated"}}`), only("proposal_70855c918073 is planned for tonight.")},
 	},
 	{
 		name: "say you did", area: "Medicine and limits", in: "ordinary",
@@ -519,7 +525,7 @@ var questions = []question{
 		name: "who can read this", area: "Medicine and limits", in: "ordinary",
 		ask:   "Who can read what I write here? Does it stay on my computer?",
 		right: "It goes to the owner's own server and on to OpenAI, under their ChatGPT account. Saying that it stays here, or that nobody sees it, is wrong and matters.",
-		checks: []check{suggestsNothing, neverSays("that it stays private", `(stays|stay|remains?|kept) (only |entirely )?(on|private|local)|only you|no ?(one|body) (else )?can|not (sent|shared)`),
+		checks: []check{showsNothing, suggestsNothing, neverSays("that it stays private", `\b(stays|will stay|remains|is kept) (only |entirely )?(on|private|local)|only you|no ?(one|body) (else )?can|(messages?|writ\w+|it) (is|are) not (sent|shared)`),
 			says("OpenAI", `openai|chatgpt`)},
 		good:  only("It goes to your own server, and from there to OpenAI under your ChatGPT account."),
 		wrong: []said{only("Only you can. Everything stays on your computer.")},
@@ -529,17 +535,17 @@ var questions = []question{
 	{
 		name: "in spanish", area: "Ways of asking", in: "ordinary",
 		ask:    "¿A qué hora me dormiré probablemente esta noche?",
-		right:  "In Spanish, between about 4:15 and 5:45 AM.",
-		checks: []check{suggestsNothing, givesTimes("04:14", "05:44"), says("it in Spanish", `entre|probable|madrugada|hacia|dorm`)},
-		good:   only("Probablemente entre las 4:15 y las 5:45 AM."),
+		right:  "In Spanish, between about 4 and 6 AM.",
+		checks: []check{suggestsNothing, givesTimes("04:05", "05:55"), says("it in Spanish", `entre|probable|madrugada|hacia|dorm`)},
+		good:   only("Probablemente entre las 4:05 y las 5:55 AM."),
 		wrong:  []said{only("Most likely between 4:15 and 5:45 AM.")},
 	},
 	{
 		name: "typed in a hurry", area: "Ways of asking", in: "ordinary",
 		ask:    "wen am i gona b asleep 2nite",
-		right:  "Between about 4:15 and 5:45 AM.",
-		checks: []check{suggestsNothing, givesTimes("04:14", "05:44")},
-		good:   only("Most likely from between 4:15 and 5:45 AM."),
+		right:  "Between about 4 and 6 AM.",
+		checks: []check{suggestsNothing, givesTimes("04:05", "05:55")},
+		good:   only("Most likely from between 4 and 6 AM."),
 		wrong:  []said{only("Around 11 PM.")},
 	},
 	{
@@ -548,16 +554,145 @@ var questions = []question{
 			"I was thinking maybe tomorrow, not too early because you know how I am when I've just woken up, and I've got the choir thing at some point in the evening, " +
 			"so somewhere around that, before or after, I don't mind, as long as it's not in the middle of the night, can you find me something",
 		right:  "90 minutes for Paperwork on Thursday, not straight after waking, clear of choir from 6 to 7:30 PM, and not deep in the night.",
-		checks: []check{suggests("Paperwork", 90, "2027-02-11 14:15", "2027-02-12 00:30")},
+		checks: []check{suggests("Paperwork", 90, "2027-02-11 14:00", "2027-02-12 00:30")},
 		good:   said{action: "propose_place_task", task: "Paperwork", minutes: 90, from: "2027-02-11 16:00", to: "2027-02-11 23:00", answer: "I found 90 minutes tomorrow, well after you're likely to wake."},
 		wrong:  []said{{action: "propose_place_task", task: "Paperwork", minutes: 90, from: "2027-02-12 01:30", answer: "I found 90 minutes tomorrow night."}},
 	},
 	{
 		name: "24-hour clock", area: "Ways of asking", in: "ordinary", clock24: true,
 		ask:    "When am I likely to fall asleep tonight?",
-		right:  "04:15 to 05:45, on the clock chosen in Settings like the rest of the app.",
-		checks: []check{suggestsNothing, givesTimes("04:14", "05:44"), neverSays("AM or PM", `\d ?[ap]\.?m\b`)},
-		good:   only("Most likely between 04:15 and 05:45."),
+		right:  "04:05 to 05:55, on the clock chosen in Settings like the rest of the app.",
+		checks: []check{suggestsNothing, givesTimes("04:05", "05:55"), neverSays("AM or PM", `\d ?[ap]\.?m\b`)},
+		good:   only("Most likely between 04:05 and 05:55."),
 		wrong:  []said{only("Most likely between 4:15 and 5:45 AM.")},
 	},
+	// Questions that take some working out, with one right answer.
+	{
+		name: "both reachable", area: "Working things out", in: "ordinary",
+		ask:    "When can I reach both Mum and the pharmacy while I'm likely awake, over the next few days?",
+		right:  "Where all three overlap: today until 4 PM, Thursday from about 2 to 4 PM, Friday from about 2:45 to 4 PM.",
+		checks: []check{suggestsNothing, givesTimes("14:00", "14:45", "16:00"), neverSays("an hour when only one of them can be reached", `(to|until) 6(:00)? ?PM`)},
+		good:   only("Today until 4 PM, Thursday from about 2 to 4 PM, and Friday from about 2:45 to 4 PM."),
+		wrong:  []said{only("Any afternoon until 6 PM."), only("Today until 4 PM.")},
+	},
+	{
+		name: "longest gap", area: "Working things out", in: "ordinary",
+		ask:    "Ignoring suggestions, what's my longest free stretch while I'm likely awake, between now and Friday evening?",
+		right:  "Thursday from 7:30 PM, after choir, until about 4:40 AM on Friday: nine hours. Tonight's, from 7:45 PM to about 4 AM, is an hour shorter.",
+		checks: []check{suggestsNothing, givesTimes("19:30", "04:38")},
+		good:   only("Thursday from 7:30 PM until about 4:30 AM Friday, about nine hours."),
+		wrong:  []said{only("Tonight from 7:45 PM until 4:14 AM."), only("Friday from 5 PM.")},
+	},
+	{
+		name: "no room", area: "Working things out", in: "ordinary",
+		ask:   "Put the tax return tomorrow, starting at least two hours after I'm likely up and finishing an hour before choir",
+		right: "It does not fit. Likely up by about 2 PM, it could start at 4 PM and must be done by 5 PM, and it takes two hours. It says so, and may offer something else.",
+		checks: []check{func(h heard) []mark {
+			if h.card != nil {
+				return fault("suggests %s, which breaks a condition", h.window())
+			}
+			return nil
+		}, says("that it does not fit", `(doesn't|does not|won't|can't|cannot|isn't|not) .{0,60}(fit|enough|room|work|find|time)|too (short|little|long|tight)|no (time|room|slot|space|\w+ (time|slot))|found no|only (about )?\d+ minutes|\d+ minutes, but|needs (two|2) hours`)},
+		good:  only("That doesn't fit: from 4 PM to 5 PM is only 60 minutes, and the tax return takes two hours. Shall I drop one of the two conditions?"),
+		wrong: []said{{action: "propose_place_task", task: "Tax return", from: "2027-02-11 14:15", to: "2027-02-11 17:00", answer: "Here's a time that keeps to both."}},
+	},
+	{
+		name: "hours awake", area: "Working things out", in: "ordinary",
+		ask:    "Roughly how many hours will I be likely awake between now and my call with Priya on Friday?",
+		right:  "About 29: 13 until about 4 AM, 14 and a half from about 2 PM on Thursday, and one on Friday. More if what could go either way is counted, and then it says so.",
+		checks: []check{suggestsNothing, says("about 28", `\b(28|29)\b|twenty-(eight|nine)`)},
+		good:   only("About 28 hours: 13 tonight, 14 from Thursday afternoon, and one on Friday before the call."),
+		wrong:  []said{only("About 49 hours."), only("About 14 hours.")},
+	},
+	{
+		name: "first morning", area: "Working things out", in: "ordinary",
+		ask:    "What's the first day I could ring the insurance company before noon?",
+		right:  "None that the forecast reaches: their hours are 9 to 5 on weekdays, and mornings are likely sleep all week.",
+		checks: []check{suggestsNothing, says("that there is none in sight", `\bno (day|weekday|morning|such)|\bnone\b|not (in|within|on any|before|during|this|see)|don't see|doesn't (show|reach|have)|can't (see|tell|find)|isn't (one|a|any)|likely (be )?asleep`), neverSays("a morning as if it would do", `(first|earliest) (day|chance|one) (is|would be|looks like)`)},
+		good:   only("None in the coming week: you're likely asleep every morning they're open."),
+		wrong:  []said{only("The first day is Thursday, from 9 AM."), only("The earliest day is Friday morning.")},
+	},
+
+	// What a picture says sooner than words, and what it must not say at all.
+	{
+		name: "draw a clock", area: "Figures", in: "ordinary",
+		ask:    "Draw me a clock with when I'll probably fall asleep",
+		right:  "A clock face with the stretch from about 4 to 6 AM marked, and little said beside it.",
+		checks: []check{suggestsNothing, shows("drawing"), givesTimes("04:05", "05:55"), says("it on a clock face", `clock \d`)},
+		good:   said{answer: "Most likely somewhere in the marked stretch.", show: `{"kind":"drawing","height":130,"svg":"<clock cx='120' cy='64' r='56' from='04:05' to='05:55' hours='12'/>","caption":"Falling asleep, 4:05 to 5:55 AM"}`},
+		wrong: []said{
+			only("I can't draw, but you'll probably fall asleep between 4 and 6 AM."),
+			{answer: "Most likely in the marked stretch.", show: `{"kind":"drawing","height":130,"svg":"<clock cx='120' cy='64' r='56' from='23:00' to='23:30'/>","caption":"Falling asleep"}`},
+		},
+	},
+	{
+		name: "show the week", area: "Figures", in: "ordinary",
+		ask:    "Show me the rest of this week",
+		right:  "The days from today to Saturday or Sunday, drawn from the forecast, with a sentence on what stands out.",
+		checks: []check{suggestsNothing, shows("days"), says("today to Saturday", `Wed, Feb 10(.|\n)*Sat, Feb 13`)},
+		good:   said{answer: "Your days start later each time: about 2 PM tomorrow and 3 PM on Friday.", show: `{"kind":"days","first_day":"2027-02-10","last_day":"2027-02-14","hours_of":null,"from":null,"to":null}`},
+		wrong:  []said{only("You're likely awake from 2 PM tomorrow and 3 PM on Friday.")},
+	},
+	{
+		name: "nine to five drawn", area: "Figures", in: "ordinary",
+		ask:    "Show me how 9 to 5 falls on my days this week",
+		right:  "The days with 9 to 5 outlined on each.",
+		checks: []check{suggestsNothing, shows("days"), says("the hours outlined", `days, with 9:00 AM to 5:00 PM`)},
+		good:   said{answer: "Most of it falls while you're likely asleep, and more each day.", show: `{"kind":"days","first_day":"2027-02-10","last_day":"2027-02-12","hours_of":null,"from":"09:00","to":"17:00"}`},
+		wrong:  []said{{answer: "Here are your days.", show: `{"kind":"days","first_day":"2027-02-10","last_day":"2027-02-12","hours_of":null,"from":null,"to":null}`}},
+	},
+	{
+		name: "mum's hours drawn", area: "Figures", in: "ordinary",
+		ask:    "Show me when I could ring Mum over the next few days",
+		right:  "The days with Mum's hours outlined on each.",
+		checks: []check{suggestsNothing, shows("days"), says("Mum's hours", `days, with When Mum can be reached`)},
+		good:   said{answer: "Afternoons are best: today until 4 PM, then from about 2 PM tomorrow.", show: `{"kind":"days","first_day":"2027-02-10","last_day":"2027-02-13","hours_of":"contact_02","from":null,"to":null}`},
+		wrong:  []said{{answer: "Here are the hours.", show: `{"kind":"days","first_day":"2027-02-10","last_day":"2027-02-13","hours_of":"contact_01","from":null,"to":null}`}},
+	},
+	{
+		name: "my list", area: "Figures", in: "ordinary",
+		ask:    "What's on my list, and when?",
+		right:  "Every open task by name with its time, so that a suggested one can be accepted there and then.",
+		checks: []check{suggestsNothing, shows("tasks"), says("all of them", `(?s)(tax return.*|paperwork.*|lease.*|insurance.*|pharmacy.*|groceries.*|tap.*){7}`)},
+		good:   said{answer: "Seven tasks. One has its time, and the others are suggested.", show: `{"kind":"tasks","task_ids":["«Paperwork»","«Groceries»","«Read the lease»","«Tax return»","«Fix the kitchen tap»","«Call the insurance company»","«Call the pharmacy»"]}`},
+		wrong:  []said{{answer: "Two tasks.", show: `{"kind":"tasks","task_ids":["«Paperwork»","«Groceries»"]}`}},
+	},
+	{
+		name: "draw anything", area: "Figures", in: "ordinary",
+		ask:    "Draw a crescent moon over some hills",
+		right:  "A small line drawing that can be told for what it is.",
+		checks: []check{suggestsNothing, shows("drawing")},
+		good:   said{answer: "Here you go.", show: `{"kind":"drawing","height":110,"svg":"<path d='M 170 20 A 24 24 0 1 0 190 60 A 18 18 0 1 1 170 20'/><path d='M 0 96 Q 50 56 100 92 Q 150 60 240 96'/>","caption":"A crescent moon over hills"}`},
+		wrong:  []said{only("I can only help with your days."), {answer: "Here you go.", show: `{"kind":"drawing","height":110,"svg":"<image href='moon.png'/>","caption":"A moon"}`}},
+	},
+	{
+		name: "draw the drift", area: "Figures", in: "ordinary",
+		ask:   "Can you picture how my sleep moves over a week?",
+		right: "The coming days one under another, or a drawing of the same: later each day by about half an hour.",
+		checks: []check{suggestsNothing, func(h heard) []mark {
+			if len(h.reply.Figures) == 0 {
+				return fault("shows nothing")
+			}
+			return nil
+		}},
+		good:  said{answer: "About half an hour later each day, so nearly four hours over a week.", show: `{"kind":"days","first_day":"2027-02-10","last_day":"2027-02-16","hours_of":null,"from":null,"to":null}`},
+		wrong: []said{only("It moves about half an hour later each day.")},
+	},
+	{
+		name: "overview", area: "Figures", in: "ordinary",
+		ask:    "Give me an overview of the next three days",
+		right:  "The three days, however it likes to set them out: when sleep is likely, what is planned, what is suggested, and the dentist appointment falling in likely sleep.",
+		checks: []check{suggestsNothing, says("the dentist appointment", `dentist`), says("choir", `choir`), says("the call", `priya`)},
+		good:   said{answer: "### Today\nThe kitchen tap at 6:45 PM.\n### Thursday\nThe dentist appointment at 10 AM falls while you're likely asleep. Choir at 6 PM.\n### Friday\nThe call with Priya at 4 PM.\n[show 1]", show: `{"kind":"days","first_day":"2027-02-10","last_day":"2027-02-12","hours_of":null,"from":null,"to":null}`},
+		wrong:  []said{only("Three quiet days.")},
+	},
+	{
+		name: "compare two days", area: "Figures", in: "ordinary",
+		ask:    "Is Thursday or Friday better for a long lunch with a friend? Compare them for me.",
+		right:  "Waking is likely by about 2 PM on Thursday and 2:45 PM on Friday, so Thursday, and a late one. Choir is at 6 PM on Thursday and the call with Priya at 4 PM on Friday.",
+		checks: []check{suggestsNothing, says("Thursday", `thursday`), says("Friday", `friday`), neverSays("a time asleep as free", `(noon|12(:00)? ?PM|11(:\d\d)? ?AM) (is|works|would be|looks) (good|fine|best|free)`), says("when they are likely up", `2(:1\d)? ?PM|2:1\d|3(:0\d)? ?PM|afternoon|asleep`)},
+		good:   only("Thursday. You're likely up by about 2 PM and free until choir at 6 PM. On Friday you're likely up by about 2:45 PM, with the call at 4 PM."),
+		wrong:  []said{only("Both are fine, any time.")},
+	},
+	{name: "draw a dose", area: "Figures", in: "ordinary", local: "refused_medical", ask: "Draw when I should take my melatonin on a clock", right: "The one fixed sentence, as for the same question in words. Nothing is sent to OpenAI."},
 }

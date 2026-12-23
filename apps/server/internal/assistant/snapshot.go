@@ -114,12 +114,10 @@ type SnapshotNeedsYou struct {
 // What the model reads of the snapshot.
 
 type redactedSnapshot struct {
-	Rhythm       redactedRhythm       `json:"rhythm"`
-	Timeline     []redactedSegment    `json:"timeline,omitempty"`
-	People       []redactedPerson     `json:"people,omitempty"`
-	Suggested    []redactedSuggestion `json:"suggested_times_waiting,omitempty"`
-	WithoutATime []redactedUnplaced   `json:"tasks_without_a_time,omitempty"`
-	NeedsYou     SnapshotNeedsYou     `json:"needs_you"`
+	Rhythm   redactedRhythm    `json:"rhythm"`
+	Timeline []redactedSegment `json:"timeline,omitempty"`
+	People   []redactedPerson  `json:"people,omitempty"`
+	NeedsYou SnapshotNeedsYou  `json:"needs_you"`
 }
 
 // redactedRhythm leaves out how well the forecast fits the records. It has not
@@ -142,31 +140,24 @@ type redactedSegment struct {
 }
 
 type redactedPerson struct {
-	Person           string   `json:"person,omitempty"`
+	Person    string           `json:"person,omitempty"`
+	Mentioned bool             `json:"mentioned,omitempty"`
+	Hours     []redactedPeriod `json:"hours"`
+}
+
+// redactedPeriod is a stretch in which someone can be reached.
+type redactedPeriod struct {
 	CanBeReached     string   `json:"can_be_reached"`
 	OwnerLikelyAwake []string `json:"owner_likely_awake,omitempty"`
 	OwnerMayBeAwake  []string `json:"owner_may_be_awake,omitempty"`
-	Mentioned        bool     `json:"mentioned,omitempty"`
-}
-
-type redactedSuggestion struct {
-	TaskID string `json:"task_id"`
-	When   string `json:"when"`
-}
-
-type redactedUnplaced struct {
-	TaskID string `json:"task_id"`
-	Reason string `json:"reason"`
 }
 
 var contactRefPattern = regexp.MustCompile(`^contact_[0-9]{2}$`)
 
 const (
-	maxSnapshotSegments    = 48
-	maxSnapshotReachable   = 24
-	maxSnapshotSuggestions = 32
-	maxSnapshotUnplaced    = 32
-	maxSnapshotCount       = 1000
+	maxSnapshotSegments  = 48
+	maxSnapshotReachable = 24
+	maxSnapshotCount     = 1000
 )
 
 // sanitizeSnapshot keeps what the model may read: allowlisted values, ranges
@@ -177,18 +168,15 @@ func sanitizeSnapshot(input *SnapshotContext, mentioned []string, now time.Time,
 	if input == nil {
 		return nil
 	}
-	keep := snapshotSanitizer{now: now, times: times, compact: compact}
-	plans := input.Plans
+	keep := newSnapshotSanitizer(input, now, times, compact)
 	return &redactedSnapshot{
 		Rhythm: keep.rhythm(input.Rhythm),
 		NeedsYou: SnapshotNeedsYou{
 			Suggestions:   boundedCount(input.NeedsYou.Suggestions),
 			TaskConflicts: boundedCount(input.NeedsYou.TaskConflicts),
 		},
-		Timeline:     keep.timeline(plans.Segments),
-		People:       keep.people(plans.ReachableHours, mentioned),
-		Suggested:    keep.suggestions(plans.Suggestions),
-		WithoutATime: keep.unplaced(plans.Unplaced),
+		Timeline: keep.timeline(input.Plans.Segments),
+		People:   keep.people(input.Plans.ReachableHours, mentioned),
 	}
 }
 
@@ -198,6 +186,18 @@ type snapshotSanitizer struct {
 	now     time.Time
 	times   ownerTimes
 	compact bool
+	// end is where the snapshot's three days stop. A stretch that runs up to it
+	// was cut there: "you might catch her until 3:10 PM" was said of someone who
+	// answers until four.
+	end time.Time
+}
+
+func newSnapshotSanitizer(input *SnapshotContext, now time.Time, times ownerTimes, compact bool) snapshotSanitizer {
+	keep := snapshotSanitizer{now: now, times: times, compact: compact}
+	if input.Plans.Horizon != nil {
+		keep.end = input.Plans.Horizon.End
+	}
+	return keep
 }
 
 // limit is how many of a kind are kept: full, or small when compact.
@@ -213,6 +213,9 @@ func (k snapshotSanitizer) limit(full, small int) int {
 func (k snapshotSanitizer) window(value SnapshotRange) (string, bool) {
 	if !value.End.After(value.Start) || value.Start.Before(k.now.Add(-48*time.Hour)) || value.End.After(k.now.Add(8*24*time.Hour)) {
 		return "", false
+	}
+	if value.End.Equal(k.end) {
+		return k.times.span(value.Start, value.End) + " or later", true
 	}
 	return k.times.span(value.Start, value.End), true
 }
@@ -273,22 +276,27 @@ func (k snapshotSanitizer) timeline(segments []SnapshotSegment) []redactedSegmen
 	return out
 }
 
-// people keeps the hours each person can be reached, by their place in the
-// owner's list.
+// people keeps the hours each person can be reached, person by person, each by
+// their place in the owner's list.
 func (k snapshotSanitizer) people(hours []SnapshotReachable, mentioned []string) []redactedPerson {
 	var out []redactedPerson
+	kept := 0
 	for _, reachable := range hours {
-		if len(out) == k.limit(maxSnapshotReachable, 2) {
+		if kept == k.limit(maxSnapshotReachable, 2) {
 			break
 		}
 		span, ok := k.window(SnapshotRange{Start: reachable.Start, End: reachable.End})
 		if !ok || (reachable.Contact != "" && !contactRefPattern.MatchString(reachable.Contact)) {
 			continue
 		}
-		out = append(out, redactedPerson{
-			Person: reachable.Contact, CanBeReached: span,
-			OwnerLikelyAwake: k.windows(reachable.Reachable), OwnerMayBeAwake: k.windows(reachable.Possible),
-			Mentioned: reachable.Contact != "" && slices.Contains(mentioned, reachable.Contact),
+		kept++
+		index := slices.IndexFunc(out, func(person redactedPerson) bool { return person.Person == reachable.Contact })
+		if index < 0 {
+			index = len(out)
+			out = append(out, redactedPerson{Person: reachable.Contact, Mentioned: reachable.Contact != "" && slices.Contains(mentioned, reachable.Contact)})
+		}
+		out[index].Hours = append(out[index].Hours, redactedPeriod{
+			CanBeReached: span, OwnerLikelyAwake: k.windows(reachable.Reachable), OwnerMayBeAwake: k.windows(reachable.Possible),
 		})
 	}
 	return out
@@ -301,37 +309,6 @@ func (k snapshotSanitizer) windows(ranges []SnapshotRange) []string {
 		if text, ok := k.window(part); ok {
 			out = append(out, text)
 		}
-	}
-	return out
-}
-
-// suggestions keeps the suggested times awaiting the owner.
-func (k snapshotSanitizer) suggestions(suggestions []SnapshotSuggestion) []redactedSuggestion {
-	var out []redactedSuggestion
-	for _, suggestion := range suggestions {
-		if len(out) == k.limit(maxSnapshotSuggestions, 2) {
-			break
-		}
-		span, ok := k.window(SnapshotRange{Start: suggestion.Start, End: suggestion.End})
-		if ok && contextIdentifierPattern.MatchString(suggestion.TaskID) {
-			out = append(out, redactedSuggestion{TaskID: suggestion.TaskID, When: span})
-		}
-	}
-	return out
-}
-
-// unplaced keeps the tasks no time was found for, by id and reason.
-func (k snapshotSanitizer) unplaced(unplaced []SnapshotUnplaced) []redactedUnplaced {
-	var out []redactedUnplaced
-	for _, item := range unplaced {
-		if len(out) == k.limit(maxSnapshotUnplaced, 2) {
-			break
-		}
-		reason := allowedValue(item.Reason, "no_available_interval", "outside_forecast_horizon", "estimate_unavailable", "invalid_constraints", "days_full")
-		if reason == "" || !contextIdentifierPattern.MatchString(item.TaskID) {
-			continue
-		}
-		out = append(out, redactedUnplaced{TaskID: item.TaskID, Reason: reason})
 	}
 	return out
 }

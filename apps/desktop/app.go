@@ -110,8 +110,11 @@ type App struct {
 	// (ADR-0066).
 	chatGPTSignInMu     sync.Mutex
 	chatGPTSignInCancel context.CancelFunc
-	sleepImportMu       sync.Mutex
-	sleepImportPending  map[string]pendingSleepImportFile
+	// assistantMu guards the way to stop the message now being answered.
+	assistantMu        sync.Mutex
+	assistantStop      context.CancelFunc
+	sleepImportMu      sync.Mutex
+	sleepImportPending map[string]pendingSleepImportFile
 	// accountActivityMu guards the export being previewed and the nights
 	// worked out from the kept activity (ADR-0059).
 	accountActivityMu      sync.Mutex
@@ -218,7 +221,9 @@ type MedicationEventDTO struct {
 }
 
 type ProposalDTO struct {
-	ID     string `json:"id"`
+	ID string `json:"id"`
+	// TaskID is the task the time is for.
+	TaskID string `json:"taskId"`
 	Origin string `json:"origin"`
 	Kind   string `json:"kind"`
 	Title  string `json:"title"`

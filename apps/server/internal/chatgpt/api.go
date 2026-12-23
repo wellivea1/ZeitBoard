@@ -3,6 +3,7 @@ package chatgpt
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -88,14 +89,20 @@ func readAnswer(response *http.Response) ([]byte, error) {
 	return body, nil
 }
 
+type catalogLevel struct {
+	Effort string `json:"effort"`
+}
+
 // readCatalog reads ChatGPT's model catalog: the models it lists, each with a
-// slug and a name, skipping any that does not read as one.
+// slug, a name and its levels of reasoning, skipping any that does not read as
+// one.
 func readCatalog(body []byte) ([]Model, error) {
 	var catalog struct {
 		Models []struct {
-			Slug        string `json:"slug"`
-			DisplayName string `json:"display_name"`
-			Visibility  string `json:"visibility"`
+			Slug        string         `json:"slug"`
+			DisplayName string         `json:"display_name"`
+			Visibility  string         `json:"visibility"`
+			Levels      []catalogLevel `json:"supported_reasoning_levels"`
 		} `json:"models"`
 	}
 	if json.Unmarshal(body, &catalog) != nil || catalog.Models == nil {
@@ -106,7 +113,13 @@ func readCatalog(body []byte) ([]Model, error) {
 		if entry.Visibility != "list" || !catalogText(entry.Slug) || !catalogText(entry.DisplayName) {
 			continue
 		}
-		models = append(models, Model{Slug: entry.Slug, DisplayName: entry.DisplayName})
+		model := Model{Slug: entry.Slug, DisplayName: entry.DisplayName, Reasoning: []string{}}
+		for _, level := range reasoningLevels {
+			if slices.Contains(entry.Levels, catalogLevel{level}) {
+				model.Reasoning = append(model.Reasoning, level)
+			}
+		}
+		models = append(models, model)
 	}
 	return models, nil
 }
@@ -116,44 +129,80 @@ func catalogText(value string) bool {
 		utf8.ValidString(value) && !strings.ContainsFunc(value, isControl)
 }
 
-// ChooseModel sets the model the assistant asks, one the plan offers.
-func (a *Account) ChooseModel(ctx context.Context, deviceID, slug string) (Status, error) {
+// Choose sets the model the assistant asks, one the plan offers, and how hard
+// it thinks. A level that model does not have is left to ZeitBoard, as no level
+// is, so that changing the model never fails over the level.
+func (a *Account) Choose(ctx context.Context, deviceID, slug, level string) (Status, error) {
 	models, err := a.Models(ctx)
 	if err != nil {
 		return Status{}, err
 	}
-	if !slices.ContainsFunc(models, func(model Model) bool { return model.Slug == slug }) {
+	index := slices.IndexFunc(models, func(model Model) bool { return model.Slug == slug })
+	if index < 0 {
 		return Status{}, fail(ModelUnavailable, "model_not_listed")
+	}
+	if !slices.Contains(models[index].Reasoning, level) {
+		level = ""
 	}
 	a.turns.Lock()
 	defer a.turns.Unlock()
 	next := a.current()
-	next.Model = slug
+	next.Model, next.Reasoning = slug, level
 	if err := a.keep(ctx, next, "assistant_chatgpt_model_chosen", deviceID); err != nil {
 		return Status{}, err
 	}
 	return a.Status(), nil
 }
 
-// Respond asks the chosen model for text: instructions, as a system prompt
-// is, and the conversation, each message with its role. It streams, as the DevKit does, and asks OpenAI
-// to keep nothing of it (store is false).
-func (a *Account) Respond(ctx context.Context, instructions string, conversation []map[string]string) (string, error) {
+// Ask is one request of the chosen model.
+type Ask struct {
+	// Instructions are what a system prompt is.
+	Instructions string
+	// Conversation is each message with its role, the owner's last.
+	Conversation []map[string]string
+	// Reasoning is how hard to think when the owner has not chosen a level.
+	Reasoning string
+	// Schema, when set, is the JSON schema the text is held to.
+	Schema json.RawMessage
+}
+
+// Respond asks the chosen model for text. It streams, as the DevKit does, and
+// asks OpenAI to keep nothing of it (store is false).
+func (a *Account) Respond(ctx context.Context, ask Ask) (string, error) {
 	status := a.Status()
 	if status.State != Connected {
 		return "", fail(SignInEnded, "not_connected")
 	}
-	model := status.Model
-	if model == "" {
+	if status.Model == "" {
 		return "", fail(ModelUnavailable, "no_model")
 	}
-	body, err := json.Marshal(map[string]any{
-		"model":        model,
-		"instructions": instructions,
-		"input":        conversation,
+	fields := map[string]any{
+		"model":        status.Model,
+		"instructions": ask.Instructions,
+		"input":        ask.Conversation,
 		"store":        false,
 		"stream":       true,
-	})
+	}
+	if level := cmp.Or(status.Reasoning, ask.Reasoning); level != "" {
+		fields["reasoning"] = map[string]string{"effort": level}
+	}
+	if len(ask.Schema) > 0 {
+		fields["text"] = map[string]any{"format": map[string]any{
+			"type": "json_schema", "name": "reply", "strict": true, "schema": ask.Schema,
+		}}
+	}
+	text, err := a.respond(ctx, fields)
+	// A level the model has lost since it was chosen costs its answer nothing.
+	var failed *Error
+	if errors.As(err, &failed) && failed.Param == "reasoning.effort" {
+		delete(fields, "reasoning")
+		return a.respond(ctx, fields)
+	}
+	return text, err
+}
+
+func (a *Account) respond(ctx context.Context, fields map[string]any) (string, error) {
+	body, err := json.Marshal(fields)
 	if err != nil {
 		return "", err
 	}

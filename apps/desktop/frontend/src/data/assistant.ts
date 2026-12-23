@@ -1,3 +1,4 @@
+import { normalizeFigures, type AssistantFigure } from "./assistantFigures";
 import { normalizeProposal, type BackendProposal } from "./backendProposals";
 import { findWailsMethod, type WailsRoot } from "./wailsBridge";
 
@@ -11,6 +12,8 @@ export interface AssistantStatus {
   configured: boolean;
   provider?: string;
   model?: string;
+  /** How hard the owner asked the model to think; absent when ZeitBoard picks. */
+  reasoning?: string;
   /** "chatgpt_plan" when the owner's ChatGPT plan pays for the answers. */
   auth?: string;
   /** What a ChatGPT sign-in still needs, while it is not configured. */
@@ -60,15 +63,19 @@ export type AssistantResult =
   | "answer_only"
   | "proposal_pending"
   | "refused_medical"
+  | "stopped"
   | "unknown"
   | "unavailable";
 
 /** One earlier exchange, sent along so that an answer to the assistant's own question makes sense. */
 export interface AssistantExchange {
   asked: string;
+  /** The answer as the model may be reminded of it: a reply's `said`. */
   answered: string;
   /** The time it suggested with the answer, if it did. */
   proposalId?: string;
+  /** What it showed with the answer: a reply's `shown`. */
+  shown?: string;
 }
 
 export interface AssistantReply {
@@ -76,10 +83,18 @@ export interface AssistantReply {
   /** Answered from this computer's own records: no server or model was asked. */
   local?: boolean;
   result: AssistantResult;
+  /** The answer, with an id in brackets where a name belongs. */
   answer: string;
+  /** What each of those ids is called on this computer. */
+  names?: Record<string, string>;
+  figures?: AssistantFigure[];
+  /** The answer and its figures as they go back with the next message. */
+  said?: string;
+  shown?: string;
   configured: boolean;
   provider?: string;
   model?: string;
+  reasoning?: string;
   auth?: string;
   reason?: AssistantReason;
   proposals: BackendProposal[];
@@ -109,6 +124,7 @@ function result(value: unknown): AssistantResult {
     value === "answer_only" ||
     value === "proposal_pending" ||
     value === "refused_medical" ||
+    value === "stopped" ||
     value === "unavailable"
   ) {
     return value;
@@ -120,6 +136,7 @@ export function normalizeAssistantStatus(value: unknown): AssistantStatus | unde
   if (!isRecord(value) || typeof value.enabled !== "boolean") return undefined;
   const provider = str(value.provider);
   const model = str(value.model);
+  const reasoning = str(value.reasoning);
   const auth = str(value.auth);
   const problem = reason(value.problem);
   const message = str(value.message);
@@ -128,6 +145,7 @@ export function normalizeAssistantStatus(value: unknown): AssistantStatus | unde
     configured: value.configured === true,
     ...(provider ? { provider } : {}),
     ...(model ? { model } : {}),
+    ...(reasoning ? { reasoning } : {}),
     ...(auth ? { auth } : {}),
     ...(problem ? { problem } : {}),
     ...(message ? { message } : {}),
@@ -141,6 +159,15 @@ export function normalizeAssistantReply(value: unknown): AssistantReply | undefi
   const model = str(value.model);
   const auth = str(value.auth);
   const why = reason(value.reason);
+  const reasoning = str(value.reasoning);
+  const said = str(value.said);
+  const shown = str(value.shown);
+  const names = Object.fromEntries(
+    Object.entries(isRecord(value.names) ? value.names : {}).filter(
+      (entry): entry is [string, string] => typeof entry[1] === "string",
+    ),
+  );
+  const figures = normalizeFigures(value.figures);
   const proposals: BackendProposal[] = [];
   if (Array.isArray(value.proposals)) {
     for (const item of value.proposals) {
@@ -153,10 +180,15 @@ export function normalizeAssistantReply(value: unknown): AssistantReply | undefi
     available: value.available,
     result: result(value.result),
     answer,
+    ...(Object.keys(names).length > 0 ? { names } : {}),
+    ...(figures.length > 0 ? { figures } : {}),
+    ...(said ? { said } : {}),
+    ...(shown ? { shown } : {}),
     ...(value.local === true ? { local: true } : {}),
     configured: value.configured === true,
     ...(provider ? { provider } : {}),
     ...(model ? { model } : {}),
+    ...(reasoning ? { reasoning } : {}),
     ...(auth ? { auth } : {}),
     ...(why ? { reason: why } : {}),
     proposals,
@@ -177,6 +209,26 @@ export async function loadAssistantStatus(
   return browserStatus;
 }
 
+// Whether figures are drawn under answers, kept in this window as its other
+// looks are. They are, unless the owner wants words only.
+const figuresKey = "zeitboard.assistant.figures";
+
+export function figuresWanted(): boolean {
+  try {
+    return window.localStorage.getItem(figuresKey) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+export function wantFigures(wanted: boolean) {
+  try {
+    window.localStorage.setItem(figuresKey, wanted ? "on" : "off");
+  } catch {
+    // Without storage the choice lasts as long as the window's default.
+  }
+}
+
 export async function sendAssistantMessage(
   message: string,
   earlier: AssistantExchange[] = [],
@@ -192,9 +244,16 @@ export async function sendAssistantMessage(
       proposals: [],
     };
   }
-  const normalized = normalizeAssistantReply(await method({ message, earlier }));
+  const normalized = normalizeAssistantReply(
+    await method({ message, earlier, wordsOnly: !figuresWanted() }),
+  );
   if (!normalized) throw new Error("The assistant's answer could not be read. Ask again.");
   return normalized;
+}
+
+/** Stops the message now being answered; its reply then says that it stopped. */
+export async function stopAssistantMessage(root: WailsRoot = globalThis as unknown as WailsRoot) {
+  await findWailsMethod(root, ["StopAssistantMessage"])?.();
 }
 
 // The assistant on the owner's ChatGPT plan (ADR-0066). The server holds the
@@ -211,6 +270,8 @@ export interface AssistantConnection {
   state?: AssistantConnectionState;
   email?: string;
   model?: string;
+  /** How hard the owner asked the model to think; absent when ZeitBoard picks. */
+  reasoning?: string;
   problem?: string;
   message?: string;
   /** Answers a disconnection: false when ChatGPT did not confirm it. */
@@ -220,6 +281,8 @@ export interface AssistantConnection {
 export interface AssistantModel {
   slug: string;
   displayName: string;
+  /** The levels it can be asked to think at, least first. */
+  reasoning: string[];
 }
 
 /**
@@ -239,6 +302,7 @@ export function normalizeAssistantConnection(value: unknown): AssistantConnectio
   const state = connectionState(value.state);
   const email = str(value.email);
   const model = str(value.model);
+  const reasoning = str(value.reasoning);
   const problem = str(value.problem);
   const message = str(value.message);
   return {
@@ -247,6 +311,7 @@ export function normalizeAssistantConnection(value: unknown): AssistantConnectio
     ...(state ? { state } : {}),
     ...(email ? { email } : {}),
     ...(model ? { model } : {}),
+    ...(reasoning ? { reasoning } : {}),
     ...(problem ? { problem } : {}),
     ...(message ? { message } : {}),
     ...(typeof value.revoked === "boolean" ? { revoked: value.revoked } : {}),
@@ -295,11 +360,13 @@ export function disconnectChatGPT(root: WailsRoot = globalThis as unknown as Wai
   return connectionFrom("DisconnectChatGPT", root);
 }
 
+/** Sets the model the assistant asks, and how hard it thinks: "" lets ZeitBoard pick. */
 export function chooseAssistantModel(
   model: string,
+  reasoning: string,
   root: WailsRoot = globalThis as unknown as WailsRoot,
 ) {
-  return connectionFrom("ChooseAssistantModel", root, { model });
+  return connectionFrom("ChooseAssistantModel", root, { model, reasoning });
 }
 
 export async function listAssistantModels(
@@ -311,7 +378,10 @@ export async function listAssistantModels(
     if (!isRecord(item)) return [];
     const slug = str(item.slug);
     const displayName = str(item.displayName);
-    return slug && displayName ? [{ slug, displayName }] : [];
+    const reasoning = Array.isArray(item.reasoning)
+      ? item.reasoning.filter((level): level is string => typeof level === "string")
+      : [];
+    return slug && displayName ? [{ slug, displayName, reasoning }] : [];
   });
 }
 

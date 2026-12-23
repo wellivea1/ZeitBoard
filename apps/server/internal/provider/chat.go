@@ -14,7 +14,7 @@ type chatCompletionsClient struct {
 func (c chatCompletionsClient) Complete(ctx context.Context, input Request) (Response, error) {
 	body := map[string]any{
 		"model":           c.model,
-		"messages":        append([]map[string]string{{"role": "system", "content": input.System}}, conversation(input)...),
+		"messages":        append([]map[string]string{{"role": "system", "content": input.System}}, conversation(input, promptWithSchema(input))...),
 		"response_format": map[string]string{"type": "json_object"},
 	}
 	req, err := jsonRequest(http.MethodPost, c.endpoint, body)

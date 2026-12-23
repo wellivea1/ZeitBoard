@@ -7,7 +7,6 @@ import {
   type DayAhead,
   type DayFit,
   type HourSpan,
-  type WeeksAheadData,
 } from "../data/weeksAhead";
 import { useLoaded } from "../state/useLoaded";
 import { appLocale } from "../utils/appLocale";
@@ -79,20 +78,33 @@ function DayRow({ day, first }: { day: DayAhead; first: boolean }) {
   );
 }
 
-function Legend({ hasOpen, hasEvents }: { hasOpen: boolean; hasEvents: boolean }) {
+function Legend({ days, hoursLabel }: { days: DayAhead[]; hoursLabel: string }) {
   return (
     <p className="ahead-legend" aria-hidden="true">
       <span data-key="asleep">Likely asleep</span>
       <span data-key="uncertain">Could go either way</span>
-      {hasOpen && <span data-key="open">The hours to fit</span>}
-      {hasEvents && <span data-key="event">In your calendar</span>}
+      {days.some((day) => day.open.length > 0) && <span data-key="open">{hoursLabel}</span>}
+      {days.some((day) => day.events.length > 0) && <span data-key="event">In your calendar</span>}
     </p>
   );
 }
 
-function Figure({ data }: { data: WeeksAheadData }) {
+/**
+ * Days from midnight to midnight, one under another. Compact is for a narrow
+ * column, such as under an assistant's answer: the words beside each row are
+ * then only for whoever does not see the rows.
+ */
+export function DayStrips({
+  days,
+  hoursLabel = "The hours to fit",
+  compact = false,
+}: {
+  days: DayAhead[];
+  hoursLabel?: string;
+  compact?: boolean;
+}) {
   return (
-    <>
+    <div className="ahead-strips" data-compact={compact || undefined}>
       <div className="ahead-axis" aria-hidden="true">
         {[0, 6, 12, 18, 24].map((hour) => (
           <span key={hour} style={{ left: `${(hour / 24) * 100}%` }}>
@@ -101,15 +113,12 @@ function Figure({ data }: { data: WeeksAheadData }) {
         ))}
       </div>
       <ol className="ahead-days" aria-label="Each day, and when you are likely to be awake">
-        {data.days.map((day, index) => (
-          <DayRow day={day} first={index === 0} key={day.civilDate} />
+        {days.map((day, index) => (
+          <DayRow day={day} first={index === 0 && !compact} key={day.civilDate} />
         ))}
       </ol>
-      <Legend
-        hasOpen={data.days.some((day) => day.open.length > 0)}
-        hasEvents={data.days.some((day) => day.events.length > 0)}
-      />
-    </>
+      <Legend days={days} hoursLabel={hoursLabel} />
+    </div>
   );
 }
 
@@ -164,7 +173,7 @@ export function WeeksAhead() {
           </ul>
         </div>
       )}
-      <Figure data={data} />
+      <DayStrips days={data.days} />
       {data.reach && <p className="ahead-note">{data.reach}</p>}
       <p className="ahead-note">{data.basis}</p>
     </section>

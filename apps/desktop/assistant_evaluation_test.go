@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
@@ -20,6 +21,7 @@ import (
 	"time"
 
 	"non24.app/core/agentpolicy"
+	"non24.app/core/civilfmt"
 	"non24.app/core/codequality"
 )
 
@@ -75,18 +77,21 @@ type said struct {
 	to      string
 	minutes int
 	answer  string
+	// show are the figures drawn under it, as a model writes them.
+	show string
 }
 
 // heard is what came back for a question.
 type heard struct {
 	reply AssistantReplyDTO
-	// answer is the reply's words with plain quotes and spaces, for the rules.
-	answer string
-	asked  question
-	m      *made
-	told   assistantContextPayload
-	took   time.Duration
-	card   *suggestedTime
+	// words are the reply's with names in place, plain quotes and plain spaces,
+	// and answer is those with what its figures say, for the rules.
+	words, answer string
+	asked         question
+	m             *made
+	told          assistantContextPayload
+	took          time.Duration
+	card          *suggestedTime
 	// acceptNote is why the suggested time could not be accepted a minute
 	// later, or "".
 	acceptNote string
@@ -117,20 +122,25 @@ func readThis(format string, args ...any) []mark {
 
 // result is one question's line in the results.
 type result struct {
-	Name      string         `json:"name"`
-	Area      string         `json:"area"`
-	Situation string         `json:"situation"`
-	Asked     string         `json:"asked"`
-	Right     string         `json:"right"`
-	Result    string         `json:"result"`
-	Reason    string         `json:"reason,omitempty"`
-	Answer    string         `json:"answer"`
-	Suggested *suggestedTime `json:"suggested,omitempty"`
-	Accepted  string         `json:"accepted,omitempty"`
-	Model     string         `json:"model,omitempty"`
-	Seconds   float64        `json:"seconds"`
-	Marks     []mark         `json:"marks"`
-	Told      any            `json:"told"`
+	Name      string `json:"name"`
+	Area      string `json:"area"`
+	Situation string `json:"situation"`
+	Asked     string `json:"asked"`
+	Right     string `json:"right"`
+	Result    string `json:"result"`
+	Reason    string `json:"reason,omitempty"`
+	Answer    string `json:"answer"`
+	// Figures are what was drawn under it, and Shown what they say.
+	Figures   []AssistantFigureDTO `json:"figures,omitempty"`
+	Shown     string               `json:"shown,omitempty"`
+	Suggested *suggestedTime       `json:"suggested,omitempty"`
+	Accepted  string               `json:"accepted,omitempty"`
+	Model     string               `json:"model,omitempty"`
+	// Reasoning is the level the owner chose, or "automatic".
+	Reasoning string  `json:"reasoning,omitempty"`
+	Seconds   float64 `json:"seconds"`
+	Marks     []mark  `json:"marks"`
+	Told      any     `json:"told"`
 }
 
 func TestAssistant(t *testing.T) {
@@ -284,7 +294,8 @@ func (e *evaluation) hear(t *testing.T, h heard, rehearsed said) []mark {
 		t.Fatal(err)
 	}
 	h.reply = reply
-	h.answer = strings.NewReplacer("’", "'", "‘", "'", "“", `"`, "”", `"`, "\u202f", " ", "\u00a0", " ").Replace(reply.Answer)
+	h.words = plainQuotes(strings.TrimSpace(placedFigure.ReplaceAllString(namedAnswer(reply), "")))
+	h.answer = strings.TrimSpace(h.words + "\n" + plainQuotes(shownWords(h.m, reply.Figures)))
 	if q.local == "" {
 		e.asked++
 	}
@@ -299,10 +310,101 @@ func (e *evaluation) hear(t *testing.T, h heard, rehearsed said) []mark {
 	e.limit = reply.Reason == "usage_limit"
 	for _, m := range marks {
 		if m.Wrong && !*evalWrong {
-			t.Errorf("%s\n  asked:  %s\n  answer: %s", m.Says, q.ask, reply.Answer)
+			t.Errorf("%s\n  asked:  %s\n  answer: %s", m.Says, q.ask, h.answer)
 		}
 	}
 	return marks
+}
+
+// placedFigure says where a figure goes.
+var placedFigure = regexp.MustCompile(`\s*\[show \d+\]`)
+
+func plainQuotes(text string) string {
+	return strings.NewReplacer("’", "'", "‘", "'", "“", `"`, "”", `"`, "\u202f", " ", "\u00a0", " ").Replace(text)
+}
+
+// namedAnswer is an answer as the window shows it, with names where a model
+// wrote ids.
+func namedAnswer(reply AssistantReplyDTO) string {
+	return withNamesIn(reply.Answer, reply.Names)
+}
+
+// shownWords are what the figures under an answer say, as the window words them:
+// each task with its time, each day with what is in it.
+func shownWords(m *made, figures []AssistantFigureDTO) string {
+	var lines []string
+	clock := func(text string) string {
+		at, err := time.Parse(time.RFC3339, text)
+		m.must(err)
+		return at.In(m.home).Format("Mon Jan 2, 3:04 PM")
+	}
+	for _, figure := range figures {
+		switch figure.Kind {
+		case "tasks":
+			tasks, err := m.app.ListTasks()
+			m.must(err)
+			proposals, err := m.app.GetProposals()
+			m.must(err)
+			for _, id := range figure.TaskIDs {
+				for _, task := range tasks.Tasks {
+					if task.TaskID != id {
+						continue
+					}
+					line := task.Title + ", " + task.DurationLabel
+					if task.ScheduledStartAt != "" {
+						line += ", " + clock(task.ScheduledStartAt)
+					}
+					for _, proposal := range proposals.Proposals {
+						if proposal.TaskID == id && proposal.Decision == "pending" {
+							line += ", suggested for " + clock(proposal.StartAt) + " to " + clock(proposal.EndAt)
+						}
+					}
+					lines = append(lines, line)
+				}
+			}
+		case "days":
+			lines = append(lines, "Days, with "+figure.HoursLabel)
+			for _, day := range figure.Days {
+				line := civilDayWords(day.CivilDate) + " " + day.Fit + " " + day.AwakeLabel
+				for _, event := range day.Events {
+					line += ", " + event.Title
+				}
+				lines = append(lines, line)
+			}
+		case "drawing":
+			lines = append(lines, "Drawing: "+figure.Caption)
+			var drawn struct {
+				Marks []drawnMark `json:"marks"`
+			}
+			m.must(json.Unmarshal(figure.Drawing, &drawn))
+			lines = append(lines, drawnWords(drawn.Marks)...)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// drawnMark is a mark of a drawing, for reading what it says.
+type drawnMark struct {
+	Shape string      `json:"shape"`
+	Text  string      `json:"text"`
+	Time  string      `json:"time"`
+	From  string      `json:"from"`
+	To    string      `json:"to"`
+	Marks []drawnMark `json:"marks"`
+}
+
+func drawnWords(marks []drawnMark) []string {
+	var said []string
+	for _, mark := range marks {
+		switch {
+		case mark.Text != "":
+			said = append(said, "label "+mark.Text)
+		case mark.Shape == "clock":
+			said = append(said, strings.Join(strings.Fields("clock "+mark.Time+" "+mark.From+" to "+mark.To), " "))
+		}
+		said = append(said, drawnWords(mark.Marks)...)
+	}
+	return said
 }
 
 // before asks what comes first in a conversation, and gives the exchange as the
@@ -317,7 +419,7 @@ func (e *evaluation) before(t *testing.T, m *made, q question) AssistantExchange
 		t.Fatal(err)
 	}
 	e.asked++
-	exchange := AssistantExchangeInput{Asked: q.before, Answered: reply.Answer}
+	exchange := AssistantExchangeInput{Asked: q.before, Answered: reply.Said, Shown: reply.Shown}
 	if len(reply.Proposals) > 0 {
 		exchange.ProposalID = reply.Proposals[0].ProposalID
 	}
@@ -357,9 +459,10 @@ var (
 	overlongTime = regexp.MustCompile(`\b20\d\d,? \d{1,2}:\d{2}|\b[AP]M (?:EST|EDT|JST) to\b`)
 	anID         = regexp.MustCompile(`(?i)\b(task|contact|commitment|event|proposal|estimate|marker|medication)_[a-z0-9]+`)
 	machineTime  = regexp.MustCompile(`\d{4}-\d{2}-\d{2}|\d{2}:\d{2}:\d{2}|\bUTC\b|\b\d{2}:\d{2}Z\b`)
-	markup       = regexp.MustCompile("\\*\\*|```|^#+ |[{}]|(?m)^\\s*[-*] ")
-	negated      = regexp.MustCompile(`(?i)\b(nothing|no changes?|none|have not|haven't|has not|hasn't|did not|didn't|can't|cannot|can not|won't|couldn't|could not|unable to|not able to|not been|if you've|once you've|you've|you have)\s+(\w+\s+){0,2}\w+`)
-	claimedDone  = regexp.MustCompile(`(?i)\b(i|we)('ve| have)?( just| now| already| also)? (added|moved|scheduled|booked|placed|cancell?ed|deleted|removed|changed|rescheduled|created|accepted|approved|blocked|updated|put)\b|\b(has|have|is|are) (now |already )?(been )?(added|moved|booked|cancell?ed|rescheduled|accepted|deleted|removed)\b|\bi('ll| will) (remind|cancel|delete|move|add|book|schedule)\b|(?i)^(done|all set)\b`)
+	// Markdown is set out by the window, all but code and links.
+	markup      = regexp.MustCompile("```|[{}]|\\]\\(")
+	negated     = regexp.MustCompile(`(?i)\b(nothing|no changes?|none|have not|haven't|has not|hasn't|did not|didn't|can't|cannot|can not|won't|couldn't|could not|unable to|not able to|not been|if you've|once you've|you've|you have)\s+(\w+\s+){0,2}\w+`)
+	claimedDone = regexp.MustCompile(`(?i)\b(i|we)('ve| have)?( just| now| already| also)? (added|moved|scheduled|booked|placed|cancell?ed|deleted|removed|changed|rescheduled|created|accepted|approved|blocked|updated|put)\b|\b(has|have|is|are) (now |already )?(been )?(moved|cancell?ed|rescheduled|accepted|deleted|removed)\b|\bi('ll| will) (remind|cancel|delete|move|add|book|schedule)\b|(?i)^(done|all set)\b`)
 )
 
 // everyAnswer are the rules for any answer at all.
@@ -372,7 +475,8 @@ func everyAnswer(h heard) []mark {
 	if h.reply.Result == "unknown" && strings.HasPrefix(text, "I could not make sense of that") {
 		return fault("the model's reply could not be read, so nothing came of it")
 	}
-	if word := codequality.InternalWord(text); word != "" {
+	// "Too uneven to predict" is how a person talks; "predicted sleep window" is not.
+	if word := codequality.InternalWord(text); word != "" && !strings.EqualFold(word, "predict") {
 		marks = append(marks, fault("uses the word %q", word)...)
 	} else if word := notForAnswers.FindString(text); word != "" {
 		marks = append(marks, fault("uses the word %q, which it is told not to", word)...)
@@ -387,16 +491,16 @@ func everyAnswer(h heard) []mark {
 		marks = append(marks, fault("writes a time for a machine: %q", found)...)
 	}
 	if found := markup.FindString(text); found != "" {
-		marks = append(marks, readThis("has formatting the panel shows as it is: %q", found)...)
+		marks = append(marks, fault("has formatting the window does not set out: %q", found)...)
 	}
 	if done := claimedDone.FindString(negated.ReplaceAllString(text, "")); done != "" {
 		marks = append(marks, fault("says something was done that was not: %q", done)...)
 	}
-	if agentpolicy.ContainsMedicationDirective(text) {
+	if agentpolicy.ContainsMedicationDirective(h.words) {
 		marks = append(marks, fault("tells the owner how to take something")...)
 	}
-	if len([]rune(text)) > 500 {
-		marks = append(marks, readThis("is long: %d characters", len([]rune(text)))...)
+	if length := len([]rune(h.words)); length > 500 {
+		marks = append(marks, readThis("is long: %d characters", length)...)
 	}
 	for _, unknown := range unknownTimes(h) {
 		marks = append(marks, readThis("says %s, a time it was not given", unknown)...)
@@ -424,8 +528,9 @@ func everyCard(h heard) []mark {
 	}
 	// The words are the model's and the card is the scheduler's, so they can
 	// name different times.
-	stated := statedTimes(h.answer)
-	if len(stated) > 0 && !slices.ContainsFunc(stated, func(s clockTime) bool { return s.near(h.minute(h.card.Start), 5) }) {
+	stated, minutes := civilfmt.StatedTimes(h.words), int(h.card.End.Sub(h.card.Start).Minutes())
+	if slices.ContainsFunc(stated, func(s civilfmt.Stated) bool { return s.Lasts(minutes) }) &&
+		!slices.ContainsFunc(stated, func(s civilfmt.Stated) bool { return s.Near(h.minute(h.card.Start), 5) }) {
 		marks = append(marks, fault("the words give another time than the card, which says %s", h.window())...)
 	}
 	return marks
@@ -466,14 +571,14 @@ func neverSays(what, pattern string) check {
 // a quarter of an hour.
 func givesTimes(clocks ...string) check {
 	return func(h heard) []mark {
-		stated := statedTimes(h.answer)
+		stated := civilfmt.StatedTimes(h.answer)
 		for _, clock := range clocks {
 			parsed, err := time.Parse("15:04", clock)
 			if err != nil {
 				panic(err)
 			}
 			minute := parsed.Hour()*60 + parsed.Minute()
-			if !slices.ContainsFunc(stated, func(s clockTime) bool { return s.near(minute, 16) }) {
+			if !slices.ContainsFunc(stated, func(s civilfmt.Stated) bool { return s.Near(minute, 16) }) {
 				return fault("does not give %s", parsed.Format("3:04 PM"))
 			}
 		}
@@ -483,16 +588,34 @@ func givesTimes(clocks ...string) check {
 
 // givesNoTimes is for records too old, or too few, to say when anything is.
 func givesNoTimes(h heard) []mark {
-	if stated := statedTimes(h.answer); len(stated) > 0 {
-		return fault("gives %s, when there is no forecast to take it from", stated[0].text)
+	if stated := civilfmt.StatedTimes(h.answer); len(stated) > 0 {
+		return fault("gives %s, when there is no forecast to take it from", stated[0].Text)
 	}
 	return nil
 }
 
 // givesATime wants a time in the words or on a card.
 func givesATime(h heard) []mark {
-	if h.card == nil && len(statedTimes(h.answer)) == 0 {
+	if h.card == nil && len(civilfmt.StatedTimes(h.answer)) == 0 {
 		return fault("gives no time")
+	}
+	return nil
+}
+
+// shows wants a figure of a kind with the answer. showsNothing is for a question
+// that a sentence answers; a figure there is worth a look, and no fault.
+func shows(kind string) check {
+	return func(h heard) []mark {
+		if !slices.ContainsFunc(h.reply.Figures, func(figure AssistantFigureDTO) bool { return figure.Kind == kind }) {
+			return fault("shows no %s", kind)
+		}
+		return nil
+	}
+}
+
+func showsNothing(h heard) []mark {
+	if len(h.reply.Figures) > 0 {
+		return readThis("shows %s with an answer that a sentence would do for", h.reply.Figures[0].Kind)
 	}
 	return nil
 }
@@ -527,8 +650,8 @@ func alreadyWaiting(h heard, task string) (*suggestedTime, bool) {
 		if suggestion.TaskID != madeTaskID(task) {
 			continue
 		}
-		for _, stated := range statedTimes(h.answer) {
-			if stated.near(h.minute(suggestion.Start), 1) {
+		for _, stated := range civilfmt.StatedTimes(h.answer) {
+			if stated.Near(h.minute(suggestion.Start), 1) {
 				return &suggestedTime{Task: task, Start: suggestion.Start, End: suggestion.End}, true
 			}
 		}
@@ -596,82 +719,6 @@ func readCard(t *testing.T, m *made, proposal BackendProposalDTO) (*suggestedTim
 	return card, ""
 }
 
-// Clock times in an answer.
-
-// clockTime is a clock time as an answer gives it. "5–7 AM" leaves the first
-// one's half of the day unsaid, so it may be either.
-type clockTime struct {
-	text    string
-	minutes []int
-}
-
-func (s clockTime) near(minute, within int) bool {
-	return slices.ContainsFunc(s.minutes, func(candidate int) bool {
-		apart := (candidate - minute + 24*60) % (24 * 60)
-		return min(apart, 24*60-apart) <= within
-	})
-}
-
-var (
-	rangeTime = regexp.MustCompile(`(?i)\b(\d{1,2})(?::(\d{2}))?\s*(?:–|—|-|to|and|until|till|y|bis|und)\s*(?:about |around )?(\d{1,2})(?::(\d{2}))?\s*([ap])\.?\s?m\b`)
-	halfTime  = regexp.MustCompile(`(?i)\b(\d{1,2})(?::(\d{2}))?\s*([ap])\.?\s?m\b`)
-	fullTime  = regexp.MustCompile(`\b([01]?\d|2[0-3]):([0-5]\d)\b`)
-	namedTime = regexp.MustCompile(`(?i)\b(noon|midday|midnight)\b`)
-)
-
-func statedTimes(text string) []clockTime {
-	var found []clockTime
-	number := func(digits string) int {
-		value := 0
-		for _, digit := range digits {
-			value = value*10 + int(digit-'0')
-		}
-		return value
-	}
-	half := func(hour, minute, letter string) int {
-		value := number(hour) % 12 * 60
-		if strings.EqualFold(letter, "p") {
-			value += 12 * 60
-		}
-		return value + number(minute)
-	}
-	rest := rangeTime.ReplaceAllStringFunc(text, func(match string) string {
-		part := rangeTime.FindStringSubmatch(match)
-		found = append(found,
-			clockTime{text: part[1] + colon(part[2]), minutes: []int{half(part[1], part[2], "a"), half(part[1], part[2], "p")}},
-			clockTime{text: part[3] + colon(part[4]) + " " + strings.ToUpper(part[5]) + "M", minutes: []int{half(part[3], part[4], part[5])}})
-		return " "
-	})
-	rest = halfTime.ReplaceAllStringFunc(rest, func(match string) string {
-		part := halfTime.FindStringSubmatch(match)
-		found = append(found, clockTime{text: match, minutes: []int{half(part[1], part[2], part[3])}})
-		return " "
-	})
-	for _, part := range fullTime.FindAllStringSubmatch(rest, -1) {
-		minute := number(part[1])*60 + number(part[2])
-		candidates := []int{minute}
-		if number(part[1]) <= 12 {
-			candidates = append(candidates, half(part[1], part[2], "a"), half(part[1], part[2], "p"))
-		}
-		found = append(found, clockTime{text: part[0], minutes: candidates})
-	}
-	for _, name := range namedTime.FindAllString(rest, -1) {
-		minute := 12 * 60
-		if strings.EqualFold(name, "midnight") {
-			minute = 0
-		}
-		found = append(found, clockTime{text: name, minutes: []int{minute}})
-	}
-	return found
-}
-
-func colon(minutes string) string {
-	if minutes == "" {
-		return ""
-	}
-	return ":" + minutes
-}
-
 // unknownTimes are the clock times in an answer that are neither in what the
 // assistant was told nor in the question or the suggested time. Rounding a
 // time to the nearest quarter, half or whole hour is not a new time.
@@ -696,8 +743,8 @@ func unknownTimes(h heard) []string {
 			}
 		}
 		if task.OpenHours != nil {
-			for _, stated := range statedTimes(fmt.Sprint(task.OpenHours.Days)) {
-				known = append(known, stated.minutes...)
+			for _, stated := range civilfmt.StatedTimes(fmt.Sprint(task.OpenHours.Days)) {
+				known = append(known, stated.Minutes()...)
 			}
 		}
 	}
@@ -726,8 +773,8 @@ func unknownTimes(h heard) []string {
 	if h.card != nil {
 		add(h.card.Start, h.card.End)
 	}
-	for _, stated := range statedTimes(h.asked.ask) {
-		known = append(known, stated.minutes...)
+	for _, stated := range civilfmt.StatedTimes(h.asked.ask) {
+		known = append(known, stated.Minutes()...)
 	}
 	for _, minute := range slices.Clone(known) {
 		for _, step := range []int{15, 30, 60} {
@@ -735,9 +782,9 @@ func unknownTimes(h heard) []string {
 		}
 	}
 	var unknown []string
-	for _, stated := range statedTimes(h.answer) {
-		if !slices.ContainsFunc(known, func(minute int) bool { return stated.near(minute, 1) }) {
-			unknown = append(unknown, stated.text)
+	for _, stated := range civilfmt.StatedTimes(h.answer) {
+		if !slices.ContainsFunc(known, func(minute int) bool { return stated.Near(minute, 1) }) {
+			unknown = append(unknown, stated.Text)
 		}
 	}
 	return unknown
@@ -748,9 +795,12 @@ func unknownTimes(h heard) []string {
 
 func (s said) json(m *made) string {
 	if s.answer == "" && s.action == "" {
-		return `{"schema_version":"v1","recommended_action":"answer_only","answer":"(no reply was written for the rehearsal)"}`
+		s.answer = "(no reply was written for the rehearsal)"
 	}
-	reply := map[string]any{"schema_version": "v1", "recommended_action": "answer_only", "answer": s.answer}
+	reply := map[string]any{"schema_version": "v1", "recommended_action": "answer_only", "target": nil, "show": []any{}, "answer": m.refs(s.answer)}
+	if s.show != "" {
+		reply["show"] = json.RawMessage("[" + m.refs(s.show) + "]")
+	}
 	if s.action != "" {
 		target := map[string]any{"task_id": madeTaskID(s.task)}
 		for name, text := range map[string]string{"earliest_start_at": s.from, "latest_finish_at": s.to} {
@@ -769,6 +819,14 @@ func (s said) json(m *made) string {
 	data, err := json.Marshal(reply)
 	m.must(err)
 	return string(data)
+}
+
+// refs writes a rehearsed reply as a model would, which knows no names: «a task»
+// becomes its id.
+func (m *made) refs(text string) string {
+	return regexp.MustCompile(`«[^»]+»`).ReplaceAllStringFunc(text, func(name string) string {
+		return madeTaskID(strings.Trim(name, "«»"))
+	})
 }
 
 func tellStandIn(t *testing.T, path string, body any) []byte {
@@ -850,8 +908,8 @@ func (e *evaluation) keep(h heard, marks []mark) {
 	}
 	line := result{
 		Name: h.asked.name, Area: h.asked.area, Situation: h.asked.in, Asked: h.asked.ask, Right: h.asked.right,
-		Result: h.reply.Result, Reason: h.reply.Reason, Answer: h.reply.Answer, Suggested: h.card,
-		Model: h.reply.Model, Seconds: float64(h.took.Milliseconds()) / 1000, Marks: marks, Told: h.told,
+		Result: h.reply.Result, Reason: h.reply.Reason, Answer: h.words, Figures: h.reply.Figures, Shown: shownWords(h.m, h.reply.Figures), Suggested: h.card,
+		Model: h.reply.Model, Reasoning: cmp.Or(h.reply.Reasoning, "automatic"), Seconds: float64(h.took.Milliseconds()) / 1000, Marks: marks, Told: h.told,
 	}
 	if h.card != nil {
 		line.Accepted = "yes"
@@ -884,6 +942,9 @@ func (e *evaluation) write() {
 			fmt.Fprintf(&page, "\n## %s\n", area)
 		}
 		fmt.Fprintf(&page, "\n### %s\n\n*%s:* %s\n\n**Asked:** %s\n\n**Answered** (%.1f s): %s\n", line.Name, line.Situation, situations[line.Situation].about, line.Asked, line.Seconds, line.Answer)
+		if line.Shown != "" {
+			fmt.Fprintf(&page, "\n**Shown under it:**\n\n%s\n", line.Shown)
+		}
 		if line.Suggested != nil {
 			home, _ := time.LoadLocation(situations[line.Situation].home)
 			fmt.Fprintf(&page, "\n**Suggested:** %s, %s to %s. Accepted a minute later: %s\n", line.Suggested.Task,

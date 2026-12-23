@@ -13,9 +13,9 @@ type anthropicClient struct {
 func (c anthropicClient) Complete(ctx context.Context, input Request) (Response, error) {
 	body := map[string]any{
 		"model":      c.model,
-		"max_tokens": 1200,
+		"max_tokens": 4096, // a drawing takes a thousand
 		"system":     input.System,
-		"messages":   conversation(input),
+		"messages":   conversation(input, promptWithSchema(input)),
 	}
 	req, err := jsonRequest(http.MethodPost, c.endpoint, body)
 	if err != nil {

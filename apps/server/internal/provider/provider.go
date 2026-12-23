@@ -45,6 +45,9 @@ type Status struct {
 	Configured bool   `json:"configured"`
 	Provider   string `json:"provider"`
 	Model      string `json:"model,omitempty"`
+	// Reasoning is how hard the owner asked the model to think, or nothing
+	// when that is left to ZeitBoard or cannot be chosen.
+	Reasoning string `json:"reasoning,omitempty"`
 	// Auth names what pays for the provider's answers when it is not an API
 	// key: "chatgpt_plan" for the owner's ChatGPT plan (ADR-0066).
 	Auth string `json:"auth,omitempty"`
@@ -89,7 +92,12 @@ type Request struct {
 	Earlier []Turn
 	User    string
 	Context json.RawMessage
-	Schema  json.RawMessage
+	// Schema is the JSON schema the answer must match. A provider that can
+	// hold a model to one is given it; the others' models are shown it.
+	Schema json.RawMessage
+	// Reasoning is how hard to think when the owner has not chosen a level,
+	// for a provider that can be asked.
+	Reasoning string
 }
 
 // Turn is one earlier exchange: what the owner wrote, and the reply to it.
@@ -274,25 +282,23 @@ func jsonRequest(method, url string, body any) (*http.Request, error) {
 }
 
 // conversation is the request as messages, each with its role: the exchanges
-// before it, then the owner's message with its context.
-func conversation(req Request) []map[string]string {
+// before it, then the last message.
+func conversation(req Request, last string) []map[string]string {
 	messages := make([]map[string]string, 0, 2*len(req.Earlier)+1)
 	for _, turn := range req.Earlier {
 		messages = append(messages,
 			map[string]string{"role": "user", "content": turn.User},
 			map[string]string{"role": "assistant", "content": turn.Assistant})
 	}
-	return append(messages, map[string]string{"role": "user", "content": prompt(req)})
+	return append(messages, map[string]string{"role": "user", "content": last})
 }
 
+// prompt is the owner's message with the facts to answer it from.
 func prompt(req Request) string {
-	return strings.Join([]string{
-		req.User,
-		"",
-		"Redacted context JSON:",
-		string(req.Context),
-		"",
-		"Return only JSON matching this schema:",
-		string(req.Schema),
-	}, "\n")
+	return req.User + "\n\nRedacted context JSON:\n" + string(req.Context)
+}
+
+// promptWithSchema is prompt for a model that is only shown the schema.
+func promptWithSchema(req Request) string {
+	return prompt(req) + "\n\nReturn only JSON matching this schema:\n" + string(req.Schema)
 }

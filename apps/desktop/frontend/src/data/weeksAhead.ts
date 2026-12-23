@@ -65,7 +65,8 @@ function list<T>(value: unknown, read: (item: unknown) => T | undefined): T[] {
     : [];
 }
 
-function day(value: unknown): DayAhead | undefined {
+/** One day of the weeks ahead, or of a figure under an assistant's answer. */
+export function normalizeDayAhead(value: unknown): DayAhead | undefined {
   if (!isRecord(value)) return undefined;
   const civilDate = str(value.civilDate);
   const fit = fits.find((known) => known === value.fit);
@@ -91,7 +92,7 @@ export function normalizeWeeksAhead(value: unknown): WeeksAheadData | undefined 
   if (!isRecord(value)) return undefined;
   if (value.status !== "available" && value.status !== "unavailable") return undefined;
   const hoursId = str(value.hoursId);
-  const days = list(value.days, day);
+  const days = list(value.days, normalizeDayAhead);
   // A day that cannot be read would leave a gap that looks like a day off.
   if (!hoursId || !Array.isArray(value.days) || days.length !== value.days.length) return undefined;
   const optional = (key: "message" | "summary" | "reach" | "basis") => {
