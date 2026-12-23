@@ -98,6 +98,9 @@ type Status struct {
 	State State  `json:"state"`
 	Email string `json:"email,omitempty"`
 	Model string `json:"model,omitempty"`
+	// Reasoning is how hard the owner asked the model to think, or nothing
+	// when they leave that to ZeitBoard.
+	Reasoning string `json:"reasoning,omitempty"`
 	// Problem says why a sign-in ended, or why the last one was not kept.
 	Problem  Problem `json:"problem,omitempty"`
 	UsageURL string  `json:"usageUrl"`
@@ -107,7 +110,14 @@ type Status struct {
 type Model struct {
 	Slug        string `json:"slug"`
 	DisplayName string `json:"displayName"`
+	// Reasoning are the levels it can be asked to think at, least first.
+	Reasoning []string `json:"reasoning"`
 }
+
+// reasoningLevels are the levels a request may name, least first. ChatGPT's
+// catalog lists others ("ultra", "persistent") that its own programs give a
+// meaning to and that a request is refused for.
+var reasoningLevels = []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}
 
 // saved is the connection as it is kept.
 type saved struct {
@@ -118,7 +128,9 @@ type saved struct {
 	// later one.
 	ClientID string `json:"clientId,omitempty"`
 	Model    string `json:"model,omitempty"`
-	Grant    *grant `json:"grant,omitempty"`
+	// Reasoning is the level the owner chose, or nothing.
+	Reasoning string `json:"reasoning,omitempty"`
+	Grant     *grant `json:"grant,omitempty"`
 }
 
 type grant struct {
@@ -211,7 +223,7 @@ func Open(ctx context.Context, keeper Keeper, options Options) (*Account, error)
 func (a *Account) Status() Status {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	status := Status{State: Disconnected, Model: a.saved.Model, Problem: a.notice, UsageURL: UsageURL}
+	status := Status{State: Disconnected, Model: a.saved.Model, Reasoning: a.saved.Reasoning, Problem: a.notice, UsageURL: UsageURL}
 	if g := a.saved.Grant; g != nil {
 		status.Email = g.Email
 		status.State = Connected

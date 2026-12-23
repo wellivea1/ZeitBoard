@@ -3,7 +3,6 @@ package estimation
 import (
 	"context"
 	"fmt"
-	"strings"
 	"testing"
 	"time"
 
@@ -106,17 +105,14 @@ func TestAnUncountableGapIsLeftBehindOnceEnoughNightsFollowIt(t *testing.T) {
 		t.Errorf("seven nights at the new times are the rhythm, not a move from one: %+v", estimate.Shift)
 	}
 	wantPeriod(t, estimate, longCycle)
-	if len(estimate.InputSessionIDs) != 7 || estimate.InputSessionIDs[0] != "later-00" {
-		t.Errorf("the fit used %v, want only the seven nights since the gap", estimate.InputSessionIDs)
+	// The nights before the gap still say how the sleep moves, and the forecast
+	// goes on from the latest one.
+	if len(estimate.InputSessionIDs) != len(sessions) {
+		t.Errorf("the forecast rests on %d nights of %d", len(estimate.InputSessionIDs), len(sessions))
 	}
-	said := false
-	for _, reason := range estimate.Confidence.Reasons {
-		if strings.Contains(reason, "since a gap") {
-			said = true
-		}
-	}
-	if !said {
-		t.Errorf("confidence reasons %v do not say the fit rests on the nights since a gap", estimate.Confidence.Reasons)
+	earliest, latest := onsetRange(estimate)
+	if next := sleepStart(sessions[len(sessions)-1]).Add(longCycle); next.Before(earliest) || next.After(latest) {
+		t.Errorf("sleep is forecast from %s to %s; the rhythm's own time is %s", earliest, latest, next)
 	}
 }
 

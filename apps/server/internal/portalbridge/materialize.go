@@ -18,6 +18,7 @@ import (
 	"non24.app/core/estimation"
 	"non24.app/core/freshness"
 	"non24.app/core/medication"
+	"non24.app/core/outlook"
 	"non24.app/core/presence"
 	"non24.app/server/internal/portal"
 )
@@ -363,8 +364,12 @@ func freshnessInputs(estimate domain.PhaseEstimate, sessions []domain.SleepSessi
 // model places outside every sleep envelope, as Home's outlook reads it.
 func wakingWindows(estimate domain.PhaseEstimate) []portal.Window {
 	windows := make([]portal.Window, 0, len(estimate.PredictedWakingWindows))
+	forecastEnd := outlook.ForecastEnd(estimate)
 	for _, window := range estimate.PredictedWakingWindows {
 		interval := window.Interval
+		if interval.End.UTC.After(forecastEnd) {
+			interval.End.UTC = forecastEnd
+		}
 		zoneID := interval.Start.ZoneID
 		if zoneID == "" {
 			zoneID = "UTC"

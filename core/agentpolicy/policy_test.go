@@ -53,6 +53,7 @@ func TestUnsafeMedicalAnswerPolicy(t *testing.T) {
 func TestMarkerSubjectPolicy(t *testing.T) {
 	for _, message := range []string{
 		"List my travel markers",
+		"Which illness did I note?",
 		"Show the forced schedule context",
 		"Was an illness marker recorded?",
 	} {

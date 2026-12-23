@@ -17,10 +17,11 @@
 // the model genuinely does not know.
 //
 // Collapsing that into a two-state timetable would be the single most
-// misleading thing this package could do — the measured P90 onset error is
-// 5.41 h (ADR-0022), so a confident-looking boundary would be wrong by hours
-// several times a month. The timeline therefore has three states, and the
-// uncertain one is the honest answer rather than a rendering artefact.
+// misleading thing this package could do — one night in ten the next sleep
+// begins two and a half hours or more from the middle of its forecast (ADR-0084),
+// so a confident-looking boundary would be wrong by hours several times a month.
+// The timeline therefore has three states, and the uncertain one is the honest
+// answer rather than a rendering artefact.
 //
 // # Nothing here is medical
 //
@@ -498,56 +499,48 @@ func mergeAdjacent(segments []Segment) []Segment {
 // this the next several hours, the most consulted part of any view that starts
 // at now, would be blank.
 //
-// Every later night gets an uncertain onset band from the overlap of the
-// previous waking envelope with its sleep envelope: [c-u, c+u] around the
-// predicted onset c. The first night needs the same band, so the stretch runs
-// to c+u rather than stopping where the sleep envelope opens; stopping there
-// drew that night starting sharply at its earliest plausible onset, as if that
-// were the prediction. It reports false when there is no stretch to draw.
+// Every later night gets its uncertain onset band from the overlap of the
+// waking envelope before it with its sleep envelope. The first night needs the
+// same band, so the stretch runs to the latest that sleep is likely to begin
+// rather than stopping where the sleep envelope opens; stopping there drew that
+// night starting sharply at its earliest likely onset, as if that were the
+// prediction. It reports false when there is no stretch to draw.
 func CurrentWakingEnd(estimate domain.PhaseEstimate, now time.Time) (time.Time, bool) {
-	if bandEnd, ok := firstOnsetBandEnd(estimate, now); ok {
-		return bandEnd, bandEnd.After(now)
+	window, ok := nextSleepWindow(estimate, now)
+	if !ok {
+		return time.Time{}, false
 	}
-	// Without the cycle length the band cannot be recovered, so fall back to
-	// the envelope's opening: conservative about when sleep may begin.
-	var earliestOnset time.Time
+	latest := window.Interval.Start.UTC
+	if window.Begins != nil {
+		latest = window.Begins.End.UTC
+	}
+	return latest, latest.After(now)
+}
+
+// nextSleepWindow is the first forecast sleep that may not be over.
+func nextSleepWindow(estimate domain.PhaseEstimate, now time.Time) (domain.AvailabilityWindow, bool) {
+	var next domain.AvailabilityWindow
+	found := false
 	for _, window := range estimate.PredictedSleepWindows {
 		if !window.Interval.End.UTC.After(now) {
 			continue
 		}
-		if earliestOnset.IsZero() || window.Interval.Start.UTC.Before(earliestOnset) {
-			earliestOnset = window.Interval.Start.UTC
+		if !found || window.Interval.Start.UTC.Before(next.Interval.Start.UTC) {
+			next, found = window, true
 		}
 	}
-	return earliestOnset, !earliestOnset.IsZero() && earliestOnset.After(now)
+	return next, found
 }
 
-// firstOnsetBandEnd returns c+u for the night whose sleep envelope has not yet
-// closed. The estimator pairs each sleep envelope [c-u, c+d+u+du] with the
-// waking envelope that follows it, [c+d-u-du, c+P+u], so the waking envelope's
-// end less the sleep envelope's start is P+2u, and u follows from the fitted
-// period P. That recovers the onset half-width without widening the contract
-// between the estimator and this view.
-func firstOnsetBandEnd(estimate domain.PhaseEstimate, now time.Time) (time.Time, bool) {
-	period := estimate.ObservedCycleLength
-	if period <= 0 {
-		return time.Time{}, false
+// OnsetUnderWay is when the sleep that should be under way now was likely to
+// begin. Someone still up at six in the morning, or lying awake, asks just that,
+// and what lies ahead no longer says it.
+func OnsetUnderWay(estimate domain.PhaseEstimate, now time.Time) (domain.TimeRange, bool) {
+	window, ok := nextSleepWindow(estimate, now)
+	if !ok || window.Begins == nil || window.Interval.Start.UTC.After(now) {
+		return domain.TimeRange{}, false
 	}
-	for index, window := range estimate.PredictedSleepWindows {
-		if !window.Interval.End.UTC.After(now) {
-			continue
-		}
-		if index >= len(estimate.PredictedWakingWindows) {
-			return time.Time{}, false
-		}
-		waking := estimate.PredictedWakingWindows[index].Interval
-		halfWidth := (waking.End.UTC.Sub(window.Interval.Start.UTC) - period) / 2
-		if halfWidth <= 0 {
-			return time.Time{}, false
-		}
-		return window.Interval.Start.UTC.Add(2 * halfWidth), true
-	}
-	return time.Time{}, false
+	return *window.Begins, true
 }
 
 type span struct {
@@ -800,18 +793,33 @@ func Timeline(estimate domain.PhaseEstimate, recorded []domain.TimeRange, now, e
 	return buildSegments(Input{Estimate: estimate, RecordedSleep: recorded}, now, end, zoneID)
 }
 
-// ForecastEnd is where the estimate's last window closes: the furthest a
-// reader can look.
+// ForecastEnd is the furthest a reader can look: where the sleep after the last
+// one forecast may begin.
+//
+// The last waking window runs on to where that next sleep may begin at the
+// latest. No sleep window follows to say that the hours before are uncertain, so
+// a page that read to the window's end called hours of likely sleep "likely
+// awake", sixteen in a row where every other day had thirteen.
 func ForecastEnd(estimate domain.PhaseEstimate) time.Time {
 	var end time.Time
-	for _, windows := range [][]domain.AvailabilityWindow{estimate.PredictedSleepWindows, estimate.PredictedWakingWindows} {
-		for _, window := range windows {
-			if window.Interval.End.UTC.After(end) {
-				end = window.Interval.End.UTC
-			}
+	for _, window := range estimate.PredictedSleepWindows {
+		end = later(end, window.Interval.End.UTC)
+	}
+	for _, window := range estimate.PredictedWakingWindows {
+		stop := window.Interval.End.UTC
+		if window.Ends != nil {
+			stop = window.Ends.Start.UTC
 		}
+		end = later(end, stop)
 	}
 	return end
+}
+
+func later(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
 }
 
 func awakeAvailability(estimate domain.PhaseEstimate, segments []Segment) []domain.AvailabilityWindow {

@@ -52,62 +52,95 @@ func (p *syncEraseResponse) UnmarshalJSON(data []byte) error {
 // Validate the complete envelope before advancing a cursor, including records
 // originally written by this device. Restores must be able to recover those too.
 func validatePullEnvelopePage(page syncPullResponse, since int64) error {
-	invalid := errors.New("server returned an invalid sync page; no records were applied")
 	if page.Cursor < since || len(page.Records) > storage.MaxSyncPullPageSize {
-		return invalid
+		return errServerUnreadable
 	}
 	last := since
 	seen := map[string]bool{}
 	for _, item := range page.Records {
 		if item.Seq <= last || item.Seq > page.Cursor || item.RecordID == "" || item.DeviceID == "" || item.CreatedAt.IsZero() || seen[item.RecordID] {
-			return invalid
+			return errServerUnreadable
 		}
 		last = item.Seq
 		seen[item.RecordID] = true
 		if !envelopeNamesItself(item) {
-			return invalid
+			return errServerUnreadable
 		}
 	}
 	if page.Cursor != last {
-		return invalid
+		return errServerUnreadable
 	}
 	return nil
 }
 
-// envelopeIDFields name, for each kind, the payload field that holds its
-// record's id.
-var envelopeIDFields = map[string]string{
-	"observation":                        "observation_id",
-	"correction":                         "correction_id",
-	"placement":                          "placement_id",
-	storage.SyncKindMedicationEvent:      "event_id",
-	storage.SyncKindMedicationCorrection: "correction_id",
-	storage.SyncKindContextMarker:        "marker_id",
-	storage.SyncKindSourceReport:         "report_id",
-	storage.SyncKindStatus:               "status_id",
-	storage.SyncKindSetting:              "setting_id",
-	"tombstone":                          "record_id",
+// pulledKind is a kind of record this computer can download: where its payload
+// names it, and how it is read. The check on a page and the reading of it use
+// the one table, so a kind cannot be read and yet be refused. Events once were:
+// with one on the server, no page could be downloaded at all.
+type pulledKind struct {
+	// idField is the payload field that holds the record's id, or with
+	// revisions its owner's: a revision's record id is that plus _r<revision>.
+	idField   string
+	revisions bool
+	read      func(syncEnvelope) (storage.SyncPullRecord, error)
+}
+
+// payloadInto reads a record's payload into the part of value that target
+// points at.
+func payloadInto[T storage.SyncPullRecord](target func(*T) any) func(syncEnvelope) (storage.SyncPullRecord, error) {
+	return func(record syncEnvelope) (storage.SyncPullRecord, error) {
+		var value T
+		err := json.Unmarshal(record.Payload, target(&value))
+		return value, err
+	}
+}
+
+var pulledKinds = map[string]pulledKind{
+	storage.SleepSyncKindObservation: {idField: "observation_id", read: payloadInto(func(v *storage.SyncPullObservation) any { return &v.Observation })},
+	storage.SleepSyncKindCorrection:  {idField: "correction_id", read: payloadInto(func(v *storage.SyncPullCorrection) any { return &v.Correction })},
+	"task":                           {idField: "task_id", revisions: true, read: payloadInto(func(v *storage.SyncPullTask) any { return &v.Task })},
+	// This computer authored it; pulling it back confirms the upload.
+	"placement": {idField: "placement_id", read: func(record syncEnvelope) (storage.SyncPullRecord, error) {
+		return storage.SyncPullPlacement{PlacementID: record.RecordID}, nil
+	}},
+	storage.SyncKindOwnerEvent:           {idField: "event_id", revisions: true, read: payloadInto(func(v *storage.SyncPullOwnerEvent) any { return &v.Event })},
+	storage.SyncKindMedication:           {idField: "medication_id", revisions: true, read: payloadInto(func(v *storage.SyncPullMedication) any { return &v.Medication })},
+	storage.SyncKindMedicationEvent:      {idField: "event_id", read: payloadInto(func(v *storage.SyncPullMedicationEvent) any { return &v.Event })},
+	storage.SyncKindMedicationCorrection: {idField: "correction_id", read: payloadInto(func(v *storage.SyncPullMedicationCorrection) any { return &v.Correction })},
+	storage.SyncKindContextMarker:        {idField: "marker_id", read: payloadInto(func(v *storage.SyncPullMarker) any { return &v.Marker })},
+	storage.SyncKindSourceReport: {idField: "report_id", read: func(record syncEnvelope) (storage.SyncPullRecord, error) {
+		value := storage.SyncPullSourceReport{DeviceID: record.DeviceID}
+		return value, json.Unmarshal(record.Payload, &value.Report)
+	}},
+	storage.SyncKindStatus:  {idField: "status_id", read: payloadInto(func(v *storage.SyncPullStatus) any { return &v.Report })},
+	storage.SyncKindSetting: {idField: "setting_id", read: payloadInto(func(v *storage.SyncPullSetting) any { return &v.Record })},
+	"tombstone":             {idField: "record_id", read: readTombstone},
+}
+
+func readTombstone(record syncEnvelope) (storage.SyncPullRecord, error) {
+	var payload syncTombstonePayload
+	if err := json.Unmarshal(record.Payload, &payload); err != nil {
+		return nil, err
+	}
+	id := payload.RecordID
+	if id == "" {
+		id = record.RecordID
+	}
+	return storage.SyncPullTombstone{RecordID: id, RecordKind: payload.RecordKind}, nil
 }
 
 // envelopeNamesItself reports whether a record is of a kind ZeitBoard knows,
-// and its payload names the record's own id. A revision's record id is its
-// owner's id plus _r<revision>.
+// and its payload names the record's own id.
 func envelopeNamesItself(item syncEnvelope) bool {
+	kind, known := pulledKinds[item.Kind]
 	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(item.Payload, &fields); err != nil {
+	var id string
+	if !known || json.Unmarshal(item.Payload, &fields) != nil || json.Unmarshal(fields[kind.idField], &id) != nil {
 		return false
 	}
-	var id string
-	switch item.Kind {
-	case "task", storage.SyncKindMedication:
-		owner := "task_id"
-		if item.Kind == storage.SyncKindMedication {
-			owner = "medication_id"
-		}
-		var revision int
-		return json.Unmarshal(fields[owner], &id) == nil && json.Unmarshal(fields["revision"], &revision) == nil &&
-			revision >= 1 && item.RecordID == fmt.Sprintf("%s_r%d", id, revision)
+	if !kind.revisions {
+		return id == item.RecordID
 	}
-	field, known := envelopeIDFields[item.Kind]
-	return known && json.Unmarshal(fields[field], &id) == nil && id == item.RecordID
+	var revision int
+	return json.Unmarshal(fields["revision"], &revision) == nil && revision >= 1 && item.RecordID == fmt.Sprintf("%s_r%d", id, revision)
 }

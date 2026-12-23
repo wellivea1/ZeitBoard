@@ -22,6 +22,7 @@ type BacktestSummary struct {
 	HitRate              float64
 	MeanWindowWidthHours float64
 	Calibration          []estimation.CalibrationBucket
+	Distances            []estimation.BacktestDistance
 	RefusalCounts        map[estimation.RefusalCode]int
 }
 
@@ -85,6 +86,7 @@ func RunBacktestMatrix(ctx context.Context, sessions []domain.SleepSession) ([]B
 			HitRate:              report.HitRate,
 			MeanWindowWidthHours: meanWidth,
 			Calibration:          append([]estimation.CalibrationBucket(nil), report.Calibration...),
+			Distances:            append([]estimation.BacktestDistance(nil), report.Distances...),
 			RefusalCounts:        refusalCounts,
 		})
 	}
@@ -100,6 +102,15 @@ func FormatBacktestMarkdown(summaries []BacktestSummary) string {
 			summary.Name, summary.UncertaintyScale, summary.Evaluations, summary.Refusals, summary.Coverage,
 			summary.MedianAbsErrorHours, summary.MeanAbsErrorHours, summary.P90AbsErrorHours,
 			summary.HitRate, summary.MeanWindowWidthHours)
+	}
+	output.WriteString("\n| Candidate | Sleeps ahead | Count | Began when likely | Ended when likely | Median error | P90 error | Median window |\n")
+	output.WriteString("|---|---:|---:|---:|---:|---:|---:|---:|\n")
+	for _, summary := range summaries {
+		for _, distance := range summary.Distances {
+			fmt.Fprintf(&output, "| %s | %d | %d | %.2f | %.2f | %.2f h | %.2f h | %.2f h |\n",
+				summary.Name, distance.SleepsAhead, distance.Count, distance.HitRate, distance.WakeHitRate,
+				distance.MedianAbsErrorHours, distance.P90AbsErrorHours, distance.MedianWidthHours)
+		}
 	}
 	output.WriteString("\n| Candidate | Confidence | Count | Hit rate | Median error |\n")
 	output.WriteString("|---|---|---:|---:|---:|\n")

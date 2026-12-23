@@ -4,6 +4,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"non24.app/core/domain"
+	"non24.app/core/estimation"
+	"non24.app/core/outlook"
 )
 
 // A rhythm of 25 hours 24 minutes goes round the clock in about seventeen days,
@@ -117,5 +121,58 @@ func TestWeeksAheadIsWithheldAsHomeIs(t *testing.T) {
 	view, err = stale.GetWeeksAhead(WeeksAheadInput{})
 	if err != nil || view.Status != "unavailable" || !strings.Contains(view.Message, "too old") {
 		t.Errorf("on old records: %q %q, %v", view.Status, view.Message, err)
+	}
+}
+
+// What the ranges rest on is said as it was found: how far ahead these nights
+// can speak for, how near forecasts came at that distance, and what lies past it.
+func TestWeeksAheadSaysWhatItsRangesRestOn(t *testing.T) {
+	estimate := domain.PhaseEstimate{ObservedCycleLength: 25*time.Hour + 30*time.Minute}
+	ranges := func(cycles int) []time.Duration {
+		either := make([]time.Duration, cycles)
+		for index := range either {
+			either[index] = time.Duration(index+3) * 40 * time.Minute
+		}
+		return either
+	}
+	for _, example := range []struct {
+		basis estimation.AheadBasis
+		want  string
+	}{
+		{estimation.AheadBasis{Either: ranges(7)}, "There are too few of your nights yet to check the forecast against, so the ranges are cautious. They narrow as you record more."},
+		{estimation.AheadBasis{Either: ranges(7), MeasuredCycles: 7, Held: "four times in five"}, "Checked against your own nights: forecasts made 7 days ahead were within about 6 hours, four times in five."},
+		{estimation.AheadBasis{Either: ranges(30), MeasuredCycles: 16, Held: "nine times in ten"}, "Checked against your own nights: forecasts made 17 days ahead were within about 12 hours, nine times in ten. Past that the ranges are cautious, and narrow as you record more."},
+	} {
+		if _, rests := weeksAheadReach(WeeksAheadDTO{}, estimate, example.basis); rests != example.want {
+			t.Errorf("%d cycles, %d measured:\n%q\nwant %q", len(example.basis.Either), example.basis.MeasuredCycles, rests, example.want)
+		}
+	}
+	if _, rests := weeksAheadReach(WeeksAheadDTO{}, estimate, estimation.AheadBasis{Either: []time.Duration{50 * time.Minute, 70 * time.Minute}, MeasuredCycles: 2, Held: "four times in five"}); !strings.Contains(rests, "were within about an hour, ") {
+		t.Errorf("a steady rhythm: %q", rests)
+	}
+}
+
+// At ten past three, someone who can be rung until four can be rung for all that
+// is left of it. The day's strip said that it could go either way, because fifty
+// minutes are less than the hour it asks of a whole day.
+func TestTheEndOfTodayIsJudgedByWhatIsLeft(t *testing.T) {
+	day := time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC)
+	at := func(hour, minute int) domain.ZonedInstant {
+		return domain.ZonedInstant{UTC: day.Add(time.Duration(hour)*time.Hour + time.Duration(minute)*time.Minute), ZoneID: "UTC"}
+	}
+	awake := []outlook.Segment{{Presence: outlook.PresenceAwake, Interval: domain.TimeRange{Start: at(1, 0), End: at(20, 0)}}}
+	open := []domain.TimeRange{{Start: at(5, 0), End: at(16, 0)}}
+	for _, example := range []struct {
+		now        domain.ZonedInstant
+		fit, label string
+	}{
+		{at(8, 0), "awake", "8:00 AM – 4:00 PM"},
+		{at(15, 10), "awake", "3:15 PM – 4:00 PM"},
+		{at(15, 55), "closed", ""},
+		{at(16, 30), "closed", ""},
+	} {
+		if got := weeksAheadDay(day, awake, open, false, example.now.UTC); got.Fit != example.fit || got.AwakeLabel != example.label {
+			t.Errorf("at %s the day is %q, %q; want %q, %q", example.now.UTC.Format("15:04"), got.Fit, got.AwakeLabel, example.fit, example.label)
+		}
 	}
 }

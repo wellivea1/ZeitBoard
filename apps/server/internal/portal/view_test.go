@@ -235,7 +235,7 @@ func TestCivilTimeIsPrimary(t *testing.T) {
 	}
 }
 
-// The page says the forecast is often off by about two hours, so a time to the
+// The page says the forecast is often off by an hour or two, so a time to the
 // minute beside that would claim what the page denies. Rounding goes inward:
 // it never adds waking time.
 func TestForecastTimesAreWrittenToTheQuarterHour(t *testing.T) {

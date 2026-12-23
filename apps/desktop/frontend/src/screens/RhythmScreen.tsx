@@ -166,16 +166,21 @@ function NoForecastPanel({ rhythm }: { rhythm: RhythmData }) {
   );
 }
 
+/** What Home's "How this is worked out" comes here to read. */
+const howItIsWorkedOut =
+  "The forecast counts on from your latest sleep, by how much your sleep moves at each time of day. " +
+  "Its ranges are as wide as earlier forecasts had to be: sleep falls inside them about four times in five.";
+
 function contextLine(rhythm: RhythmData, mode: RhythmSource): string | undefined {
   const hasRhythm = rhythm.status === "estimated";
   if (rhythm.status === "unavailable") {
     return "Your records could not be read just now. Nothing saved has changed, and this is tried again by itself.";
   }
-  if (mode === "synced" && hasRhythm) return "Worked out on your own server.";
+  if (mode === "synced" && hasRhythm) return `${howItIsWorkedOut} Your own server works it out.`;
   if (mode === "fixture") {
     return "Sample data from June 2026, to show what this page looks like.";
   }
-  return undefined;
+  return hasRhythm ? howItIsWorkedOut : undefined;
 }
 
 export function RhythmScreen({

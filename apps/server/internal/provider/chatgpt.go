@@ -11,9 +11,18 @@ import (
 // ChatGPT is the provider name for the owner's ChatGPT plan (ADR-0066).
 const ChatGPT Name = "chatgpt"
 
-// chatGPTTimeout bounds one answer. Models a ChatGPT plan offers can think
-// for a while before they answer.
-const chatGPTTimeout = 60 * time.Second
+// chatGPTTimeout bounds one answer by how hard the owner asked for it to be
+// thought about. At "max" a simple question took 37 seconds.
+func chatGPTTimeout(reasoning string) time.Duration {
+	switch reasoning {
+	case "max":
+		return 5 * time.Minute
+	case "xhigh":
+		return 2 * time.Minute
+	default:
+		return time.Minute
+	}
+}
 
 // chatGPTClient asks the model the owner chose, through their ChatGPT plan.
 type chatGPTClient struct {
@@ -27,9 +36,14 @@ func NewChatGPT(account *chatgpt.Account) LLM {
 }
 
 func (c chatGPTClient) Complete(ctx context.Context, input Request) (Response, error) {
-	ctx, cancel := context.WithTimeout(ctx, chatGPTTimeout)
+	ctx, cancel := context.WithTimeout(ctx, chatGPTTimeout(c.account.Status().Reasoning))
 	defer cancel()
-	text, err := c.account.Respond(ctx, input.System, prompt(input))
+	text, err := c.account.Respond(ctx, chatgpt.Ask{
+		Instructions: input.System,
+		Conversation: conversation(input, prompt(input)),
+		Reasoning:    input.Reasoning,
+		Schema:       input.Schema,
+	})
 	var failed *chatgpt.Error
 	if errors.As(err, &failed) && failed.Problem == chatgpt.TooLarge {
 		// As with any provider, the assistant asks once more with less.
@@ -49,7 +63,7 @@ func (c chatGPTClient) Complete(ctx context.Context, input Request) (Response, e
 
 func (c chatGPTClient) Status() Status {
 	status := c.account.Status()
-	result := Status{Provider: string(ChatGPT), Model: status.Model, Auth: "chatgpt_plan"}
+	result := Status{Provider: string(ChatGPT), Model: status.Model, Reasoning: status.Reasoning, Auth: "chatgpt_plan"}
 	switch {
 	case status.State == chatgpt.Ended:
 		result.Problem = ReasonSignInEnded

@@ -468,7 +468,7 @@ export function DriftPanel({ drift }: { drift: RhythmDrift }) {
           <i className="legend-fit" /> Trend
         </span>
         <span>
-          <i className="legend-band" /> Uncertainty
+          <i className="legend-band" /> Usual spread
         </span>
         <p>The hours run on past midnight, so the trend stays one line.</p>
       </div>

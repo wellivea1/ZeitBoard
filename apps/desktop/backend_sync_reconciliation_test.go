@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"non24.app/core/civilfmt"
+	"non24.app/core/sources"
 	storage "non24.app/core/storage/sqlite"
 )
 
@@ -242,6 +244,142 @@ func TestPullDrainsMultiplePagesIncludingRecordsFromThisDevice(t *testing.T) {
 	status := syncRecoveryPeer(t, a)
 	if status.PulledCount != 501 || status.Cursor != 501 || status.PushedCount != 0 {
 		t.Fatalf("download was incomplete or echoed uploads: %#v", status)
+	}
+}
+
+// The owner's own events were read by the download but refused by the check
+// before it. One event on the server, and no sync could finish again: nothing
+// went up or came down, on every computer. So one record of every kind goes up
+// from one computer, comes back down to it, and reaches a second.
+func TestEveryKindOfRecordTravelsBetweenComputers(t *testing.T) {
+	first, second, peer := newTestApp(t), newTestApp(t), newRecoveryPeer(t)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	addOneOfEachKind(t, first)
+	enrollRecoveryPeer(t, first, peer)
+	syncRecoveryPeer(t, first)
+	// Only a phone reports on its sources (ADR-0054).
+	report := sources.Report{ReportID: "srcrep-0a1b2c3d4e5f60718293a4b5", Source: sources.HealthConnect,
+		Outcome: sources.PermissionMissing, ReportedAt: time.Now().UTC().Add(-time.Hour).Truncate(time.Second)}
+	peer.mu.Lock()
+	peer.seq++
+	peer.records = append(peer.records, syncEnvelope{Seq: peer.seq, RecordID: report.ReportID, Kind: storage.SyncKindSourceReport,
+		DeviceID: "device_phone", CreatedAt: report.ReportedAt, Payload: mustJSON(t, report)})
+	sent := map[string]bool{}
+	for _, record := range peer.records {
+		sent[record.Kind] = true
+	}
+	peer.mu.Unlock()
+	for kind := range pulledKinds {
+		if !sent[kind] {
+			t.Errorf("no record of kind %q was sent, so nothing below covers it", kind)
+		}
+	}
+
+	syncRecoveryPeer(t, first)
+	enrollRecoveryPeer(t, second, peer)
+	syncRecoveryPeer(t, second)
+
+	for name, count := range map[string]func(*App) int{
+		"nights": func(a *App) int {
+			page, err := a.GetSleepLogPage(SleepLogPageInput{})
+			must(err)
+			return len(page.Entries)
+		},
+		"tasks": func(a *App) int {
+			list, err := a.ListTasks()
+			must(err)
+			return len(list.Tasks)
+		},
+		"events": func(a *App) int {
+			now := time.Now().UTC()
+			events, _, err := a.store.BusyDomainEvents(context.Background(), now.Add(40*time.Hour), now.Add(100*time.Hour), defaultZoneID)
+			must(err)
+			return len(events)
+		},
+		"medications": func(a *App) int {
+			list, err := a.GetMedications()
+			must(err)
+			return len(list.Medications)
+		},
+		"disruptions": func(a *App) int {
+			list, err := a.GetRhythmMarkers()
+			must(err)
+			return len(list.Markers)
+		},
+	} {
+		if here, there := count(first), count(second); here == 0 || here != there {
+			t.Errorf("%s: %d on the first computer and %d on the second", name, here, there)
+		}
+	}
+}
+
+// addOneOfEachKind makes one record of every kind a computer sends.
+func addOneOfEachKind(t *testing.T, a *App) {
+	t.Helper()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	const minute = "2006-01-02T15:04"
+	home, err := time.LoadLocation(defaultZoneID)
+	must(err)
+	now := time.Now().In(home)
+	seedSleepEntriesEndingAt(t, a, 12, 2*time.Hour)
+	nights, err := a.GetSleepLogPage(SleepLogPageInput{})
+	must(err)
+	oldest := nights.Entries[len(nights.Entries)-1]
+	_, err = a.CorrectSleepEntry(SleepCorrectionInput{ObservationID: oldest.ObservationID, ReviewToken: oldest.ReviewToken,
+		ZoneID: oldest.ZoneID, StartLocal: oldest.StartLocal, EndLocal: oldest.EndLocal, Classification: "nap"})
+	must(err)
+	_, err = a.AddTask(TaskInput{Title: "Paperwork", DurationMinutes: 45})
+	must(err)
+	suggested, err := a.GetProposals()
+	must(err)
+	if len(suggested.Proposals) != 1 {
+		t.Fatalf("no time was suggested to accept: %+v", suggested)
+	}
+	_, err = a.DecideLocalProposal(LocalProposalDecisionInput{ProposalID: suggested.Proposals[0].ID, Decision: storage.ProposalApproved})
+	must(err)
+	event, err := a.AddOwnerEvent(OwnerEventInput{Title: "Dentist", ZoneID: defaultZoneID,
+		StartLocal: now.Add(48 * time.Hour).Format(minute), EndLocal: now.Add(49 * time.Hour).Format(minute)})
+	must(err)
+	_, err = a.ChangeOwnerEvent(OwnerEventInput{EventID: event.EventID, Revision: event.Revision, Title: "Dentist, moved", ZoneID: defaultZoneID,
+		StartLocal: now.Add(50 * time.Hour).Format(minute), EndLocal: now.Add(51 * time.Hour).Format(minute)})
+	must(err)
+	medications, err := a.AddMedication(MedicationInput{Label: "Vitamin D"})
+	must(err)
+	taken, err := a.LogMedicationEvent(MedicationEventInput{MedicationID: medications.Medications[0].MedicationID,
+		DoseLocal: now.Add(-time.Hour).Format(minute), ZoneID: defaultZoneID, Status: storage.MedicationEventTaken})
+	must(err)
+	dose := taken.Medications[0].LastDose
+	_, err = a.CorrectMedicationEvent(MedicationEventCorrectionInput{EventID: dose.EventID, DoseLocal: dose.DoseLocal,
+		ZoneID: dose.ZoneID, Status: storage.MedicationEventSkipped})
+	must(err)
+	_, err = a.AddRhythmMarker(RhythmMarkerInput{Kind: storage.RhythmMarkerTravel, ZoneID: defaultZoneID,
+		StartLocal: now.Add(-72 * time.Hour).Format(minute), EndLocal: now.Add(-48 * time.Hour).Format(minute)})
+	must(err)
+	_, err = a.ReportStatus(ReportStatusInput{Status: "awake"})
+	must(err)
+	clock, err := a.GetClockSetting()
+	must(err)
+	_, err = a.SaveClockSetting(ClockSettingInput{Preference: clock24, BaseRevision: clock.Revision})
+	must(err)
+	t.Cleanup(func() { windowClock.Store(uint32(civilfmt.TwelveHour)) })
+	// Deleting something the server may hold is a record too.
+	tasks, err := a.AddTask(TaskInput{Title: "Never mind", DurationMinutes: 30})
+	must(err)
+	for _, task := range tasks.Tasks {
+		if task.Title == "Never mind" {
+			_, err = a.DeleteTask(TaskActionInput{TaskID: task.TaskID, Revision: task.Revision})
+			must(err)
+		}
 	}
 }
 

@@ -77,7 +77,6 @@ type Action struct {
 	// CardTitle says on a card what accepting would do. Only the actions that
 	// wait on the owner's computer have one: a suggested time is named by its
 	// task, as every other suggested time is.
-
 	CardTitle string
 }
 
@@ -211,7 +210,6 @@ func TargetSchema(subject Subject) map[string]any {
 
 // CardTitle says on a card what accepting a waiting proposal would do, also
 // for an action the registry no longer has.
-
 func CardTitle(id string) string {
 	if action, ok := Lookup(id); ok && action.CardTitle != "" {
 		return action.CardTitle

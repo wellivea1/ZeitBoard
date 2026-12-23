@@ -132,6 +132,20 @@ The primary benchmark imports the 215 chart episodes that end before Fitbit
 begins, so the lower-precision chart cannot alter directly observed Fitbit
 boundaries through overlap resolution.
 
+The charts were read a second time on 2026-12-23, for ADR-0084. Three things the
+first reading did not say matter to anyone who reads them again:
+
+- **The printed hour lines are not evenly spaced**, by up to 42 minutes. Take
+  their places from an empty grid of the same form and read times between them.
+- **A row is not always a date.** A sleep that runs past 6 PM goes on in the next
+  row, but in one stretch it went on in its own, and the rows after it are a day
+  behind.
+- **Three months end with the night the next month begins with.** It is one night;
+  count it once.
+
+Read so, the charts give 212 sleeps before Fitbit begins. On the eight nights
+both recorded, starts and ends differ by 7 minutes median and 22 mean.
+
 Keep the source pages, extracted images, overlays, ledgers, converted files,
 and boundary-level comparisons private. Commit only the aggregate method and
 results.
@@ -156,6 +170,14 @@ go run ./cmd/zeitboard-history backtest `
   --out <private-aggregate-report.md>
 ```
 
+The report scores each forecast as it would have been made that morning: how far
+the sleep began from the middle of its range, and how often it began inside it,
+for the next sleep and for each of the seven ahead. The app says "likely" for four
+times in five, so a baseline hit rate far from 0.80 is a finding, not a detail. A
+candidate that does not come nearer than "the last sleep, moved by the last ten
+nights' drift" is not worth shipping.
+
 Only aggregate counts and error/window metrics belong in
 `docs/verification.md`. Detailed refusal points contain timestamps and stay
-private.
+private. So do figures that describe the owner's rhythm and not the forecast: how
+long their day is, or how it moves.

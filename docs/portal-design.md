@@ -11,12 +11,14 @@
 
 ## 1. Honest public claims
 
-The real-history backtest in ADR-0022 fixes the accuracy budget: median onset
-error 1.71 h, P90 5.41 h, and a 0.78 hit rate on roughly 14.7 h windows. Current
-confidence buckets are not reliably calibrated. The public product therefore:
+The real-history backtest fixes the accuracy budget. Since ADR-0084 the next sleep
+begins 1.0 h from the middle of its forecast typically and 2.5 h one time in ten,
+and the third 1.5 h and 3.8 h. When this page was designed they were 1.7 h and
+5.4 h, and confidence buckets were not reliably calibrated (ADR-0022). The public
+product therefore:
 
 - shows broad likely-awake windows, never an exact predicted wake or sleep time;
-- uses the qualifier "estimate from recent patterns; often off by about 2 hours,
+- uses the qualifier "estimate from recent patterns; often off by an hour or two,
   sometimes more" on every availability view;
 - does not expose confidence labels until calibration is fixed and reverified;
 - includes `generated_at` and renders its age in plain language;

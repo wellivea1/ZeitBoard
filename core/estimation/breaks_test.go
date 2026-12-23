@@ -55,9 +55,8 @@ func only(night int, by time.Duration) func(int) time.Duration {
 }
 
 func onsetRange(estimate domain.PhaseEstimate) (earliest, latest time.Time) {
-	centre := estimate.CharacteristicSleepStart.UTC.Add(estimate.ObservedCycleLength)
-	earliest = estimate.PredictedSleepWindows[0].Interval.Start.UTC
-	return earliest, centre.Add(centre.Sub(earliest))
+	begins := estimate.PredictedSleepWindows[0].Begins
+	return begins.Start.UTC, begins.End.UTC
 }
 
 // One night ten hours late, with every night on record, used to stop the

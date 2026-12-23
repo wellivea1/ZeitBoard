@@ -1,0 +1,519 @@
+/* An assistant's answer: words set out as the rest of the page is, and figures
+   that sit under them without boxes, in the ink of the theme. */
+
+.assistant-message.is-assistant .assistant-bubble {
+  max-width: 100%;
+  white-space: normal;
+}
+
+.assistant-bubble > * + * {
+  margin-top: 9px;
+}
+
+.assistant-bubble p,
+.assistant-bubble ul,
+.assistant-bubble ol {
+  margin-block: 0;
+}
+
+.assistant-bubble > * + p,
+.assistant-bubble > * + ul,
+.assistant-bubble > * + ol {
+  margin-top: 9px;
+}
+
+.assistant-bubble > p + ul,
+.assistant-bubble > p + ol {
+  margin-top: 5px;
+}
+
+.assistant-bubble ul:not(.answer-tasks),
+.assistant-bubble ol:not(.ahead-days) {
+  padding-left: 17px;
+}
+
+.assistant-bubble ul:not(.answer-tasks) {
+  list-style: "–  ";
+}
+
+.assistant-bubble li + li {
+  margin-top: 3px;
+}
+
+.assistant-bubble strong {
+  font-weight: 600;
+}
+
+.assistant-bubble h4 {
+  margin-block: 13px 0;
+  font-family: var(--font-display);
+  font-size: 16.5px;
+  font-style: italic;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.assistant-bubble > h4:first-child {
+  margin-top: 0;
+}
+
+.assistant-bubble > h4 + * {
+  margin-top: 3px;
+}
+
+.answer-table {
+  width: 100%;
+  border-collapse: collapse;
+  border-top: 1px solid var(--ink);
+  font-size: 14px;
+  line-height: 1.4;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.answer-table th,
+.answer-table td {
+  padding: 4px 10px 4px 0;
+  border-bottom: 1px solid var(--divider);
+  text-align: left;
+  vertical-align: top;
+}
+
+.answer-table th {
+  color: var(--muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.answer-table th:last-child,
+.answer-table td:last-child {
+  padding-right: 0;
+}
+
+/* A task's, an event's or a person's own name, told apart from the words around
+   it as a title is. */
+.answer-name {
+  font-style: italic;
+}
+
+.assistant-typing > span {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: var(--type-label);
+}
+
+.answer-figure {
+  margin-inline: 0;
+  font-family: var(--font-sans);
+}
+
+.assistant-bubble > .answer-figure {
+  margin-top: 13px;
+}
+
+/* Days under an answer: the strips of Weeks ahead, in a narrow column. */
+.ahead-strips[data-compact] .ahead-axis,
+.ahead-strips[data-compact] .ahead-row {
+  --ahead-date: 52px;
+  --ahead-words: 14px;
+}
+
+.ahead-strips[data-compact] .ahead-axis {
+  font-size: 11px;
+}
+
+/* Where the days end is plain, and there is no room to say it. */
+.ahead-strips[data-compact] .ahead-axis span:last-child {
+  display: none;
+}
+
+.ahead-strips[data-compact] .ahead-row {
+  min-height: 21px;
+  font-size: 12px;
+}
+
+.ahead-strips[data-compact] .ahead-date {
+  padding-right: 8px;
+}
+
+.ahead-strips[data-compact] .ahead-words {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.ahead-strips[data-compact] .ahead-legend {
+  margin: 8px 0 0 52px;
+  gap: 3px 14px;
+  font-size: 11.5px;
+}
+
+.answer-tasks {
+  padding: 0;
+  border-top: 1px solid var(--ink);
+  list-style: none;
+}
+
+.answer-tasks li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--divider);
+}
+
+.answer-tasks li + li {
+  margin-top: 0;
+}
+
+.answer-task {
+  min-width: 0;
+  display: grid;
+}
+
+.answer-task strong {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.answer-task small {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.answer-decide {
+  flex: none;
+  display: flex;
+  gap: 6px;
+}
+
+.answer-decide .week-decide {
+  width: 28px;
+  height: 28px;
+}
+
+.answer-decided {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.answer-undo {
+  padding: 0;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* A drawing. The model chooses the shapes; every line, tone and letter is set
+   here, so a drawing keeps the look it is seen in. It is cropped to its ink and
+   given one line's room, as a figure in a book is: a small one stands beside the
+   words, which run round it, and a wider one under them. */
+.assistant-bubble:has(> .ink-drawing) {
+  display: flow-root;
+}
+
+.assistant-bubble:has(> .ink-drawing[data-loose]:not([data-beside])) {
+  display: flex;
+  flex-direction: column;
+}
+
+.ink-drawing {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  color: var(--ink);
+}
+
+.assistant-bubble > .ink-drawing {
+  margin-top: 10px;
+}
+
+.assistant-bubble > .ink-drawing[data-loose]:not([data-beside]) {
+  order: 1;
+}
+
+.assistant-bubble > .ink-drawing[data-beside] {
+  float: right;
+  margin: 3px 0 6px 18px;
+}
+
+.assistant-bubble > .ink-drawing[data-loose] + * {
+  margin-top: 0;
+}
+
+.assistant-bubble > .ink-drawing:only-child {
+  float: none;
+  margin: 2px 0;
+}
+
+.ink {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.ink-soft {
+  color: color-mix(in srgb, var(--ink) 48%, var(--paper));
+}
+
+.ink-accent {
+  color: var(--accent);
+}
+
+.ink-bold {
+  stroke-width: 2.3;
+}
+
+.ink-dash {
+  stroke-dasharray: 3.5 4;
+}
+
+.ink-tint {
+  fill: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.ink-solid {
+  fill: currentColor;
+}
+
+.ink-paper {
+  fill: var(--paper);
+}
+
+.ink-hatch-line {
+  stroke: color-mix(in srgb, var(--ink) 48%, var(--paper));
+  stroke-width: 1.2;
+}
+
+/* A rim of paper keeps a line that runs behind a label from striking it out. */
+.ink-text,
+.ink-label {
+  fill: currentColor;
+  stroke: var(--paper);
+  stroke-width: 3;
+  paint-order: stroke;
+  font-family: var(--font-serif);
+  font-size: 12px;
+}
+
+.ink-text.ink-bold {
+  font-weight: 600;
+}
+
+.ink-label {
+  dominant-baseline: central;
+  text-anchor: middle;
+  font-size: 11px;
+}
+
+.ink-label-starts {
+  text-anchor: start;
+}
+
+.ink-label-ends {
+  text-anchor: end;
+}
+
+.ink-sector {
+  fill: color-mix(in srgb, currentColor 30%, transparent);
+  stroke: none;
+}
+
+.ink-span {
+  fill: none;
+  stroke: color-mix(in srgb, currentColor 30%, transparent);
+}
+
+/* The level of reasoning, under the message box. */
+.assistant-reasoning {
+  flex: none;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 0;
+  padding: 0 16px 4px;
+  color: var(--subtle);
+  font-size: var(--type-micro);
+}
+
+.assistant-reasoning label {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.assistant-reasoning select {
+  min-height: 24px;
+  padding: 0 2px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  font: inherit;
+}
+
+.assistant-tabs .assistant-queue-link {
+  align-self: center;
+}
+
+.assistant-header > .icon-button {
+  margin-right: -14px;
+}
+
+.assistant-header > .assistant-backend {
+  margin-right: auto;
+}
+
+.assistant-plan-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  align-items: end;
+}
+
+.data-control-card .assistant-plan-choices p {
+  flex: 1 1 100%;
+  max-width: 56ch;
+  margin: 0;
+}
+
+/* A "?" in a corner, and the note it opens, which hangs from the header it is in. */
+.assistant-header {
+  position: relative;
+}
+
+.help-note {
+  flex: none;
+}
+
+.help-mark {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--muted);
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-dot);
+  font-family: var(--font-serif);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.help-mark:hover,
+.help-mark[aria-expanded="true"] {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+.help-panel {
+  position: absolute;
+  z-index: var(--z-rail);
+  top: calc(100% + 1px);
+  right: 0;
+  left: 0;
+  max-height: calc(100vh - var(--masthead-height) - 80px);
+  padding: 16px;
+  overflow-y: auto;
+  color: var(--ink);
+  background: var(--paper);
+  border-bottom: 1px solid var(--ink);
+  font-family: var(--font-serif);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.help-panel h2 {
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-style: italic;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.help-panel p {
+  margin: 10px 0 0;
+}
+
+.help-panel table {
+  width: 100%;
+  margin-top: 12px;
+  border-collapse: collapse;
+  border-top: 1px solid var(--ink);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.help-panel th,
+.help-panel td {
+  padding: 5px 0 5px 10px;
+  border-bottom: 1px solid var(--divider);
+  font-weight: 400;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.help-panel th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.help-panel thead th {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.help-panel tr[data-yours] th,
+.help-panel tr[data-yours] td {
+  font-weight: 700;
+}
+
+.help-panel .help-source {
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+/* In Settings the note opens over the card whose corner it is in. */
+.assistant-plan-card {
+  position: relative;
+}
+
+.assistant-plan-card .help-note {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+}
+
+.assistant-plan-card .help-panel {
+  top: calc(100% + 8px);
+  right: 0;
+  left: auto;
+  width: min(420px, 80vw);
+  border: 1px solid var(--ink);
+}
+
+.assistant-plan-card .help-panel p {
+  color: var(--ink);
+  font-size: 15px;
+}

@@ -1,16 +1,21 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import {
+  assistantConnectionChangedEvent,
   cancelChatGPTSignIn,
   chooseAssistantModel,
   connectChatGPT,
   disconnectChatGPT,
+  figuresWanted,
   listAssistantModels,
   loadAssistantConnection,
   openAssistantPage,
+  wantFigures,
   type AssistantConnection,
   type AssistantModel,
 } from "../../data/assistant";
+import { AssistantAdvice } from "../../components/AssistantAdvice";
+import { levelName, reasoningOptions } from "../../data/assistantReasoning";
 import { useLoaded } from "../../state/useLoaded";
 
 // The assistant on the owner's ChatGPT plan (ADR-0066), in Settings › Sync
@@ -98,24 +103,28 @@ function WhatIsSent() {
       OpenAI is sent what you write to the assistant and the facts it needs to plan: the time, when
       you are likely to be awake or asleep, when you are busy, and how long each task takes. It is
       never sent the names of your tasks, events or medications, your notes or your sleep records.
-      When ZeitBoard recognises a question about medication or a disruption, your own server answers
-      it and nothing is sent. What is sent falls under your ChatGPT account and its terms. OpenAI's
-      sign-in documentation does not say how long it keeps such requests; ZeitBoard asks it to keep
-      none.
+      The last few messages go along with a new one, for an hour. When ZeitBoard recognises a
+      question about medication or a disruption, this computer answers it or your server refuses it,
+      and OpenAI is not sent it. What is sent falls under your ChatGPT account and its terms.
+      OpenAI's sign-in documentation does not say how long it keeps such requests; ZeitBoard asks it
+      to keep none.
     </p>
   );
 }
 
+/** Which of the plan's models the assistant asks, and how hard it thinks. */
 function ModelChoice({
   connection,
   models,
   busy,
   onChoose,
+  onReason,
 }: {
   connection: AssistantConnection;
   models: AssistantModel[] | null | undefined;
   busy: boolean;
   onChoose: (slug: string) => void;
+  onReason: (level: string) => void;
 }) {
   if (models === undefined) return <p>Reading your plan's models…</p>;
   if (models === null) {
@@ -129,25 +138,78 @@ function ModelChoice({
   // A model the server's configuration chose may not be listed by name.
   const options =
     connection.model && !models.some((model) => model.slug === connection.model)
-      ? [{ slug: connection.model, displayName: connection.model }, ...models]
+      ? [{ slug: connection.model, displayName: connection.model, reasoning: [] }, ...models]
       : models;
+  const levels = options.find((model) => model.slug === connection.model)?.reasoning ?? [];
+  const level = connection.reasoning ?? "";
   return (
-    <label htmlFor="assistant-plan-model">
-      Model
-      <select
-        id="assistant-plan-model"
-        value={connection.model ?? ""}
-        disabled={busy}
-        onChange={(event) => onChoose(event.target.value)}
-      >
-        {!connection.model && <option value="">Choose a model</option>}
-        {options.map((model) => (
-          <option key={model.slug} value={model.slug}>
-            {model.displayName}
-          </option>
-        ))}
-      </select>
-    </label>
+    <div className="assistant-plan-choices">
+      <label htmlFor="assistant-plan-model">
+        Model
+        <select
+          id="assistant-plan-model"
+          value={connection.model ?? ""}
+          disabled={busy}
+          onChange={(event) => onChoose(event.target.value)}
+        >
+          {!connection.model && <option value="">Choose a model</option>}
+          {options.map((model) => (
+            <option key={model.slug} value={model.slug}>
+              {model.displayName}
+            </option>
+          ))}
+        </select>
+      </label>
+      {levels.length > 0 && (
+        <label htmlFor="assistant-plan-reasoning">
+          Reasoning
+          <select
+            id="assistant-plan-reasoning"
+            value={level}
+            disabled={busy}
+            aria-describedby="assistant-plan-reasoning-hint"
+            onChange={(event) => onReason(event.target.value)}
+          >
+            {reasoningOptions(levels, level).map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {levels.length > 0 && (
+        <p id="assistant-plan-reasoning-hint">
+          How hard it thinks before it answers. Higher levels take longer and use more of your plan.
+          Automatic is Low, which did as well as any when ZeitBoard was tested.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Whether an answer may come with something drawn under it. */
+function FiguresChoice() {
+  const [wanted, setWanted] = useState(figuresWanted);
+  return (
+    <section className="data-control-card assistant-plan-card">
+      <label className="startup-toggle">
+        <input
+          type="checkbox"
+          checked={wanted}
+          aria-describedby="assistant-figures-hint"
+          onChange={(event) => {
+            setWanted(event.target.checked);
+            wantFigures(event.target.checked);
+          }}
+        />
+        <span>Show figures with answers</span>
+      </label>
+      <p id="assistant-figures-hint">
+        Your days as strips, tasks you can accept on the spot, and small drawings, where they say
+        something sooner than words. Without them the assistant answers in words only.
+      </p>
+    </section>
   );
 }
 
@@ -157,8 +219,9 @@ export function AssistantSettings({ syncKey }: { syncKey: string }) {
     set,
     reload,
   } = useLoaded<AssistantConnection | null>(() => loadAssistantConnection(), {
-    // Only this card changes the sign-in, and it keeps what each change
-    // returns; the event is for the rail.
+    // This card keeps what each change of its own returns. The event also
+    // comes from the rail, when an answer says that the sign-in has ended.
+    events: [assistantConnectionChangedEvent],
     key: syncKey,
     fallback: () => unreadable,
   });
@@ -229,11 +292,21 @@ export function AssistantSettings({ syncKey }: { syncKey: string }) {
   const choose = (slug: string) => {
     const name = models.data?.find((model) => model.slug === slug)?.displayName ?? slug;
     run(
-      () => chooseAssistantModel(slug),
+      () => chooseAssistantModel(slug, connection?.reasoning ?? ""),
       () => `The assistant now asks ${name}.`,
       "The model could not be chosen.",
     );
   };
+
+  const reason = (level: string) =>
+    run(
+      () => chooseAssistantModel(connection?.model ?? "", level),
+      () =>
+        level
+          ? `The assistant now reasons at the level ${levelName(level)}.`
+          : "ZeitBoard now picks the level.",
+      "The level could not be changed.",
+    );
 
   const disconnect = () =>
     run(
@@ -298,12 +371,19 @@ export function AssistantSettings({ syncKey }: { syncKey: string }) {
           <h3 id="assistant-plan-card-title" tabIndex={-1}>
             Your ChatGPT plan
           </h3>
+          <AssistantAdvice model={connection.model} reasoning={connection.reasoning} />
           <p>
             Signed in as {connection.email ?? "your ChatGPT account"}. The assistant uses your
             plan's limits; ZeitBoard charges nothing.
           </p>
         </div>
-        <ModelChoice connection={connection} models={models.data} busy={locked} onChoose={choose} />
+        <ModelChoice
+          connection={connection}
+          models={models.data}
+          busy={locked}
+          onChoose={choose}
+          onReason={reason}
+        />
         <div className="assistant-plan-actions">
           <button className="button secondary" type="button" onClick={() => open("usage")}>
             Manage usage
@@ -365,13 +445,15 @@ export function AssistantSettings({ syncKey }: { syncKey: string }) {
         </p>
       </div>
       {body}
+      {connection?.reachable && <FiguresChoice />}
       {error && (
         <p className="form-error" role="alert">
           {error}
         </p>
       )}
       <p className="form-status" role="status" aria-live="polite">
-        {message}
+        {/* "Signed in" is no longer so once the sign-in has ended. */}
+        {connection?.state === "sign_in_ended" ? "" : message}
       </p>
       {welcome && (
         <PlanWelcome

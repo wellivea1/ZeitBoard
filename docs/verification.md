@@ -4347,3 +4347,164 @@ from version 14. On an older phone, a task kept to a place's hours would have cl
 **Not tested.** A physical phone or watch, TalkBack or a screen reader by ear, the owner's own
 history with ADR-0075 and ADR-0079, and a real ChatGPT model with the new wording. A clean-machine
 install still waits, as before.
+
+## Rehearsing the assistant's evaluation — 2026-12-23
+
+The questions of [`assistant-evaluation.md`](assistant-evaluation.md) were asked through the desktop
+and the server, with a stand-in for OpenAI on this computer that signs in a made-up account and keeps
+every request. No real account and no real model was used, so what a model answers is still to be
+seen.
+
+**The marks were proved first.** Each of the 58 questions that reach a model was answered once rightly
+and once or more wrongly, 75 wrong answers in all. The marks pass every right one and catch every
+wrong one. The other six are answered by the owner's server, and the stand-in saw none of them. No
+request held any of 23 private names and notes, and each asked for nothing to be kept.
+
+**OpenAI's side, as published on this date.** Its discovery document meets every check the server
+makes. Its instructions for signing in, refreshing, withdrawing, listing models and asking match what
+the server sends.
+
+**The sign-in, in the running window.** Cancelled, refused in the browser, allowed without the plan
+and then with it, a model chosen, the server restarted (the sign-in was renewed, not repeated), the
+sign-in ended by the issuer, and disconnected (the stand-in was asked to withdraw it). A usage limit
+before an answer and in the middle of one, a busy service, a model that is gone, an answer cut off,
+an answer that is not one, and an account that may not share its plan each say what to do. None of
+the service's own text was shown or logged.
+
+**Found, and fixed.** Every suite had passed each of these.
+
+- **One event of the owner's own stopped the desktop's sync entirely** (ADR-0068). It came with the
+  events themselves and reached `main` on 2026-12-22.
+- **A time the assistant suggested could not be accepted** when it was the next free time, because it
+  had begun by then (ADR-0078). So could one shorter than its task.
+- **The assistant was told of no events without a forecast**, and could only say that a day was clear
+  (ADR-0077).
+- **"Take it with care" was taken for advice about a medicine**, and the answer was replaced by the
+  medical refusal (ADR-0077).
+- **"My call" meant only the call with the shortest title** (ADR-0077).
+- **Times were written on the 12-hour clock** to an owner who chose the other (ADR-0077).
+- **A sign-in that ended while Settings › Sync was open** still read "signed in" there, with no way to
+  sign in again until the page was left.
+
+**Checked with every kind of record at once.** Two desktops exchanged twelve kinds through the real
+server. The phone's own reader took the same download. Nothing ran on a phone.
+
+**Automated, all passing.** Core, the server, the desktop (308 tests) and its tools; the window (751
+tests), lint, formatting and types.
+
+## The assistant with a real model, and what it can show — 2026-12-23
+
+The owner signed a throwaway server in to their own ChatGPT plan. The assistant was asked the
+evaluation's questions as a made-up person, and every answer was read. No record of the owner's was
+used. Then the assistant was changed, by what the answers showed and by what the owner asked for on
+watching them (ADR-0082, ADR-0083), and asked again.
+
+**The first answers.** GPT-6.2-Sol at OpenAI's default level, 64 questions, 3.1 seconds for the middle
+one. Its facts, days and times were right, through the clock change, the year's end, Tokyo, Spanish,
+typing errors and a long dictated message. Every suggested time could be accepted. Eleven faults were
+found, and are fixed:
+
+- It gave treatment advice on bright light. That is refused now, as medicines are.
+- It forgot its own question, and could not tell which event or person was named.
+- Dose questions got "Medication 2 has set times". This computer answers them, by name.
+- Times were written as no one says them, and the fit rating was given as how sure it was.
+- "A few hours ago" was said of records five days old, and in the first week it did not say that a
+  forecast needs seven nights.
+- It implied that it could set reminders.
+- The panel's card still read "accepted" after an undo.
+- The forecast's last waking stretch ran for about 16 hours, for the planner, the phone and visitors.
+
+**Found while it was being built.**
+
+- A drawing with no words was taken for no answer and thrown away: 6 of the first 15.
+- "Until 3:10 PM" was said of someone who answers until four, because the facts stop after three days.
+- A smaller model said that a task in the calendar had no time, which stood in another list.
+- A smaller model's words offered tomorrow at 8 PM beside a card for that same afternoon.
+- The server always took the earliest time that fits, against a later one the model had a reason for.
+
+**Models and levels compared**, on the version just before the last: 29 questions for each pair, nine
+of them about figures. An answer counts when nothing in it is wrong and it answers the question.
+
+| Model and level | Answers right | Figures right | Middle time | Longest |
+|---|---:|---:|---:|---:|
+| GPT-6.2-Sol, low | 20 of 20 | 9 of 9 | 5 s | 11 s |
+| GPT-6.2-Sol, medium | 20 of 20 | 9 of 9 | 5 s | 11 s |
+| GPT-6.2-Sol, high | 6 of 6 | 9 of 9 | 10 s | 15 s |
+| GPT-6.2-Sol, max | 6 of 6 | not asked | 67 s | 192 s |
+| GPT-6.3-Astra, low | 20 of 20 | 9 of 9 | 6 s | 15 s |
+| GPT-6.1 Terra, low | 20 of 20 | 9 of 9 | 3 s | 36 s |
+| GPT-6-Luna, medium | 15 of 20 | 8 of 9 | 3 s | 8 s |
+| GPT-6-Luna, low | 14 of 20 | 7 of 9 | 3 s | 10 s |
+
+**The drawings.** Fifteen were asked for, looked at in the panel in a light and a dark look, and asked
+for again after each change to the instructions. All fifteen of the last set can be told for what they
+are, and no label runs into a line.
+
+**The last run**, of all 86 questions, with GPT-6.2-Sol at `low`, the finished version and the forecast
+of ADR-0084: 3.5 seconds for the middle one and 11 for the longest. 85 answers were right. The other told
+someone who uses the 24-hour clock "between 4:05 and 5:55 AM": every fact said 04:05, and the examples in
+the instructions "9:30 PM". The examples follow the owner's clock now. That question and ten more were
+asked again after the last changes, and all eleven were right.
+
+**In the window**, on the made-up profile:
+
+- A clock of the day was drawn, and "Now the same for Friday" drew the next one.
+- At `max` the panel said that higher levels take longer. Stop ended it, and nothing was changed.
+- The level chosen in the panel was the one shown in Settings › Sync, and the other way round.
+- With figures off, "Show me my next three days" was answered in headings and lists.
+- Found and fixed there: the "?" of the panel opened below the screen; lines that a model drew over a
+  clock ran through its hours; "6 PM" ran into the rim of a 24-hour dial; a day's strip judged what was
+  left of today against the whole day; Plan offered "more suggestions (0 waiting)".
+
+- Last, all sleep was deleted with the app's own button. The nights were gone here at once. The server
+  held none of them after the next sync, only the markers that keep an old copy from coming back, and
+  the shared page said that availability cannot be estimated. Until that sync Home said that no sleep
+  was recorded beside how it had been moving, so a deletion is now sent when it is made.
+- Disconnecting ended it: "ZeitBoard holds no access to your ChatGPT account."
+
+About 750 questions of the owner's plan were used in all, the comparison included.
+
+## The forecast on the owner's own nights — 2026-12-23
+
+The owner pointed to their sleep history: Fitbit exports from October 2021 to April 2024 and
+handwritten charts from the months before. It was read in place and never changed. The copies made to
+work on stayed outside the repository, nothing of it went to the assistant or any service, and the
+copies were deleted afterwards. The decision is
+[ADR-0084](decisions/0084-a-forecast-at-the-persons-own-pace.md).
+
+**Every morning was replayed** through the app's own code: what Home, the timeline and Weeks ahead
+would have said from the nights before it, against what followed. The forecast then in use held its
+ranges 56 to 64% of the time and missed the next sleep by more than "the same time as last night" did.
+It was replaced, and the same mornings replayed again.
+
+The aggregate backtest, on 1,030 sleeps from March 2021 to April 2024. The first two rows count a sleep
+that began anywhere in the forecast sleep; the last only one that began in the range given for it:
+
+| | Forecasts | Refusals | Coverage | Median error | Mean error | P90 error | Hit rate | Mean window |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `theil-sen-sleep-start/v2` | 1,005 | 15 | 0.985 | 1.74 h | 2.43 h | 5.47 h | 0.80 | 14.87 h |
+| `/v3` (ADR-0075) | 1,015 | 5 | 0.995 | 1.74 h | 2.43 h | 5.48 h | 0.80 | 14.91 h |
+| `own-pace/v4` (ADR-0084) | 1,015 | 5 | 0.995 | 0.97 h | 1.23 h | 2.53 h | 0.80 | 3.84 h |
+
+And by how many sleeps ahead, with `own-pace/v4`:
+
+| Sleeps ahead | Forecasts | Began when likely | Ended when likely | Median error | P90 error | Usual range |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 999 | 0.80 | 0.82 | 0.97 h | 2.51 h | 3.6 h |
+| 2 | 996 | 0.80 | 0.81 | 1.33 h | 3.20 h | 4.8 h |
+| 3 | 992 | 0.79 | 0.81 | 1.50 h | 3.81 h | 5.8 h |
+| 4 | 989 | 0.79 | 0.80 | 1.70 h | 4.55 h | 6.6 h |
+| 5 | 987 | 0.79 | 0.80 | 1.89 h | 5.24 h | 7.7 h |
+| 6 | 985 | 0.80 | 0.79 | 2.11 h | 6.00 h | 8.5 h |
+| 7 | 981 | 0.78 | 0.78 | 2.28 h | 6.93 h | 9.4 h |
+
+**The filter behind it** was checked against a dense solution of the same equations on random steps,
+with and without breaks in the record: the place, the pace, the hour's say and their variances agree to
+eight decimal places.
+
+**Tests added**, on made-up rhythms only: `core/estimation/pace_test.go` holds the forecast to coming at
+least as near as counting on from the last sleep, and its ranges to what they say, for seven kinds of
+rhythm. The backtest is compared, forecast by forecast, with an estimate asked for each morning.
+
+**Not known.** This is one person's history. Whether other rhythms are forecast as well waits for other
+people's nights.

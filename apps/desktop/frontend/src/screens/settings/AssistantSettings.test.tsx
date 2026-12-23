@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { figuresWanted } from "../../data/assistant";
 import { AssistantSettings } from "./AssistantSettings";
 
 // The card over a synthetic desktop: no server, no ChatGPT, no account.
@@ -111,7 +112,9 @@ it("chooses a model, opens usage, and disconnects, saying when ChatGPT did not c
   fireEvent.change(await screen.findByRole("combobox", { name: "Model" }), {
     target: { value: "synthetic-deep" },
   });
-  await waitFor(() => expect(choose).toHaveBeenCalledWith({ model: "synthetic-deep" }));
+  await waitFor(() =>
+    expect(choose).toHaveBeenCalledWith({ model: "synthetic-deep", reasoning: "" }),
+  );
   expect(await screen.findByText("The assistant now asks Synthetic Deep.")).toBeVisible();
 
   fireEvent.click(screen.getByRole("button", { name: "Manage usage" }));
@@ -120,6 +123,48 @@ it("chooses a model, opens usage, and disconnects, saying when ChatGPT did not c
   fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
   expect(await screen.findByText(/remove ZeitBoard in ChatGPT's settings too/)).toBeVisible();
   expect(await screen.findByRole("button", { name: "Continue with ChatGPT" })).toBeVisible();
+});
+
+it("chooses how hard the model thinks, and keeps it when the model changes", async () => {
+  const choose = vi.fn(async (input: { model: string; reasoning: string }) => ({
+    ...connected,
+    ...input,
+  }));
+  install({
+    GetAssistantConnection: async () => connected,
+    ListAssistantModels: async () =>
+      models.map((model) => ({ ...model, reasoning: ["low", "medium", "max"] })),
+    ChooseAssistantModel: choose,
+  });
+  render(<AssistantSettings syncKey="true device" />);
+  const level = await screen.findByRole("combobox", { name: "Reasoning" });
+  expect(level).toHaveValue("");
+  fireEvent.change(level, { target: { value: "max" } });
+  expect(await screen.findByText("The assistant now reasons at the level Max.")).toBeVisible();
+  expect(level).toHaveValue("max");
+  fireEvent.change(screen.getByRole("combobox", { name: "Model" }), {
+    target: { value: "synthetic-deep" },
+  });
+  await waitFor(() =>
+    expect(choose).toHaveBeenLastCalledWith({ model: "synthetic-deep", reasoning: "max" }),
+  );
+});
+
+it("turns figures off for whoever wants words only", async () => {
+  install({
+    GetAssistantConnection: async () => connected,
+    ListAssistantModels: async () => models,
+  });
+  const { unmount } = render(<AssistantSettings syncKey="true device" />);
+  const figures = await screen.findByRole("checkbox", { name: "Show figures with answers" });
+  expect(figures).toBeChecked();
+  fireEvent.click(figures);
+  expect(figuresWanted()).toBe(false);
+  unmount();
+  render(<AssistantSettings syncKey="true device" />);
+  expect(
+    await screen.findByRole("checkbox", { name: "Show figures with answers" }),
+  ).not.toBeChecked();
 });
 
 // A sign-in that came back unconnected is not said to have succeeded.
@@ -148,6 +193,25 @@ it("offers signing in again to an ended sign-in", async () => {
   expect(await screen.findByText(/The sign-in to owner@example.com has ended/)).toBeVisible();
   expect(screen.getByRole("button", { name: "Sign in again" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Disconnect" })).toBeVisible();
+});
+
+it("offers signing in again when an answer says that the sign-in has ended", async () => {
+  let connection: unknown = disconnected;
+  install({
+    GetAssistantConnection: async () => connection,
+    ConnectChatGPT: async () => connected,
+    ListAssistantModels: async () => models,
+  });
+  window.localStorage.setItem("zeitboard.assistant.chatgptWelcomed", "true");
+  render(<AssistantSettings syncKey="true device" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Continue with ChatGPT" }));
+  expect(await screen.findByText("The assistant is signed in to owner@example.com.")).toBeVisible();
+
+  // The rail, open beside the card, is told so by the server.
+  connection = { ...connected, state: "sign_in_ended", problem: "sign_in_ended" };
+  fireEvent(window, new Event("zeitboard:assistant-connection-changed"));
+  expect(await screen.findByRole("button", { name: "Sign in again" })).toBeVisible();
+  expect(screen.queryByText(/The assistant is signed in to/)).toBeNull();
 });
 
 it("says what stands in the way when there is nothing to sign in to", async () => {

@@ -18,10 +18,11 @@ const (
 	UnavailableAfter = 24 * time.Hour
 )
 
-// Qualifier is required on every availability view. The numbers come from the
-// measured real-history backtest in ADR-0022 (median 1.71 h, P90 5.41 h), not
-// from a marketing estimate.
-const Qualifier = "This is an estimate from recent patterns. It is often off by about 2 hours, and sometimes more."
+// Qualifier is required on every availability view. The numbers are measured on
+// real nights (ADR-0084): over the three days the page shows, a sleep begins one
+// to one and a half hours from the middle of its forecast typically, and more
+// than two and a half to four one time in ten.
+const Qualifier = "This is an estimate from recent patterns. It is often off by an hour or two, and sometimes more."
 
 // NoticeNotMedical keeps the public surface's purpose unambiguous.
 const NoticeNotMedical = "This page only shows when someone is likely to be available. It is not medical information, and says nothing about their health."

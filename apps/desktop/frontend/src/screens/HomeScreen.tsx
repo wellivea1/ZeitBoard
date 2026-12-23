@@ -189,8 +189,8 @@ export function HomeScreen() {
               This is worked out from the sleep you record. It does not measure your body clock.
             </p>
             <p>
-              The times are ranges: the wider the range, the less sure the forecast. It is only as
-              good as your latest records.
+              The times are ranges, and sleep falls inside them about four times in five. The wider
+              the range, the less sure the forecast. It is only as good as your latest records.
             </p>
             <p>Your records stay on this computer, and on your own server if you connect one.</p>
           </Notice>

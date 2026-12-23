@@ -101,7 +101,8 @@ below records what each earlier slice delivered.
   episodes produce 809 evaluations and 136 typed refusals, with baseline median error 1.71h, P90
   error 5.41h, 0.78 window hit-rate, and 0.856 evaluable coverage. Blanket tightening was rejected:
   a 25% uncertainty reduction saved 1.40h of mean window width but lost 6 percentage points of
-  hit-rate, with no point-error benefit.
+  hit-rate, with no point-error benefit. ADR-0084 replaced that estimator on 2026-12-23: median error
+  0.97h, P90 2.53h, and 80% of sleeps inside a range 3.8h wide.
 - The architecture/performance pass removed oversized-sync deadlock, mixed-log replay, quadratic
   backtest and scheduling paths, non-atomic pull pages, proposal N+1/unbounded reads, repeated
   snapshot/outbox scans, and session-only Android evidence. Remaining structural work is explicitly

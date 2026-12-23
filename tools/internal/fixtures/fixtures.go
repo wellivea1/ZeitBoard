@@ -433,11 +433,24 @@ type assistantActionTarget struct {
 	ReminderID                string `json:"reminder_id,omitempty"`
 }
 
+// assistantAction is a model's reply, which has every property: one that does
+// not apply is null.
 type assistantAction struct {
-	SchemaVersion     string                 `json:"schema_version"`
-	RecommendedAction string                 `json:"recommended_action"`
-	Target            *assistantActionTarget `json:"target,omitempty"`
-	Answer            string                 `json:"answer,omitempty"`
+	SchemaVersion     string           `json:"schema_version"`
+	RecommendedAction string           `json:"recommended_action"`
+	Target            assistantTarget  `json:"target"`
+	Show              []map[string]any `json:"show"`
+	Answer            string           `json:"answer"`
+}
+
+type assistantTarget struct {
+	TaskID                    string  `json:"task_id"`
+	StartAt                   *string `json:"start_at"`
+	EarliestStartAt           string  `json:"earliest_start_at"`
+	LatestFinishAt            string  `json:"latest_finish_at"`
+	DurationMinutes           *int    `json:"duration_minutes"`
+	PreferredAfterWakeMinutes int     `json:"preferred_after_wake_minutes"`
+	ReminderID                *string `json:"reminder_id"`
 }
 
 type directTask struct {
@@ -1167,14 +1180,17 @@ func Build() ([]File, error) {
 	assistantActionFixture := assistantAction{
 		SchemaVersion:     "v1",
 		RecommendedAction: "propose_place_task",
-		Target: &assistantActionTarget{
+		Target: assistantTarget{
 			TaskID:                    "task_flexible_01",
 			EarliestStartAt:           ts(forecastWake1.Add(minutes(30))),
 			LatestFinishAt:            ts(forecastSleep2.Add(-2 * time.Hour)),
-			DurationMinutes:           30,
 			PreferredAfterWakeMinutes: 90,
 		},
-		Answer: "I can queue a schedule proposal inside a predicted waking window.",
+		Show: []map[string]any{
+			{"kind": "days", "first_day": forecastWake1.Format(time.DateOnly), "last_day": forecastSleep2.Format(time.DateOnly), "hours_of": nil, "from": "09:00", "to": "17:00"},
+			{"kind": "drawing", "height": 110, "svg": "<clock cx='60' cy='55' r='50' time='16:14'/>", "caption": "Fourteen minutes past four"},
+		},
+		Answer: "I suggest [task_flexible_01] soon after you wake.",
 	}
 
 	directProposalRequestFixture := directProposalRequest{
@@ -1827,7 +1843,7 @@ func movedCompanionFixture() map[string]any {
 func companionFixture(refused bool) map[string]any {
 	result := map[string]any{
 		"schema_version": "v2", "contains_synthetic_data": true, "source_cursor": 2, "generated_at": "2026-09-02T12:00:00Z", "valid_until": "2026-09-02T12:15:00Z",
-		"algorithm_version": "theil-sen-sleep-start/v3", "provenance": "self_hosted_synced_sleep", "status": "estimated",
+		"algorithm_version": "own-pace/v4", "provenance": "self_hosted_synced_sleep", "status": "estimated",
 		"freshness":  map[string]any{"state": "current", "reason": "", "explanation": "Based on recent synced sleep."},
 		"confidence": map[string]any{"level": "medium", "reasons": []string{"Synthetic contract example with explicit uncertainty."}},
 		"forecasts": []any{map[string]any{

@@ -75,10 +75,10 @@ function beforeForecast(overview: OverviewData, say: (text: string) => void) {
     say(
       `You have recorded ${progress.nights} of the ${progress.needed} nights ZeitBoard needs before it can look ahead.`,
     );
-  } else if (overview.status === "empty") {
-    say(`Nothing is recorded yet. ZeitBoard looks ahead once it has ${progress.needed} nights.`);
   } else {
-    say(`None of your records count yet. ZeitBoard needs ${progress.needed} nights of main sleep.`);
+    // Naps and short sleeps may be on record. They are not what it waits for.
+    const nothing = overview.status === "empty" ? "Nothing" : "No main sleep";
+    say(`${nothing} is recorded yet. ZeitBoard looks ahead once it has ${progress.needed} nights.`);
   }
 }
 

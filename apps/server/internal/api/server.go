@@ -156,20 +156,23 @@ func (s *Server) handleStatus(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
-// assistantWriteTimeout is how long an assistant message may take: two model
-// calls, the second with a smaller context, outlast the server's usual limit
-// on a response.
-const assistantWriteTimeout = 150 * time.Second
+// assistantTimeout is how long an assistant message may take. A model asked to
+// think as hard as it can may take minutes, and a reply that cannot be read is
+// asked for once more, in what is left. It outlasts the server's usual limit on
+// a response.
+const assistantTimeout = 6 * time.Minute
 
 func (s *Server) handleAssistantMessage(w http.ResponseWriter, r *http.Request) {
-	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(assistantWriteTimeout))
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(assistantTimeout + 10*time.Second))
+	ctx, cancel := context.WithTimeout(r.Context(), assistantTimeout)
+	defer cancel()
 	device := deviceFromContext(r.Context())
 	var req assistant.MessageRequest
 	if err := decodeBody(w, r, syncmodel.MaxRequestBytes, &req); err != nil {
 		writeDecodeError(w, err)
 		return
 	}
-	resp, err := s.assistant.HandleMessage(r.Context(), device, req)
+	resp, err := s.assistant.HandleMessage(ctx, device, req)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid assistant request")
 		return

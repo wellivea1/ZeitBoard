@@ -1,6 +1,7 @@
 # ADR 0075: A forecast across a night that broke the count
 
-- Status: accepted; not yet measured on the owner's history
+- Status: accepted; measured on the owner's history 2026-12-23. How the next sleeps are forecast is
+  now [ADR-0084](0084-a-forecast-at-the-persons-own-pace.md)'s.
 - Date: 2026-12-22
 - Builds on [ADR-0022](0022-local-sleep-import-and-real-history-validation.md) and
   [ADR-0069](0069-one-reading-of-the-records.md).
@@ -87,11 +88,15 @@ ways. That is 52,248 nights in all.
 
 The simulated sleepers are assumptions about irregular sleep, not data.
 
-## Still to do
+## Measured on the owner's history
 
-ADR-0022 holds estimator changes to a result on the owner's history, which is private and stays on
-their computer. Only nights version 2 refused can change there: 21 of 942. Run the aggregate
-backtest (`owner-history-validation.md`) before and after, and record both rows here.
+Run 2026-12-23 on 1,030 sleeps from March 2021 to April 2024. As decided, it changes nothing but the
+mornings that had no forecast: ten of those fifteen now have one, and the rest are as they were.
+
+| | Forecasts | Refusals | Coverage | Median error | Mean error | P90 error |
+|---|---:|---:|---:|---:|---:|---:|
+| Version 2 | 1,005 | 15 | 0.985 | 1.74 h | 2.43 h | 5.47 h |
+| Version 3 | 1,015 | 5 | 0.995 | 1.74 h | 2.43 h | 5.48 h |
 
 ## Consequences
 

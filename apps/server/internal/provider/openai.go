@@ -14,10 +14,7 @@ func (c openAIClient) Complete(ctx context.Context, input Request) (Response, er
 	body := map[string]any{
 		"model": c.model,
 		"store": false,
-		"input": []map[string]string{
-			{"role": "system", "content": input.System},
-			{"role": "user", "content": prompt(input)},
-		},
+		"input": append([]map[string]string{{"role": "system", "content": input.System}}, conversation(input, promptWithSchema(input))...),
 	}
 	req, err := jsonRequest(http.MethodPost, c.endpoint, body)
 	if err != nil {

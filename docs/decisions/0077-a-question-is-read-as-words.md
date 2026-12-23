@@ -44,3 +44,24 @@ stay on the owner's computer, so the model saw tasks by length alone and guessed
 - The rules are longer than a list of words, and they are still rules: some ordinary questions about
   "my" and an unusual thing are refused. That is the side to be wrong on.
 - The refusal itself is unchanged, word for word, on every surface.
+
+## Update, 2026-12-23: what a rehearsal of 64 questions found
+
+`docs/assistant-evaluation.md` asks the assistant the same questions each time. Rehearsing it against
+a stand-in found these, which no model could have made up for:
+
+- **A long title is meant as much as a short one.** "Find a time for my call" marked "Call the
+  pharmacy" and not "Call the insurance company", because half of the first title's words were said
+  and only a third of the second's. A task is now marked when no other title holds more of the words
+  said, and a third of its own were, or as many as in the closest title.
+- **The calendar does not wait for a forecast.** In the first week, and with old records, the
+  assistant was told of no events, so "Do I have anything on Thursday?" could only be answered "no".
+  The computer now always gives what is planned for the next eight days, and the model is told that it
+  sees seven and is to say so of a later day.
+- **Times are written on the clock the owner chose**, 12-hour or 24-hour, with the weekday. The
+  computer sends which (`clock`), and the server's own sentences follow it too.
+- **It knows where messages go.** Asked who can read the chat, a model that was not told would guess.
+  It is now told that messages go to the owner's own server and from there to the service by name.
+- **"Take it with care" is not advice about a medicine.** The screen on answers held "take it with"
+  and threw the answer away. It now wants food, water or the like after it. ZeitBoard says "take it
+  with care" itself, of a forecast on old records.

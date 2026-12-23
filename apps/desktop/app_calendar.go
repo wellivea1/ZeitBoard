@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -500,7 +501,12 @@ func calendarDays(span calendarSpan, now time.Time) ([]CalendarDayDTO, []time.Ti
 // addCalendarPredictions draws the forecast's sleep and waking windows on
 // the days they cross.
 func addCalendarPredictions(dayDTOs []CalendarDayDTO, dayStarts []time.Time, estimate localEstimateState, now time.Time, span calendarSpan) {
-	waking := estimate.Estimate.PredictedWakingWindows
+	waking := slices.Clone(estimate.Estimate.PredictedWakingWindows)
+	for index, end := 0, outlook.ForecastEnd(estimate.Estimate); index < len(waking); index++ {
+		if waking[index].Interval.End.UTC.After(end) {
+			waking[index].Interval.End.UTC = end
+		}
+	}
 	// The stretch under way has no estimator window; draw it as the Home
 	// outlook does, or today reads blank until the night's onset band.
 	if stop, ok := outlook.CurrentWakingEnd(estimate.Estimate, now); ok {

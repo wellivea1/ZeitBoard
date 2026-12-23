@@ -423,6 +423,7 @@ func (a *App) CorrectMedicationEvent(input MedicationEventCorrectionInput) (Medi
 }
 
 func (a *App) DeleteMedication(input MedicationDeleteInput) (MedicationsDTO, error) {
+	defer a.wakeDesktopBackground() // gone from the server and other devices too, at once
 	if err := requireDeleteConfirmation(input.Confirmation); err != nil {
 		return MedicationsDTO{}, err
 	}
@@ -437,6 +438,7 @@ func (a *App) DeleteMedication(input MedicationDeleteInput) (MedicationsDTO, err
 }
 
 func (a *App) DeleteMedicationEvent(input MedicationEventDeleteInput) (MedicationsDTO, error) {
+	defer a.wakeDesktopBackground() // gone from the server and other devices too, at once
 	if err := requireDeleteConfirmation(input.Confirmation); err != nil {
 		return MedicationsDTO{}, err
 	}

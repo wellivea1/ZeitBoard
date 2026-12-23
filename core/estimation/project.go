@@ -12,8 +12,8 @@ import (
 )
 
 // RhythmProjection is a presentation-ready, but engine-derived, view of the
-// estimator's output: the same Theil-Sen fit, robust band, and widening
-// forecast that Estimate computes, mapped onto civil clock time for the
+// estimator's output: the line through the latest nights, its band, and the
+// widening forecast that Estimate gives, mapped onto civil clock time for the
 // Rhythm actogram and drift charts. It exists so the visualizer reflects the
 // real estimation engine instead of a hand-authored fixture that could drift
 // from the math.
@@ -86,12 +86,17 @@ type RhythmNow struct {
 // is insufficient or out of range, so the UI can show an honest refusal rather
 // than an invented chart.
 func (e RobustEstimator) Project(ctx context.Context, sessions []domain.SleepSession, asOf time.Time) (RhythmProjection, error) {
-	recorded, estimate, model, err := e.estimateWithFit(ctx, sessions, asOf)
+	read, err := e.read(ctx, sessions, configWithDefaults(e.Config).ForecastCycles)
 	if err != nil {
 		return RhythmProjection{}, err
 	}
-	// The drift line is the estimate's own fit, over the nights it rests on.
-	// Those can be fewer than were recorded: the actogram below shows them all.
+	estimate, err := read.estimate(asOf)
+	if err != nil {
+		return RhythmProjection{}, err
+	}
+	// The drift line is the line through the latest nights. It can leave out
+	// some that were recorded: the actogram below shows them all.
+	recorded, model := read.recent, read.model
 	episodes, fit := model.episodes, model.onset
 	// Robust 1-sigma band (1.4826 * MAD), floored so it stays visible.
 	bandHours := math.Max(0.5, 1.4826*fit.residualMAD)

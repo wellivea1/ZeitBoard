@@ -1,6 +1,7 @@
 # ADR 0079: Weeks ahead
 
-- Status: accepted; not yet measured on the owner's history
+- Status: accepted; measured on the owner's history 2026-12-23, and its ranges since then are
+  [ADR-0084](0084-a-forecast-at-the-persons-own-pace.md)'s: decisions 1 and 2 describe the first version.
 - Date: 2026-12-22
 - Builds on [ADR-0022](0022-local-sleep-import-and-real-history-validation.md),
   [ADR-0034](0034-operational-outlook.md),
@@ -56,10 +57,12 @@ day called likely waking, and how many of those were slept through.
 
 A test holds each week to at most 10%. The simulated sleepers are assumptions, not data.
 
-## Still to do
+## Measured on the owner's history
 
-The owner's history can say whether this holds for a real rhythm, which changes in ways these do not.
-Until it has been run there, read the far weeks as a guide to which days to ask for, not as a promise.
+It did not hold. The ranges for the second week held two times in three, not 85%, and the first week's,
+which it took over from the estimate, 59%. A real rhythm changes in ways the simulated ones did not.
+ADR-0084 replaced the forecast behind both. On the owner's nights the page now reaches about a week.
+Of the days it calls right for nine to five in the second, 97% of the hours are waking time.
 
 ## Consequences
 

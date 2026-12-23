@@ -153,7 +153,7 @@ describe("the lead sentence", () => {
     );
     // Naps and short sleeps are records, but not nights the estimate can use.
     expect(before("refused", 0)).toBe(
-      "None of your records count yet. ZeitBoard needs 7 nights of main sleep.",
+      "No main sleep is recorded yet. ZeitBoard looks ahead once it has 7 nights.",
     );
     expect(text(leadParts({ ...awake, status: "refused" }, outlook, now))).toBe(
       "There is not enough recorded sleep to look ahead yet.",

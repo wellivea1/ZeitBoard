@@ -18,6 +18,8 @@ export type ProposalOrigin = "scheduler" | "assistant" | "sync_conflict";
 
 export interface ChangeProposal {
   id: string;
+  /** The task the time is for, when the desktop says. */
+  taskId?: string;
   origin: ProposalOrigin;
   kind: "Move" | "Place" | "Reminder";
   title: string;
@@ -177,6 +179,7 @@ function proposal(value: unknown): ProposalRecord | undefined {
     return undefined;
   }
   const from = str(value.from);
+  const taskId = str(value.taskId);
   // Both or neither: half a block cannot be drawn or worded.
   const startAt = str(value.startAt);
   const endAt = str(value.endAt);
@@ -186,6 +189,7 @@ function proposal(value: unknown): ProposalRecord | undefined {
       : {};
   return {
     id,
+    ...(taskId ? { taskId } : {}),
     origin,
     kind,
     title,

@@ -89,9 +89,10 @@ const (
 type Policy struct {
 	// RecordOverdueGrace is how long a claim may stand, with its caution,
 	// after the latest likely wake of the forecast sleep has passed with no
-	// record of that sleep. It absorbs ordinary forecast error and a source
-	// that syncs late; ADR-0022 measured a 5.41 h P90 error, so a grace
-	// shorter than that would withhold on correct behaviour.
+	// record of that sleep. It absorbs the one night in five that ends outside
+	// its range and a source that syncs late. The owner chose its length
+	// (ADR-0071) when one forecast in ten was five hours off; since ADR-0084 that
+	// is two and a half, and the rest is room for a late record.
 	RecordOverdueGrace time.Duration
 
 	// StaleAfter is how old the newest evidence may be before a claim must

@@ -110,8 +110,11 @@ type App struct {
 	// (ADR-0066).
 	chatGPTSignInMu     sync.Mutex
 	chatGPTSignInCancel context.CancelFunc
-	sleepImportMu       sync.Mutex
-	sleepImportPending  map[string]pendingSleepImportFile
+	// assistantMu guards the way to stop the message now being answered.
+	assistantMu        sync.Mutex
+	assistantStop      context.CancelFunc
+	sleepImportMu      sync.Mutex
+	sleepImportPending map[string]pendingSleepImportFile
 	// accountActivityMu guards the export being previewed and the nights
 	// worked out from the kept activity (ADR-0059).
 	accountActivityMu      sync.Mutex
@@ -218,7 +221,9 @@ type MedicationEventDTO struct {
 }
 
 type ProposalDTO struct {
-	ID     string `json:"id"`
+	ID string `json:"id"`
+	// TaskID is the task the time is for.
+	TaskID string `json:"taskId"`
 	Origin string `json:"origin"`
 	Kind   string `json:"kind"`
 	Title  string `json:"title"`
@@ -597,10 +602,17 @@ func utf8Preview(value []byte, maxRunes int) (string, bool) {
 	return string(value[:end]), end < len(value)
 }
 
+// sleepErased follows an erasure: the forecast is worked out again without what
+// is gone, and the server and other devices are told now, not at the next minute.
+func (a *App) sleepErased() {
+	a.requestLocalAnalysis(recompute.ReasonErasure)
+	a.wakeDesktopBackground()
+}
+
 // DeleteSleepObservation erases one night for good. The views re-read their
 // own pages.
 func (a *App) DeleteSleepObservation(input SleepDeleteInput) error {
-	defer a.requestLocalAnalysis(recompute.ReasonErasure)
+	defer a.sleepErased()
 	if err := requireDeleteConfirmation(input.Confirmation); err != nil {
 		return err
 	}
@@ -612,7 +624,7 @@ func (a *App) DeleteSleepObservation(input SleepDeleteInput) error {
 }
 
 func (a *App) DeleteAllSleepData(input SleepDeleteAllInput) error {
-	defer a.requestLocalAnalysis(recompute.ReasonErasure)
+	defer a.sleepErased()
 	if err := requireDeleteConfirmation(input.Confirmation); err != nil {
 		return err
 	}

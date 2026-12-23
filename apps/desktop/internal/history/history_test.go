@@ -207,6 +207,9 @@ func TestBacktestMatrixMeasuresWindowTighteningOnTheSamePoints(t *testing.T) {
 	if !strings.Contains(markdown, "| baseline | none | 0 |") {
 		t.Fatal("markdown report omitted refusal accounting")
 	}
+	if len(summaries[0].Distances) != 7 || !strings.Contains(markdown, "| baseline | 7 | ") {
+		t.Fatal("markdown report omitted the forecasts made a week ahead")
+	}
 }
 
 func writeHistoryTestFile(t *testing.T, path, contents string) {

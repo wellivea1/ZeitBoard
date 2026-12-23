@@ -48,3 +48,16 @@ task stored, and that counted Saturday and Sunday as working days.
   tomorrow while today has time left.
 - The pace is kept on this computer. The phone suggests nothing, so it does not need it.
 - An assistant's proposal on the server keeps to open hours and to busy time, but not to the pace.
+
+## Update, 2026-12-23: a suggestion from the assistant can still be accepted
+
+The assistant's suggestions took the earliest free time, which while its owner is awake is now. Asked
+at ten past three to "find 90 minutes for paperwork before Friday", it suggested ten past three, and
+accepting it a minute later was refused: "That time has already begun."
+
+- **It starts no sooner than it stops waiting**, fifteen minutes on, as the planner's own suggestions
+  start when their half hour ends. It also starts on a quarter of an hour.
+- **It is as long as the task.** An accepted time is the whole task (ADR-0067), so a shorter one could
+  only be refused. The assistant now says how long the task takes, and that Plan changes it.
+- **A time that is already waiting is named.** "A time that fits is already waiting for your answer in
+  Plan" now says which time.

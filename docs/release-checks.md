@@ -119,6 +119,8 @@ side.
    - ChatGPT's settings no longer list ZeitBoard.
 5. Optionally, sign in and refuse the plan when ChatGPT asks. **Passes** if the card says the plan
    was not shared, and nothing is kept.
+6. Before disconnecting, ask the 86 questions of [`assistant-evaluation.md`](assistant-evaluation.md).
+   **Passes** if every answer has been read and each fault has been fixed or written down there.
 
 **Record:** a dated section in `verification.md`; then the ChatGPT row of the completion plan's
 planned functions is done.

@@ -27,6 +27,7 @@ import {
   type UnplacedProposal,
 } from "../data/proposals";
 import { calendarDataChangedEvent, notifyCalendarDataChanged } from "../data/calendar";
+import { notifyReviewQueueChanged } from "../data/reviewQueue";
 import { sleepDataChangedEvent } from "../data/sleepDataEvents";
 import { subscribeProjectionRefresh } from "../utils/projectionRefresh";
 
@@ -197,6 +198,9 @@ export function ApprovalsProvider({ children }: { children: ReactNode }) {
     void undoLocalProposalDecision(id).then(
       async () => {
         notifyCalendarDataChanged();
+        // The assistant's card for it still reads "accepted" until its list is
+        // read again.
+        notifyReviewQueueChanged();
         await refresh();
         busyRef.current = null;
         if (!mounted.current) return;

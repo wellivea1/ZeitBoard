@@ -98,6 +98,166 @@ it("answers a reply that could not be given with what to do about it", async () 
   );
 });
 
+// "Which call do you mean?" "The longer one." Without what came before, the
+// assistant asked what was meant by its own question.
+it("sends the last exchanges the model had with a new message, and no others", async () => {
+  const said = (answer: string, more = {}) => ({
+    available: true,
+    result: "answer_only",
+    answer,
+    configured: true,
+    provider: "chatgpt",
+    auth: "chatgpt_plan",
+    proposals: [],
+    ...more,
+  });
+  const answers = [
+    said("Hello."),
+    said("Which call do you mean, the 25-minute one or the 15-minute one?"),
+    said("Melatonin: taken yesterday at 9:32 PM.", { local: true }),
+    said("I can't help with medical decisions.", { result: "refused_medical" }),
+    reply("busy", "The assistant's service is not answering right now."),
+    said("Tomorrow from 2:15 PM is free."),
+    said("Friday is free too."),
+    said("Done with that."),
+  ];
+  const send = vi.fn(async () => answers.shift());
+  install({ GetAssistantStatus: async () => planStatus, SendAssistantMessage: send });
+  render(<AssistantRail open onClose={() => undefined} />);
+  const composer = await screen.findByRole("textbox", { name: "Message the assistant" });
+  const ask = async (message: string, answer: string) => {
+    fireEvent.change(composer, { target: { value: message } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText(answer)).toBeVisible();
+  };
+  await ask("hi", "Hello.");
+  await ask(
+    "Find a time for my call",
+    "Which call do you mean, the 25-minute one or the 15-minute one?",
+  );
+  await ask("Did I take my melatonin?", "Melatonin: taken yesterday at 9:32 PM.");
+  await ask("Should I take more?", "I can't help with medical decisions.");
+  await ask("Hello?", "The assistant's service is not answering right now.");
+  await ask("The longer one", "Tomorrow from 2:15 PM is free.");
+  expect(send).toHaveBeenLastCalledWith({
+    message: "The longer one",
+    earlier: [
+      { asked: "hi", answered: "Hello." },
+      {
+        asked: "Find a time for my call",
+        answered: "Which call do you mean, the 25-minute one or the 15-minute one?",
+      },
+    ],
+    wordsOnly: false,
+  });
+  await ask("And Friday?", "Friday is free too.");
+  await ask("Thanks", "Done with that.");
+  const last = send.mock.lastCall as unknown as [{ earlier: { asked: string }[] }];
+  expect(last[0].earlier.map((exchange) => exchange.asked)).toEqual([
+    "Find a time for my call",
+    "The longer one",
+    "And Friday?",
+  ]);
+  // An answer from this computer says nothing of the plan.
+  expect(screen.getByText("ChatGPT plan")).toBeVisible();
+});
+
+// The model wrote ids where names belong. What goes back to it does too, and what
+// it drew goes along.
+it("shows names, and reminds the model without them", async () => {
+  const drawing = { height: 60, marks: [{ shape: "circle", numbers: { cx: 9, cy: 9, r: 4 } }] };
+  const answers = [
+    {
+      ...reply("", "[task_01] is before [event_002]."),
+      names: { task_01: "Tax return", event_002: "Choir practice" },
+      said: "[task_01] is before the event on Thu Feb 11 from 6:00 PM to 7:30 PM.",
+      shown: '[{"kind":"drawing"}]',
+      figures: [{ kind: "drawing", drawing, caption: "A moon" }],
+    },
+    reply("", "You're welcome."),
+  ];
+  const send = vi.fn(async () => answers.shift());
+  install({ GetAssistantStatus: async () => planStatus, SendAssistantMessage: send });
+  render(<AssistantRail open onClose={() => undefined} />);
+  const composer = await screen.findByRole("textbox", { name: "Message the assistant" });
+  fireEvent.change(composer, { target: { value: "What's first? Draw the moon too." } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  expect(await screen.findByText("Choir practice")).toBeVisible();
+  expect(screen.getByText("Tax return").closest("p")).toHaveTextContent(
+    "Tax return is before Choir practice.",
+  );
+  expect(screen.getByRole("img", { name: "A moon" })).toBeVisible();
+  fireEvent.change(composer, { target: { value: "Thanks" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await screen.findByText("You're welcome.");
+  expect(send).toHaveBeenLastCalledWith({
+    message: "Thanks",
+    earlier: [
+      {
+        asked: "What's first? Draw the moon too.",
+        answered: "[task_01] is before the event on Thu Feb 11 from 6:00 PM to 7:30 PM.",
+        shown: '[{"kind":"drawing"}]',
+      },
+    ],
+    wordsOnly: false,
+  });
+});
+
+// At its highest level a model may think for minutes.
+it("can stop an answer, and forgets that it was asked", async () => {
+  let finish: (value: unknown) => void = () => undefined;
+  const send = vi.fn(() => new Promise((resolve) => (finish = resolve)));
+  const stop = vi.fn(async () =>
+    finish({ ...reply("", "Stopped. Nothing was changed."), result: "stopped" }),
+  );
+  install({
+    GetAssistantStatus: async () => planStatus,
+    SendAssistantMessage: send,
+    StopAssistantMessage: stop,
+  });
+  render(<AssistantRail open onClose={() => undefined} />);
+  const composer = await screen.findByRole("textbox", { name: "Message the assistant" });
+  fireEvent.change(composer, { target: { value: "Think hard" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  // The next message can be written meanwhile, and not sent.
+  fireEvent.change(composer, { target: { value: "Never mind" } });
+  fireEvent.keyDown(composer, { key: "Enter" });
+  expect(send).toHaveBeenCalledTimes(1);
+  fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
+  expect(await screen.findByText("Stopped. Nothing was changed.")).toBeVisible();
+  expect(stop).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() =>
+    expect(send).toHaveBeenLastCalledWith({ message: "Never mind", earlier: [], wordsOnly: false }),
+  );
+});
+
+it("chooses how hard the model thinks beside the message box", async () => {
+  let status = { ...planStatus, reasoning: undefined as string | undefined };
+  const choose = vi.fn(async (input: { model: string; reasoning: string }) => {
+    status = { ...status, reasoning: input.reasoning };
+    return { reachable: true, offered: true, state: "connected", ...input };
+  });
+  install({
+    GetAssistantStatus: async () => status,
+    ListAssistantModels: async () => [
+      { slug: "synthetic-fast", displayName: "Synthetic Fast", reasoning: ["low", "xhigh"] },
+    ],
+    ChooseAssistantModel: choose,
+  });
+  render(<AssistantRail open onClose={() => undefined} />);
+  const level = await screen.findByRole("combobox", { name: "Reasoning" });
+  expect(level).toHaveValue("");
+  expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+    "Automatic (Low)",
+    "Low",
+    "Extra high",
+  ]);
+  fireEvent.change(level, { target: { value: "xhigh" } });
+  await waitFor(() => expect(level).toHaveValue("xhigh"));
+  expect(choose).toHaveBeenCalledWith({ model: "synthetic-fast", reasoning: "xhigh" });
+});
+
 // An API key's limit is the operator's to raise: nothing is offered, and
 // no empty row is left where an action would be.
 it("offers nothing for a limit the owner's plan does not set", async () => {

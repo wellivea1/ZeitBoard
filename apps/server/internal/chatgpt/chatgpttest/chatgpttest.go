@@ -62,6 +62,8 @@ type Server struct {
 	// Status and Body, when Status is set, answer a response request.
 	Status int
 	Body   string
+	// RefuseReasoning refuses any request that names a level.
+	RefuseReasoning bool
 
 	// What happened.
 	Refreshes     int
@@ -81,6 +83,15 @@ type grantedCode struct {
 	used                                 bool
 }
 
+// levels are the levels of reasoning a model lists, as the catalog gives them.
+func levels(efforts ...string) []map[string]string {
+	listed := make([]map[string]string, len(efforts))
+	for i, effort := range efforts {
+		listed[i] = map[string]string{"effort": effort, "description": "Synthetic"}
+	}
+	return listed
+}
+
 // New starts the synthetic OpenAI.
 func New(t testing.TB) *Server {
 	t.Helper()
@@ -91,8 +102,8 @@ func New(t testing.TB) *Server {
 	s := &Server{
 		t: t, key: key, Subject: "user-synthetic-1", Email: "owner@example.com", ExpiresIn: 3600,
 		Models: []map[string]any{
-			{"slug": "synthetic-fast", "display_name": "Synthetic Fast", "visibility": "list"},
-			{"slug": "synthetic-deep", "display_name": "Synthetic Deep", "visibility": "list"},
+			{"slug": "synthetic-fast", "display_name": "Synthetic Fast", "visibility": "list", "supported_reasoning_levels": levels("medium", "low")},
+			{"slug": "synthetic-deep", "display_name": "Synthetic Deep", "visibility": "list", "supported_reasoning_levels": levels("low", "medium", "high", "xhigh", "max", "ultra")},
 			{"slug": "synthetic-hidden", "display_name": "Synthetic Hidden", "visibility": "hide"},
 		},
 		Reply:   `{"schema_version":"v1","recommended_action":"answer_only","answer":"Synthetic answer."}`,
@@ -331,6 +342,9 @@ func (s *Server) serveAPI(w http.ResponseWriter, r *http.Request) {
 		s.ResponseCalls++
 		s.LastResponse = body
 		status, failure, events, reply := s.Status, s.Body, s.Stream, s.Reply
+		if s.RefuseReasoning && body["reasoning"] != nil {
+			status, failure = http.StatusBadRequest, `{"error":{"code":"invalid_value","param":"reasoning.effort"}}`
+		}
 		s.Unlock()
 		if status != 0 {
 			w.Header().Set("Content-Type", "application/json")

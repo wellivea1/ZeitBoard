@@ -137,21 +137,14 @@ func fitAcrossBreak(episodes []domain.SleepSession, counted cycleCount, config C
 	if period < config.MinimumPeriod || period > config.MaximumPeriod || fit.residualMAD > steadySpreadHours {
 		return fittedEpisodeModel{}, false
 	}
-	model := fittedEpisodeModel{
-		onset:      fit,
-		period:     period,
-		confidence: assessConfidence(steady, fit.residualMAD, fit.slopeChange),
-		episodes:   steady,
-		indices:    run.cycles,
-	}
+	model := fittedEpisodeModel{onset: fit, period: period, episodes: steady, indices: run.cycles}
 	newest := episodes[run.last+1:]
 	if len(newest) == 0 {
 		aside := run.last - run.nights[0] + 1 - len(run.nights)
-		reason := "one night far from the rhythm of the nights around it is left out"
+		model.most, model.because = domain.ConfidenceMedium, "one night far from the rhythm of the nights around it is left out"
 		if aside > 1 {
-			reason = fmt.Sprintf("%d nights far from the rhythm of the nights around them are left out", aside)
+			model.because = fmt.Sprintf("%d nights far from the rhythm of the nights around them are left out", aside)
 		}
-		lowerConfidence(&model.confidence, domain.ConfidenceMedium, reason)
 		return model, true
 	}
 
@@ -206,11 +199,10 @@ func fitAcrossBreak(episodes []domain.SleepSession, counted cycleCount, config C
 	model.indices = append(append([]int{}, run.cycles...), cycles...)
 	model.shift = &domain.RhythmShift{Offset: hoursDuration(offset).Round(time.Minute), Nights: len(moved)}
 
-	level := domain.ConfidenceLow
+	model.most, model.because = domain.ConfidenceLow, shiftNote(*model.shift)
 	if len(moved) >= 3 {
-		level = domain.ConfidenceMedium
+		model.most = domain.ConfidenceMedium
 	}
-	lowerConfidence(&model.confidence, level, shiftNote(*model.shift))
 	return model, true
 }
 

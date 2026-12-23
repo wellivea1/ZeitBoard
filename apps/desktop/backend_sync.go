@@ -664,57 +664,15 @@ func (a *App) pullPage(ctx context.Context, store *storage.Store, client desktop
 // record. The store validates and applies it; tombstones apply last, so erasure
 // wins over the record it erases even within one page.
 func decodePulledRecord(record syncEnvelope) (storage.SyncPullRecord, error) {
-	decode := func(target any) error { return json.Unmarshal(record.Payload, target) }
-	switch record.Kind {
-	case storage.SleepSyncKindObservation:
-		var value storage.SyncPullObservation
-		return value, decode(&value.Observation)
-	case storage.SleepSyncKindCorrection:
-		var value storage.SyncPullCorrection
-		return value, decode(&value.Correction)
-	case "task":
-		var value storage.SyncPullTask
-		return value, decode(&value.Task)
-	case "placement":
-		// This computer authored it; pulling it back confirms the upload.
-		return storage.SyncPullPlacement{PlacementID: record.RecordID}, nil
-	case storage.SyncKindOwnerEvent:
-		var value storage.SyncPullOwnerEvent
-		return value, decode(&value.Event)
-	case storage.SyncKindMedication:
-		var value storage.SyncPullMedication
-		return value, decode(&value.Medication)
-	case storage.SyncKindMedicationEvent:
-		var value storage.SyncPullMedicationEvent
-		return value, decode(&value.Event)
-	case storage.SyncKindMedicationCorrection:
-		var value storage.SyncPullMedicationCorrection
-		return value, decode(&value.Correction)
-	case storage.SyncKindContextMarker:
-		var value storage.SyncPullMarker
-		return value, decode(&value.Marker)
-	case storage.SyncKindSourceReport:
-		value := storage.SyncPullSourceReport{DeviceID: record.DeviceID}
-		return value, decode(&value.Report)
-	case storage.SyncKindStatus:
-		var value storage.SyncPullStatus
-		return value, decode(&value.Report)
-	case storage.SyncKindSetting:
-		var value storage.SyncPullSetting
-		return value, decode(&value.Record)
-	case "tombstone":
-		var payload syncTombstonePayload
-		if err := decode(&payload); err != nil {
-			return nil, err
-		}
-		id := payload.RecordID
-		if id == "" {
-			id = record.RecordID
-		}
-		return storage.SyncPullTombstone{RecordID: id, RecordKind: payload.RecordKind}, nil
-	default:
-		return nil, fmt.Errorf("unsupported synced record kind %q", record.Kind)
+	kind, known := pulledKinds[record.Kind]
+	if !known {
+		return nil, errServerUnreadable
 	}
+	value, err := kind.read(record)
+	if err != nil {
+		return nil, errServerUnreadable
+	}
+	return value, nil
 }
 
 func (a *App) serverOverview(ctx context.Context, now time.Time) (OverviewDTO, bool) {
@@ -1073,7 +1031,7 @@ func backendProposalDTO(record backendProposalRecord, titles map[string]string) 
 	if err := json.Unmarshal(record.Payload, &payload); err != nil {
 		return dto
 	}
-	dto.Answer = payload.Answer
+	dto.Answer = plainAnswer(payload.Answer, titles)
 	if len(payload.ScheduleProposals.Proposals) == 0 {
 		return dto
 	}

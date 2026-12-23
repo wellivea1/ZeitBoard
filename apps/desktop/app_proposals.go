@@ -334,6 +334,7 @@ func (a *App) buildLocalProposals(now time.Time) (localProposalBuild, error) {
 		reserved = append(reserved, proposal.Window)
 		result.dto.Proposals = append(result.dto.Proposals, ProposalDTO{
 			ID:               proposalID,
+			TaskID:           record.TaskID,
 			Origin:           "scheduler",
 			Kind:             "Place",
 			Title:            task.Title,
@@ -406,6 +407,7 @@ func decidedProposalDTO(record storage.ProposalDecisionRecord) (ProposalDTO, err
 	}
 	return ProposalDTO{
 		ID:               record.ProposalID,
+		TaskID:           record.TaskID,
 		Origin:           decisionOrigin(record),
 		Kind:             "Place",
 		Title:            record.ProposalTitle,

@@ -339,7 +339,7 @@ func (a *App) createLocalAgentProposal(ctx context.Context, action string, argum
 	if err != nil {
 		return localAgentProposalResult{}, localagent.UserError("Proposal tools need an enabled, enrolled self-hosted backend. No proposal was created.")
 	}
-	planning, err := a.assistantPlanningContext(ctx, assistantFactScope{})
+	planning, err := a.assistantPlanningContext(ctx)
 	if err != nil {
 		return localAgentProposalResult{}, err
 	}

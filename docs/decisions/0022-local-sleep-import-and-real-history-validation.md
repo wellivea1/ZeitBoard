@@ -1,6 +1,7 @@
 # ADR 0022: Local sleep import and real-history validation
 
-- Status: accepted
+- Status: accepted. The estimator measured here was replaced on 2026-12-23 by one that passed this
+  gate, [ADR-0084](0084-a-forecast-at-the-persons-own-pace.md).
 - Date: 2026-07-19
 - Builds on [ADR-0013](0013-desktop-local-data.md),
   [ADR-0014](0014-local-sleep-export-erasure.md),

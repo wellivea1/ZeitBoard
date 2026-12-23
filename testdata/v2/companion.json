@@ -1,5 +1,5 @@
 {
-  "algorithm_version": "theil-sen-sleep-start/v3",
+  "algorithm_version": "own-pace/v4",
   "confidence": {
     "level": "medium",
     "reasons": [

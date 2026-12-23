@@ -172,7 +172,6 @@ func TestContractsListTheRegisteredScheduleProposals(t *testing.T) {
 		want   []string
 	}{
 		{action, "properties/recommended_action", union(chat, []string{"answer_only"})},
-		{action, "allOf/1/if/properties/recommended_action", chat},
 		{readContract(t, "direct-proposal-request.schema.json"), "properties/recommended_action", agents},
 		{readContract(t, "proposal-response.schema.json"), "properties/action", stored},
 		{readContract(t, "proposal-response.schema.json"), "$defs/storedProposalPayload/properties/action_id", stored},

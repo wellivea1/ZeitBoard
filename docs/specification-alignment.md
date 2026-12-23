@@ -22,8 +22,9 @@ acceptance clause or of its real-device qualification.
   scheduling, medication-relative timing, and sharing projection. No language model is in the
   authoritative path: the assistant and agent layers emit allowlisted actions that the server
   resolves into pending proposals (ADR-0010/0012).
-- The estimator uses a documented Theil-Sen sleep-start trajectory, reports drift per observed sleep
-  cycle, widens forecast ranges with horizon, and uses the v1 contract refusal codes.
+- The estimator counts on from the last sleep at the person's own pace, learned by the hour of the
+  day, with ranges measured on their own past forecasts (ADR-0084). It reports drift per observed sleep
+  cycle from a Theil-Sen line, and uses the v1 contract refusal codes.
   `estimation.Backtest` provides walk-forward point-error / hit-rate / calibration measurement, and
   `core/simulate` implements the validation plan's seeded synthetic generator (latent truth
   retained) with a 12-scenario estimator validation suite and benchmark table (ADR-0019). ADR-0022
@@ -105,11 +106,10 @@ acceptance clause or of its real-device qualification.
   source, a missing permission, a failed read, no record in a read window, and silence. The
   estimator does not read them yet. Owner-entered travel, illness, disruption, and forced-schedule
   context markers are implemented under ADR-0026; source-derived marker inference is not.
-- Multi-window change-point classification and operating-state history. The ADR-0022 real-history
-  baseline justifies evaluating an explicit calibration/misfit candidate (the high-confidence bucket
-  was poorly calibrated), but no candidate ships without a positive backtest delta. Phase-dependent
-  sleep duration remains deferred until duration is scored.
-- State-space, particle-filter, Bayesian, physiological-signal, or biomarker-calibrated estimation.
+- Multi-window change-point classification and operating-state history. The calibration candidate that
+  ADR-0022's baseline called for shipped as ADR-0084, a small state-space model with a pace that
+  depends on the hour. A sleep length that depends on it was tried there and came no nearer.
+- Particle-filter, physiological-signal, or biomarker-calibrated estimation.
 - Optional language-model summaries, task parsing, voice extraction, and clinician-report drafting
   beyond the implemented propose-only assistant (whose desktop chat surface now ships — §4 rail with
   redacted context and provider disclosure). The delivered clinician report is deterministic, not
