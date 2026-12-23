@@ -90,6 +90,8 @@ const pairs: { fg: string; bg: string; min: number; label: string }[] = [
   },
   { fg: "ink", bg: "event-fill", min: 4.5, label: "an appointment's words" },
   { fg: "event-line", bg: "canvas", min: 3.0, label: "an appointment's edge" },
+  { fg: "brand", bg: "canvas", min: 4.5, label: "ZeitBoard's name" },
+  { fg: "accent", bg: "canvas", min: 3.0, label: "the dot in ZeitBoard's name" },
   {
     fg: "sleep-recorded-text",
     bg: "sleep-recorded-wash",

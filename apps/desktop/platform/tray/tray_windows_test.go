@@ -54,6 +54,15 @@ func TestTaskbarRestartRepublishesIconAndReportsFailure(t *testing.T) {
 	}
 }
 
+// A test has no icon of its own, as a copy run from source has none.
+func TestTheTrayHasAnIconWhereTheProgramHasNone(t *testing.T) {
+	instance, _, _ := procGetModuleHandle.Call(0)
+	general, _, _ := procLoadIcon.Call(0, idiApplication)
+	if icon := trayIcon(instance); icon == 0 || icon != general {
+		t.Fatalf("tray icon = %#x, want Windows' general one %#x", icon, general)
+	}
+}
+
 func TestWindowsTrayNotificationRequiresStartedTray(t *testing.T) {
 	controller := newPlatformController().(*windowsController)
 	if err := controller.Notify("Medication reminder", "Reminder you set: label."); !errors.Is(err, ErrNotificationsUnavailable) {

@@ -1,4 +1,10 @@
 <resources>
     <!-- The Almanac page behind the app: Paper's canvas. -->
     <color name="window_background">#F2EEE5</color>
+    <!-- The mark and the name in the top bar: the icon's navy, with the page's one bright colour for the
+         newest day and the dot. -->
+    <color name="brand_name">#1B2740</color>
+    <color name="brand_dot">#B3401F</color>
+    <color name="brand_week">#BCC6DA</color>
+    <color name="launcher_background">#1B2740</color>
 </resources>

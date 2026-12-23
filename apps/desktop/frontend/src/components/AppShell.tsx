@@ -3,6 +3,7 @@ import { primaryNavigation, utilityNavigation, type NavItem } from "../navigatio
 import { usePendingApprovalsCount } from "../state/approvalQueue";
 import type { ScreenId } from "../types";
 import { appLocale } from "../utils/appLocale";
+import { Wordmark } from "./Wordmark";
 
 const AssistantRail = lazy(() =>
   import("./AssistantRail").then((module) => ({ default: module.AssistantRail })),
@@ -55,7 +56,7 @@ export function AppShell({ screen, children }: { screen: ScreenId; children: Rea
           links and a privacy blurb. */}
       <header className="masthead">
         <a className="wordmark" href="#/home" aria-label="ZeitBoard home">
-          ZeitBoard
+          <Wordmark />
         </a>
         <span className="masthead-date">{today}</span>
         <nav className="primary-nav" aria-label="Primary navigation">

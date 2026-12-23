@@ -1,4 +1,7 @@
 <resources>
     <!-- Ink's canvas, the desktop's dark page. -->
     <color name="window_background">#151619</color>
+    <color name="brand_name">#EBE5D6</color>
+    <color name="brand_dot">#E27D5D</color>
+    <color name="brand_week">#3B4868</color>
 </resources>

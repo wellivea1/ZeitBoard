@@ -33,6 +33,9 @@
   /* Accents. The "sage" names predate the redesign and now mean the action
      and focus colours; --accent is the one bright colour, for now and counts. */
   --accent: #b3401f;
+  /* ZeitBoard's name: the navy of its icon, and ink on the dark pages. */
+  --brand: #1b2740;
+  --brand-week: var(--sleep-forecast);
   --sage: #2b3d5e;
   --sage-dark: #221f1a;
   --sage-soft: #e8e2d4;
@@ -189,6 +192,7 @@
   --chrome-hover: rgba(235, 229, 214, 0.06);
 
   --accent: #e27d5d;
+  --brand: var(--ink);
   --sage: #8ea4d8;
   --sage-dark: #ebe5d6;
   --sage-soft: #262831;
@@ -264,6 +268,7 @@
   --chrome-border: #26241f;
   --chrome-hover: rgba(228, 221, 206, 0.06);
   --accent: #e27d5d;
+  --brand: var(--ink);
   --sage: #8ea4d8;
   --sage-dark: #e4ddce;
   --sage-soft: #14161c;
@@ -325,6 +330,7 @@
    held to <=10%; state also uses luminance and band patterns. */
 [data-theme="amber"] {
   --accent: #ff6a00;
+  --brand: var(--ink);
   --state-uncertain-fill: #ff6a00;
   --sleep-recorded: #e08a00;
   --sleep-recorded-wash: #7a4900;
@@ -398,6 +404,7 @@
 /* High contrast: >=7:1 everywhere, structure by strong borders. */
 [data-theme="contrast"] {
   --accent: #ffb199;
+  --brand: var(--ink);
   --state-uncertain-fill: #ffd633;
   --sleep-recorded: #99ccff;
   --sleep-recorded-wash: #7fb0e6;
@@ -630,14 +637,32 @@ textarea {
   background: var(--canvas);
   border-bottom: 1px solid var(--ink);
 }
+/* The mark and the name are drawn (Wordmark.tsx). Both stand on their lower
+   edge, so that they line up with the words beside them. */
 .wordmark {
-  color: var(--ink);
-  font-family: var(--font-display);
+  display: flex;
+  align-items: flex-end;
+  gap: 9px;
+  color: var(--brand);
   font-size: 25px;
-  font-style: italic;
-  font-weight: 500;
-  letter-spacing: -0.01em;
   text-decoration: none;
+}
+.wordmark svg {
+  height: 0.846em;
+  overflow: visible;
+  fill: currentColor;
+}
+.wordmark-mark {
+  width: 0.846em;
+}
+.wordmark-name {
+  width: 4.793em;
+}
+.wordmark-week {
+  fill: var(--brand-week);
+}
+.wordmark-red {
+  fill: var(--accent);
 }
 .masthead-date {
   color: var(--muted);
