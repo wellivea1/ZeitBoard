@@ -4347,3 +4347,47 @@ from version 14. On an older phone, a task kept to a place's hours would have cl
 **Not tested.** A physical phone or watch, TalkBack or a screen reader by ear, the owner's own
 history with ADR-0075 and ADR-0079, and a real ChatGPT model with the new wording. A clean-machine
 install still waits, as before.
+
+## Rehearsing the assistant's evaluation — 2026-12-23
+
+The questions of [`assistant-evaluation.md`](assistant-evaluation.md) were asked through the desktop
+and the server, with a stand-in for OpenAI on this computer that signs in a made-up account and keeps
+every request. No real account and no real model was used, so what a model answers is still to be
+seen.
+
+**The marks were proved first.** Each of the 58 questions that reach a model was answered once rightly
+and once or more wrongly, 75 wrong answers in all. The marks pass every right one and catch every
+wrong one. The other six are answered by the owner's server, and the stand-in saw none of them. No
+request held any of 23 private names and notes, and each asked for nothing to be kept.
+
+**OpenAI's side, as published on this date.** Its discovery document meets every check the server
+makes. Its instructions for signing in, refreshing, withdrawing, listing models and asking match what
+the server sends.
+
+**The sign-in, in the running window.** Cancelled, refused in the browser, allowed without the plan
+and then with it, a model chosen, the server restarted (the sign-in was renewed, not repeated), the
+sign-in ended by the issuer, and disconnected (the stand-in was asked to withdraw it). A usage limit
+before an answer and in the middle of one, a busy service, a model that is gone, an answer cut off,
+an answer that is not one, and an account that may not share its plan each say what to do. None of
+the service's own text was shown or logged.
+
+**Found, and fixed.** Every suite had passed each of these.
+
+- **One event of the owner's own stopped the desktop's sync entirely** (ADR-0068). It came with the
+  events themselves and reached `main` on 2026-12-22.
+- **A time the assistant suggested could not be accepted** when it was the next free time, because it
+  had begun by then (ADR-0078). So could one shorter than its task.
+- **The assistant was told of no events without a forecast**, and could only say that a day was clear
+  (ADR-0077).
+- **"Take it with care" was taken for advice about a medicine**, and the answer was replaced by the
+  medical refusal (ADR-0077).
+- **"My call" meant only the call with the shortest title** (ADR-0077).
+- **Times were written on the 12-hour clock** to an owner who chose the other (ADR-0077).
+- **A sign-in that ended while Settings › Sync was open** still read "signed in" there, with no way to
+  sign in again until the page was left.
+
+**Checked with every kind of record at once.** Two desktops exchanged twelve kinds through the real
+server. The phone's own reader took the same download. Nothing ran on a phone.
+
+**Automated, all passing.** Core, the server, the desktop (308 tests) and its tools; the window (751
+tests), lint, formatting and types.
