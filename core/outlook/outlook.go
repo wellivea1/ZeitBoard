@@ -800,18 +800,34 @@ func Timeline(estimate domain.PhaseEstimate, recorded []domain.TimeRange, now, e
 	return buildSegments(Input{Estimate: estimate, RecordedSleep: recorded}, now, end, zoneID)
 }
 
-// ForecastEnd is where the estimate's last window closes: the furthest a
-// reader can look.
+// ForecastEnd is the furthest a reader can look: where the sleep after the last
+// one forecast may begin, a cycle after that one may.
+//
+// The last waking window runs on to where that next sleep may begin at the
+// latest. No sleep window follows to say that the hours before are uncertain, so
+// a page that read to the window's end called hours of likely sleep "likely
+// awake", sixteen in a row where every other day had thirteen.
 func ForecastEnd(estimate domain.PhaseEstimate) time.Time {
-	var end time.Time
-	for _, windows := range [][]domain.AvailabilityWindow{estimate.PredictedSleepWindows, estimate.PredictedWakingWindows} {
-		for _, window := range windows {
-			if window.Interval.End.UTC.After(end) {
-				end = window.Interval.End.UTC
-			}
-		}
+	var end, lastSleep time.Time
+	for _, window := range estimate.PredictedSleepWindows {
+		end = later(end, window.Interval.End.UTC)
+		lastSleep = later(lastSleep, window.Interval.Start.UTC)
+	}
+	asleep := end
+	for _, window := range estimate.PredictedWakingWindows {
+		end = later(end, window.Interval.End.UTC)
+	}
+	if next := lastSleep.Add(estimate.ObservedCycleLength); estimate.ObservedCycleLength > 0 && next.After(asleep) && next.Before(end) {
+		return next
 	}
 	return end
+}
+
+func later(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
 }
 
 func awakeAvailability(estimate domain.PhaseEstimate, segments []Segment) []domain.AvailabilityWindow {

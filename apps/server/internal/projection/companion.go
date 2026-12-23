@@ -136,6 +136,9 @@ func (s Service) Companion(ctx context.Context, sessions []domain.SleepSession, 
 			break
 		}
 		wake := estimate.PredictedWakingWindows[i]
+		if end := outlook.ForecastEnd(estimate); wake.Interval.End.UTC.After(end) {
+			wake.Interval.End.UTC = end
+		}
 		result.Forecasts = append(result.Forecasts, CompanionForecast{
 			Sleep:  CompanionWindow{sleep.Interval.Start.UTC, sleep.Interval.End.UTC, sleep.Interval.Start.ZoneID},
 			Waking: CompanionWindow{wake.Interval.Start.UTC, wake.Interval.End.UTC, wake.Interval.Start.ZoneID},

@@ -1099,6 +1099,25 @@ func TestNoStretchIsShorterThanAMinute(t *testing.T) {
 	}
 }
 
+// The forecast's last waking stretch had no sleep after it to end it, so it ran
+// on to where that sleep may begin at the latest: hours of likely sleep that a
+// visitor, the planner and the assistant all read as "likely awake".
+func TestTheLastWakingStretchIsNoLongerThanTheOnesBeforeIt(t *testing.T) {
+	f := newFixture(t)
+	awake := outlook.ConfidentWaking(f.estimate, nil, f.now, outlook.ForecastEnd(f.estimate))
+	if len(awake) < 3 {
+		t.Fatalf("%d waking stretches in a whole forecast", len(awake))
+	}
+	last, before := awake[len(awake)-1].Interval.Duration(), awake[len(awake)-2].Interval.Duration()
+	if last > before+15*time.Minute {
+		t.Errorf("the last stretch is %s long, and the one before it %s", last, before)
+	}
+	sleeps := f.estimate.PredictedSleepWindows
+	if end := outlook.ForecastEnd(f.estimate); !end.Equal(sleeps[len(sleeps)-1].Interval.Start.UTC.Add(f.estimate.ObservedCycleLength)) {
+		t.Errorf("the forecast ends at %s, not a cycle after its last sleep may begin", end)
+	}
+}
+
 // TestConfidentWakingIsWhatTheTimelineCallsAwake holds the planner and a
 // shared link to the outlook: the waking time they are handed is exactly the
 // timeline's awake stretches, and none of it lies inside a sleep envelope.
