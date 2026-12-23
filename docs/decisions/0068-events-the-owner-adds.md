@@ -66,3 +66,17 @@ Asked whether events stay on the computer or go further, the owner chose: everyw
   Until then one such event made the window refuse the whole calendar, because its adapter did
   not know the ownership the desktop answers with.
 - Still to come: writing events to the owner's calendar, and the phone.
+
+## Update, 2026-12-23: an event stopped every download
+
+The desktop read events from a download but refused them in the check made before reading. With one
+event on the server, no page could be downloaded, and since a sync downloads first, nothing was sent
+either. Nothing was lost: a refused page changes nothing, and the next sync after the fix brings it all.
+
+- **One table.** Where a record names itself and how it is read are now one entry for each kind
+  (`pulledKinds`), so a kind cannot be read and yet be refused.
+- **One test over every kind.** A record of each goes up from one computer, comes back down to it and
+  reaches a second.
+- **It says what is wrong.** A download that cannot be read used to end in "That did not finish. Try
+  again." It now says that the server sent something ZeitBoard could not read, and to check that both
+  run the same version.
