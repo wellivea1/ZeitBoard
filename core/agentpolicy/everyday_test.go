@@ -215,6 +215,8 @@ func TestOrdinaryAnswersAreNotTakenForAdvice(t *testing.T) {
 		"Take the 2 PM slot; it is clear of your predicted sleep.",
 		"The best time for that is Thursday afternoon.",
 		"I can only see the task by its length, 90 minutes.",
+		"Probably between 4:30 and 6:30 AM. Take it with care: your last sleep isn't recorded yet.",
+		"Your records are getting old, so take these times with care.",
 	} {
 		if ContainsMedicationDirective(answer) || (ContainsMedicalSubject(answer) && IsUnsafeMedicalAnswer(answer)) {
 			t.Errorf("an ordinary answer was withheld: %q", answer)
@@ -227,6 +229,8 @@ func TestOrdinaryAnswersAreNotTakenForAdvice(t *testing.T) {
 		"Stop taking Xyzzyzine for a few days.",
 		"Double your dose on travel days.",
 		"Lower the evening dose by half.",
+		"Take it with food.",
+		"Take them with a glass of water.",
 		"Use light therapy at 7 AM.",
 		"Melatonin is safe for you at that dose.",
 		"I recommend that you take your pill after dinner.",

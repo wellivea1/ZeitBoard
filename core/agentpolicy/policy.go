@@ -82,7 +82,7 @@ func ContainsMarkerSubject(message string) bool {
 		return true
 	}
 	return hasAny(text, "travel", "illness", "disruption", "disruptions", "forced schedule", "forced schedules") &&
-		hasAny(text, "show", "list", "recorded", "logged", "noted", "context", "did i log", "did i record", "have i logged", "have i recorded")
+		hasAny(text, "show", "list", "recorded", "logged", "noted", "did i note", "have i noted", "context", "did i log", "did i record", "have i logged", "have i recorded")
 }
 
 // IsUnsafeMedicalAnswer catches decision language in a model answer to an
@@ -110,8 +110,8 @@ func ContainsMedicationDirective(answer string) bool {
 	text := spaced(answer)
 	if hasAny(text,
 		"change your dose", "adjust your dose", "skip your dose", "dosage", "dosages",
-		"light therapy at", "take it with", "take them with",
-	) || amount.MatchString(text) || changesADose.MatchString(text) {
+		"light therapy at",
+	) || amount.MatchString(text) || changesADose.MatchString(text) || takenWith.MatchString(text) {
 		return true
 	}
 	for _, object := range takenAfter(answer, "start", "stop", "continue", "avoid", "keep", "try") {
@@ -125,6 +125,9 @@ func ContainsMedicationDirective(answer string) bool {
 var (
 	// An amount of a medicine, as "3 mg" or "3mg".
 	amount = regexp.MustCompile(` (?:\d+ ?)?(?:mg|mcg|milligrams?|micrograms?) | \d+ ?iu `)
+	// "Take it with food" is how a medicine is taken. "Take it with care" is what
+	// ZeitBoard itself says of a forecast on old records.
+	takenWith = regexp.MustCompile(` take (?:it|them|this|these|one|two) with (?:[a-z]+ ){0,3}(?:food|water|milk|juice|meals?|breakfast|lunch|dinner|supper|snacks?|drink|alcohol|melatonin) `)
 	// Changing how much is taken, whatever it is called.
 	changesADose = regexp.MustCompile(` (?:increase|increasing|decrease|decreasing|double|doubling|halve|halving|lower|raise) (?:your|the|that|this) (?:[a-z0-9']+ ){0,2}(?:dose|doses|medication|medications|medicine|meds|pills?|tablets?|capsules?) `)
 	// "Do I have insomnia?" asks for a diagnosis; "Do I have anything on
