@@ -6,6 +6,8 @@ import (
 	"encoding/pem"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -790,6 +792,53 @@ func TestSyncedOverviewAndRhythmUseServerEstimateAndFallbackLocal(t *testing.T) 
 	}
 	if fallback.EstimateSource != "local" || fallback.FixtureMode {
 		t.Fatalf("unavailable backend should fall back to local estimate state: %#v", fallback)
+	}
+}
+
+// The server leaves time zones out of the chart it sends. The window places now
+// and the owner's disruptions by them, so once a server was connected the chart
+// lost its now line and said that every disruption was outside the days shown.
+func TestAChartFromTheServerIsInItsNightsTimeZones(t *testing.T) {
+	app := newTestApp(t)
+	seedSleepEntries(t, app, 20)
+	here, err := app.GetRhythm()
+	if err != nil || here.Status != "estimated" || here.Now.ZoneID == "" {
+		t.Fatalf("this computer's own chart: %q in %q, %v", here.Status, here.Now.ZoneID, err)
+	}
+	sent := here
+	sent.Now.ZoneID = ""
+	sent.ObservedRows = slices.Clone(here.ObservedRows)
+	for index := range sent.ObservedRows {
+		sent.ObservedRows[index].ZoneID = ""
+	}
+	sent.ForecastRows = slices.Clone(here.ForecastRows)
+	for index := range sent.ForecastRows {
+		sent.ForecastRows[index].ZoneID = ""
+	}
+	sent.DriftPoints = slices.Clone(here.DriftPoints)
+	for index := range sent.DriftPoints {
+		sent.DriftPoints[index].ZoneID = ""
+	}
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/devices":
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(registerDeviceResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "projection-token"})
+		case "/v1/rhythm":
+			_ = json.NewEncoder(w).Encode(serverRhythmResponse{SchemaVersion: "v1", Status: "estimated", Projection: &sent})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	configureBackendForTest(t, app, server.URL)
+	synced, err := app.GetRhythm()
+	if err != nil || synced.EstimateSource != "synced" {
+		t.Fatalf("the server's chart: %q, %v", synced.EstimateSource, err)
+	}
+	synced.EstimateSource = here.EstimateSource
+	if !reflect.DeepEqual(synced, here) {
+		t.Errorf("a chart by way of the server differs from this computer's own:\n%+v\n%+v", synced, here)
 	}
 }
 

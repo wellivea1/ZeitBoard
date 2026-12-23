@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"non24.app/core/domain"
 	"non24.app/core/estimation"
 	"non24.app/core/platform/privatefile"
 	"non24.app/core/recompute"
@@ -698,15 +699,18 @@ func (a *App) serverRhythm(ctx context.Context, now time.Time) (estimation.Rhyth
 		a.recordBackendSyncError(cfg, err)
 		return estimation.RhythmProjection{}, false
 	}
+	state, stateErr := a.localEstimate(ctx, now)
 	if response.Projection != nil {
 		projection := *response.Projection
 		projection.FixtureMode = false
 		projection.EstimateSource = "synced"
+		if stateErr == nil {
+			zoneServerRhythm(&projection, state.Sessions)
+		}
 		return projection, true
 	}
 	// The server says why it gives no forecast. The nights are the same ones
 	// recorded here, and are drawn from here.
-	state, stateErr := a.localEstimate(ctx, now)
 	if stateErr != nil {
 		return estimation.RhythmProjection{}, false
 	}
@@ -715,6 +719,41 @@ func (a *App) serverRhythm(ctx context.Context, now time.Time) (estimation.Rhyth
 		message = response.Refusal.Message
 	}
 	return rhythmWithoutEstimate(state, "synced", fallbackStatus(response.Status), response.Refusal, message, now), true
+}
+
+// zoneServerRhythm gives a chart from the server the time zones of its nights.
+// The server leaves them out of what it sends, and the window places now and the
+// owner's disruptions by them, so a chart without them lost both. The nights are
+// recorded here too. One that is not here yet, the forecast and now are in the
+// latest night's zone, as they are on a chart worked out here.
+func zoneServerRhythm(projection *estimation.RhythmProjection, sessions []domain.SleepSession) {
+	began := func(civilDate string, hour float64) string { return fmt.Sprintf("%s %05.2f", civilDate, hour) }
+	zones, latest, latestZone := map[string]string{}, "", localZoneID()
+	for _, row := range (estimation.RobustEstimator{Clock: displayClock()}).RecordedRows(sessions) {
+		at := began(row.CivilDate, row.StartHour)
+		zones[at], zones[row.CivilDate] = row.ZoneID, row.ZoneID
+		if at > latest {
+			latest, latestZone = at, row.ZoneID
+		}
+	}
+	zoneOf := func(keys ...string) string {
+		for _, key := range keys {
+			if zone := zones[key]; zone != "" {
+				return zone
+			}
+		}
+		return latestZone
+	}
+	for index, row := range projection.ObservedRows {
+		projection.ObservedRows[index].ZoneID = zoneOf(began(row.CivilDate, row.StartHour), row.CivilDate)
+	}
+	for index, point := range projection.DriftPoints {
+		projection.DriftPoints[index].ZoneID = zoneOf(point.CivilDate)
+	}
+	for index := range projection.ForecastRows {
+		projection.ForecastRows[index].ZoneID = latestZone
+	}
+	projection.Now.ZoneID = latestZone
 }
 
 func overviewDTOFromServer(response serverOverviewResponse, now time.Time) OverviewDTO {
