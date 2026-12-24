@@ -10,6 +10,7 @@ import (
 
 	"non24.app/core/pairing"
 	storage "non24.app/core/storage/sqlite"
+	"non24.app/core/version"
 	"non24.app/desktop/platform/autostart"
 )
 
