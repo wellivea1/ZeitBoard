@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -26,7 +27,13 @@ func TestRemovingDeletesTheRecordsOnlyWhenAskedTo(t *testing.T) {
 	t.Setenv("ZEITBOARD_DATA_DIR", folder)
 	records := filepath.Join(folder, "zeitboard.db")
 	write(t, records, "nights")
-	write(t, filepath.Join(folder, "webview", "cache"), "a page")
+	pages, err := webViewFolders(runtime.GOOS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, page := range pages {
+		write(t, filepath.Join(page, "cache"), "a page")
+	}
 	// Of a program that Windows was never told anything about.
 	program := filepath.Join(t.TempDir(), "ZeitBoard.exe")
 	if err := forgetThisProgram(program, false); err != nil {
@@ -35,8 +42,10 @@ func TestRemovingDeletesTheRecordsOnlyWhenAskedTo(t *testing.T) {
 	if readFile(t, records) != "nights" {
 		t.Fatal("the records went")
 	}
-	if _, err := os.Stat(filepath.Join(folder, "webview")); !os.IsNotExist(err) {
-		t.Fatalf("the web view's folder stays: %v", err)
+	for _, page := range pages {
+		if _, err := os.Stat(page); !os.IsNotExist(err) {
+			t.Fatalf("the web view's folder stays: %v", err)
+		}
 	}
 	if err := forgetThisProgram(program, true); err != nil {
 		t.Fatal(err)

@@ -65,6 +65,9 @@ func there(path string) bool {
 
 func TestTheServerIsSetUpUpdatedAndRemoved(t *testing.T) {
 	program := filepath.Join(folder(t), "zeitboardd")
+	if _, err := os.Stat(program); err != nil {
+		t.Skip("there is no zeitboardd to try")
+	}
 	if there(kept) || there(unit) {
 		t.Fatal("this computer has a ZeitBoard server already: it is not one to throw away")
 	}

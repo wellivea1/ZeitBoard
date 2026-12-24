@@ -125,6 +125,23 @@ it("renews its code before the end, and still takes the one before", async () =>
   expect(methods.ClosePairing).not.toHaveBeenCalledWith({ id: "pairing_1" });
 });
 
+// Linux' firewalls cannot be asked, so the owner is given the words.
+it("gives the command that lets a phone past a firewall", async () => {
+  const command = "sudo ufw allow 47115";
+  const writeText = vi.fn(async () => undefined);
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  app({
+    OpenPairing: async () => ({ ...code("pairing_1", 10), letIn: command }),
+    GetPairing: async () => code("pairing_1", 10),
+  });
+  render(<DevicesSettings />);
+  fireEvent.click(await screen.findByRole("button", { name: "Show the QR Code" }));
+  expect(await screen.findByText(command)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+  expect(await screen.findByRole("button", { name: "Copied" })).toBeVisible();
+  expect(writeText).toHaveBeenCalledWith(command);
+});
+
 it("has Windows ask first, and says what a No means", async () => {
   let open = false;
   const answers = [

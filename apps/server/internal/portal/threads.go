@@ -197,9 +197,11 @@ func (s *Store) ListMessages(ctx context.Context, profileID, requestID string) (
 // EraseThread deletes a request's messages now, which the owner may do at any
 // time rather than wait for the retention window.
 func (s *Store) EraseThread(ctx context.Context, profileID, requestID string) error {
-	_, err := s.db.ExecContext(ctx,
-		`DELETE FROM portal_messages WHERE request_id = ? AND profile_id = ?`, requestID, profileID)
-	return err
+	if _, err := s.db.ExecContext(ctx,
+		`DELETE FROM portal_messages WHERE request_id = ? AND profile_id = ?`, requestID, profileID); err != nil {
+		return err
+	}
+	return s.file.DropCopies()
 }
 
 // purgeThreads deletes the messages of requests answered or closed more than

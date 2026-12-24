@@ -15,7 +15,7 @@ Without anything after it, it says what it can do.
 | Go | 1.26. It fetches the exact version `go.work` names | Everything |
 | Node.js | 24, with its npm | The window and the web checks |
 | JDK | 17 to 21. Android Studio brings one | The phone app |
-| GTK 4 and WebKitGTK 6.0, with their headers | As the system has them | The desktop on Linux |
+| GTK 4 and WebKitGTK 6.0, with their headers | As the system has them. On Ubuntu and Debian: `libgtk-4-dev libwebkitgtk-6.0-dev` | The desktop on Linux |
 
 `zb setup` says which of them this computer has, and fetches what the lockfiles name. It installs no tool
 itself and rewrites no lockfile.
@@ -32,6 +32,7 @@ itself and rewrites no lockfile.
 | `dev android` | Put the phone app on the connected phone or emulator |
 | `build desktop server android` | The programs |
 | `build setup` | `dist/ZeitBoard-Setup.exe`, on Windows |
+| `build appimage` | `dist/ZeitBoard-x86_64.AppImage`, on Ubuntu 24.04. Built on a later system, it runs only there and later |
 | `fixtures` | Write the synthetic fixtures again |
 | `version 0.2.0` | Give everything that ships another version |
 
@@ -62,11 +63,10 @@ window to [`frontend-architecture.md`](frontend-architecture.md): how long a mod
 module, no direct calls to the toolkit, and what Home always shows. `scripts/make-icons.mjs` draws every icon
 from one description; the lint says when a drawn file no longer matches it.
 
-## Trying the setup file
+## Trying the setup file and the AppImage
 
-`tools/internal/trysetup` installs, updates and removes `ZeitBoard-Setup.exe` for real. It changes the computer it
-runs on, so it does nothing unless `ZEITBOARD_TRY_SETUP` names the folder with the files. Run it in a Windows
-Sandbox:
+`tools/internal/trysetup` installs, updates and removes the real files. It changes the computer it runs on, so it
+does nothing unless `ZEITBOARD_TRY_SETUP` names the folder with the files. Run it in a Windows Sandbox:
 
 1. `zb build setup later` makes the file, and one that calls itself version 99 to update with.
 2. `go test -c -o trysetup.exe ./internal/trysetup`, in `tools`, makes the test a program.
@@ -74,6 +74,15 @@ Sandbox:
 
 A new Sandbox may have Smart App Control on, which refuses unsigned programs. Turn it off there, under
 Windows Security.
+
+On Linux, in `tools`, with `xvfb`, `openbox`, `xdotool` and `fuse3` installed:
+
+```sh
+ZEITBOARD_TRY_SETUP=$PWD/../dist xvfb-run -a -s "-screen 0 1280x860x24" dbus-run-session -- \
+  sh -c 'openbox & go test -count=1 -v ./internal/trysetup'
+```
+
+The AppImage gets a home folder of its own there, so this one leaves your own ZeitBoard alone.
 
 ## Replaying a real history
 

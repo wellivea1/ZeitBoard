@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"non24.app/core/platform/firewall"
 	"non24.app/core/qrcode"
 	"non24.app/server/internal/daemon"
 	"non24.app/server/internal/service"
@@ -66,6 +67,9 @@ func showInTerminal(ctx context.Context, config string, waiting *daemon.Waiting,
 		}
 		fmt.Fprintf(out, "\n%s\nScan this in ZeitBoard on your phone, or type this code there or on your other computer:\n\n    %s\n\n%s\nIt works once, and a new one follows after ten minutes. Ctrl+C ends.\n",
 			drawn, waiting.Link.Code.Grouped(), where(waiting))
+		if command := firewall.LetIn(ctx, waiting.Link.Port, os.Environ()); command != "" {
+			fmt.Fprintf(out, "If the device does not connect, a firewall may be keeping it out. This lets it in:\n\n    %s\n", command)
+		}
 		name, err := waiting.Device(ctx)
 		if closed := waiting.Close(); err == nil {
 			err = closed

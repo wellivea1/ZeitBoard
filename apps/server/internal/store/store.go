@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"non24.app/core/storage/format"
 	syncmodel "non24.app/server/internal/sync"
 
 	_ "modernc.org/sqlite"
@@ -33,8 +34,13 @@ var (
 	ErrUsedApprovalToken    = errors.New("approval token already used")
 )
 
+// schemaVersion counts the ways the server's records have been kept. See
+// format.File.
+const schemaVersion = 1
+
 type Store struct {
 	db         *sql.DB
+	file       format.File
 	aead       cipher.AEAD
 	signingKey []byte
 }
@@ -116,6 +122,9 @@ func Open(path string, dataKey []byte) (*Store, error) {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			return nil, fmt.Errorf("create data directory: %w", err)
 		}
+		if err := format.Private(path); err != nil {
+			return nil, fmt.Errorf("create database: %w", err)
+		}
 	}
 	block, err := aes.NewCipher(dataKey)
 	if err != nil {
@@ -131,11 +140,12 @@ func Open(path string, dataKey []byte) (*Store, error) {
 	}
 	db.SetMaxOpenConns(1)
 	signingSeed := sha256.Sum256(append([]byte("zeitboard-approval-token\x00"), dataKey...))
-	store := &Store{db: db, aead: aead, signingKey: signingSeed[:]}
+	store := &Store{db: db, aead: aead, signingKey: signingSeed[:], file: format.File{DB: db, Path: path, Version: schemaVersion}}
 	if err := store.Migrate(context.Background()); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
+	store.file.DropOldCopies(time.Now())
 	return store, nil
 }
 
@@ -143,18 +153,23 @@ func (s *Store) Close() error {
 	return s.db.Close()
 }
 
+// Migrate makes what is missing. Records that an older version kept are copied
+// first, and those of a newer one stay as they are.
 func (s *Store) Migrate(ctx context.Context) error {
+	// First, because another process may be writing: a code for a new device is
+	// made beside the running server.
+	if _, err := s.db.ExecContext(ctx, `PRAGMA busy_timeout = 5000`); err != nil {
+		return err
+	}
+	if err := s.file.Ready(ctx); err != nil {
+		return err
+	}
 	statements := []string{
-		// First, because another process may be writing: a code for a new device
-		// is made beside the running server.
-		`PRAGMA busy_timeout = 5000`,
 		`PRAGMA foreign_keys = ON`,
 		`PRAGMA journal_mode = WAL`,
 		`PRAGMA secure_delete = ON`,
-		`CREATE TABLE IF NOT EXISTS schema_migrations (
-			version INTEGER PRIMARY KEY,
-			applied_at TEXT NOT NULL
-		)`,
+		// Counted the formats before the file itself said its own.
+		`DROP TABLE IF EXISTS schema_migrations`,
 		`CREATE TABLE IF NOT EXISTS devices (
 			id TEXT PRIMARY KEY,
 			label TEXT NOT NULL,
@@ -327,11 +342,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 			return fmt.Errorf("migrate server sqlite: %w", err)
 		}
 	}
-	_, err := s.db.ExecContext(ctx,
-		`INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(1, ?)`,
-		time.Now().UTC().Format(time.RFC3339Nano),
-	)
-	return err
+	return s.file.Done(ctx)
 }
 
 func (s *Store) Append(ctx context.Context, deviceID string, records []syncmodel.PushRecord) (int64, int, error) {
@@ -597,7 +608,7 @@ func (s *Store) EraseSyncRecords(ctx context.Context, deviceID string, recordIDs
 		return 0, 0, 0, err
 	}
 	committed = true
-	return erased, tombstones, cursor, nil
+	return erased, tombstones, cursor, s.file.DropCopies()
 }
 
 // expandTaskErasureTargets turns one known task revision into a logical task

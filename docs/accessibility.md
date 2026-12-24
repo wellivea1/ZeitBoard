@@ -107,6 +107,8 @@ they should be. It also found what the tree could not show: the forecast read tw
 and each record's rows split into several stops, and a switch's title read twice. Each is now one
 stop. The verification log has what it said.
 
+On Linux nobody has run Orca through the window yet.
+
 ## The assistant's ChatGPT sign-in — 2026-10-24
 
 The rows in Settings › Assistant and the one-time welcome (ADR-0066) follow the same rules.

@@ -13,6 +13,7 @@ import (
 	"non24.app/core/pairing"
 	"non24.app/core/platform/firewall"
 	"non24.app/core/qrcode"
+	"non24.app/desktop/platform/program"
 )
 
 // Settings › Devices, and the rows of the setup that connect one (ADR-0090).
@@ -199,6 +200,9 @@ type PairingDTO struct {
 	// Blocked is no code, because the system would keep the device out.
 	// AllowDevices asks it.
 	Blocked bool `json:"blocked"`
+	// LetIn is a command for the owner, where a firewall that ZeitBoard cannot
+	// ask may keep the device out.
+	LetIn string `json:"letIn,omitempty"`
 }
 
 type serverPairing struct {
@@ -243,8 +247,13 @@ func (a *App) OpenPairing() (PairingDTO, error) {
 	if shown.QRCode, err = qrcode.Draw(made.Link); err != nil {
 		return PairingDTO{}, errors.New("The QR Code could not be drawn. Try again.")
 	}
+	if link, err := pairing.ParseLink(made.Link); err == nil && cfg.Here {
+		shown.LetIn = letDevicesIn(a.applicationContext(), link.Port, program.Environment())
+	}
 	return shown, nil
 }
+
+var letDevicesIn = firewall.LetIn
 
 type PairingInput struct {
 	ID string `json:"id"`

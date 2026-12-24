@@ -25,6 +25,34 @@ export function AskSystem({ pairing }: { pairing: PairingState }) {
   );
 }
 
+/** Where a firewall that nobody can ask may keep the device out. */
+function LetIn({ command }: { command: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="connect-let-in">
+      <small>
+        If it does not connect, this computer's firewall may be keeping it out. This command lets it
+        in, typed into a terminal.
+      </small>
+      <span className="row-words">
+        <code>{command}</code>
+        <button
+          type="button"
+          data-quiet
+          onClick={() =>
+            void navigator.clipboard?.writeText(command).then(
+              () => setCopied(true),
+              () => undefined,
+            )
+          }
+        >
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </span>
+    </div>
+  );
+}
+
 /**
  * One new device: a QR Code to scan or a code to type, and whether it has come.
  * What is said beside the code depends on who is expected.
@@ -97,6 +125,7 @@ export function ConnectDevice({
         <p className="connect-waiting" role="status">
           {shown ? waiting : "Making a code…"}
         </p>
+        {shown?.letIn && <LetIn command={shown.letIn} />}
         <span className="row-words">
           <button type="button" data-quiet onClick={() => setTyped(!typed)}>
             {typed ? "Show only the QR Code" : "Type a code instead"}

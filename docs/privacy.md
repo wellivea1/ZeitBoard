@@ -192,7 +192,7 @@ forgotten one loses it. ZeitBoard makes no backup by itself.
 
 **Copies.** Before a new version changes how the records are kept, and when a backup takes their place,
 ZeitBoard keeps what was there for two weeks in `copies/` in its folder, restricted to your account like the
-rest. Deleting anything for good deletes those copies at once.
+rest. Deleting anything for good deletes those copies at once. A server does the same in its own folder.
 
 **New versions.** Nothing is asked of anyone until you press "Look for a newer one" or tick "Tell me about new
 versions". ZeitBoard then asks GitHub for its newest release, once a day at most. The request says neither who

@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"non24.app/core/storage/format"
 )
 
 func openAt(t *testing.T, path string) *Store {
@@ -97,7 +99,7 @@ func TestACopyGoesAfterTwoWeeks(t *testing.T) {
 	if err := openAt(t, path).Close(); err != nil {
 		t.Fatal(err)
 	}
-	old := time.Now().Add(-copiesKept - time.Hour)
+	old := time.Now().Add(-format.Kept - time.Hour)
 	for _, copied := range copiesIn(t, dir) {
 		if err := os.Chtimes(copied, old, old); err != nil {
 			t.Fatal(err)

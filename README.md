@@ -28,8 +28,7 @@ The planned functions are built and tested on synthetic data;
 [docs/completion-plan.md](docs/completion-plan.md) records each one. That is not the same as
 finished. Reviews in use still find defects in everyday tasks
 ([the latest](docs/usability-review-2026-11-13.md) lists what is open), and nothing here has been
-through the private pilot, an independent review or a clean-machine install, which remain the
-acceptance gate.
+through the private pilot or an independent review, which remain the acceptance gate.
 
 - **Sleep and rhythm.** Manual nights and file imports keep raw records with append-only
   corrections, and a night's last edit is undone in one click. The Go estimator forecasts
@@ -74,17 +73,21 @@ acceptance gate.
 
 ## Install
 
-There is no release yet. Until there is, make the setup file yourself, as below, or take the one the
-automatic checks keep with each change.
+There is no release yet. Until there is, make the files yourself, as below, or take those the automatic
+checks keep with each change.
 
 **Windows 10 and 11.** Run `ZeitBoard-Setup.exe`. It needs no administrator, and asks what runs on this computer:
 ZeitBoard with its server, only the app, or only the server. ZeitBoard then guides through the rest: the phone,
 the nights you already have, your calendar and the assistant.
 
+**GNU/Linux**, from Ubuntu 24.04, Debian 13 or Fedora 40 on. Open `ZeitBoard-x86_64.AppImage`. It offers to add
+itself to your applications, and guides through the same steps. Nobody has used it on a real computer yet, only
+on test systems.
+
 **Android 8 and later.** ZeitBoard on the computer shows a QR Code that opens the download, and another that
 connects the phone.
 
-**A server on a computer of its own**, Linux included: [`docs/self-hosting.md`](docs/self-hosting.md).
+**A server on a computer of its own**, on Windows or Linux: [`docs/self-hosting.md`](docs/self-hosting.md).
 
 [`docs/install-update-design.md`](docs/install-update-design.md) says what goes where, how updates work and what
 removing leaves.
@@ -96,7 +99,8 @@ You need Go 1.26 and Node.js 24, and a JDK for the phone app. The same command w
 ```sh
 go -C tools run ./cmd/zb setup
 go -C tools run ./cmd/zb check
-go -C tools run ./cmd/zb build setup
+go -C tools run ./cmd/zb build setup       # on Windows
+go -C tools run ./cmd/zb build appimage    # on Linux
 ```
 
 [`docs/development.md`](docs/development.md) has the rest of it,

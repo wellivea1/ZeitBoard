@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"regexp"
 	"strings"
@@ -122,6 +123,22 @@ func TestAddingAPhoneNeedsNothingTyped(t *testing.T) {
 	}
 	if devices, err = app.RemoveDevice(DeviceInput{ID: devices.Devices[1].ID}); err != nil || len(devices.Devices) != 1 {
 		t.Fatalf("removed: %+v, %v", devices, err)
+	}
+}
+
+func TestACodeComesWithTheWayPastAFirewall(t *testing.T) {
+	previous := letDevicesIn
+	t.Cleanup(func() { letDevicesIn = previous })
+	letDevicesIn = func(_ context.Context, port int, _ []string) string { return fmt.Sprintf("let in %d", port) }
+	app := newServingApp(t)
+	made := openPairingForTest(t, app)
+	server, err := app.ownServer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, port, err := splitAddress(server.URL())
+	if err != nil || made.LetIn != fmt.Sprintf("let in %d", port) {
+		t.Fatalf("the server answers on port %d, and the command is %q, %v", port, made.LetIn, err)
 	}
 }
 

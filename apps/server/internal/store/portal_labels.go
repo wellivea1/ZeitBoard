@@ -94,8 +94,10 @@ func (s *Store) PortalLabels(ctx context.Context) (map[string]string, error) {
 // DeletePortalLabel erases the private label. Revoking a link removes portal
 // state; this removes the owner-side name for it.
 func (s *Store) DeletePortalLabel(ctx context.Context, profileID string) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM portal_profile_labels WHERE profile_id = ?`, profileID)
-	return err
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM portal_profile_labels WHERE profile_id = ?`, profileID); err != nil {
+		return err
+	}
+	return s.file.DropCopies()
 }
 
 func portalLabelAAD(profileID, createdAt string) []byte {

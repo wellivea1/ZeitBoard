@@ -31,6 +31,8 @@ import (
 
 	"golang.org/x/crypto/argon2"
 
+	"non24.app/core/storage/format"
+
 	_ "modernc.org/sqlite"
 )
 
@@ -224,8 +226,13 @@ type snapshotPayload struct {
 	WithheldAt   time.Time       `json:"withheldAt,omitzero"`
 }
 
+// schemaVersion counts the ways the portal's records have been kept. See
+// format.File.
+const schemaVersion = 1
+
 type Store struct {
 	db      *sql.DB
+	file    format.File
 	aead    cipher.AEAD
 	csrfKey []byte
 
@@ -249,6 +256,9 @@ func Open(path string, rootKey []byte) (*Store, error) {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			return nil, fmt.Errorf("create portal data directory: %w", err)
 		}
+		if err := format.Private(path); err != nil {
+			return nil, fmt.Errorf("create portal database: %w", err)
+		}
 	}
 	derived := sha256.Sum256(append([]byte("zeitboard-portal-store\x00"), rootKey...))
 	block, err := aes.NewCipher(derived[:])
@@ -265,11 +275,12 @@ func Open(path string, rootKey []byte) (*Store, error) {
 	}
 	db.SetMaxOpenConns(1)
 	csrfKey := sha256.Sum256(append([]byte("zeitboard-portal-csrf\x00"), derived[:]...))
-	store := &Store{db: db, aead: aead, csrfKey: csrfKey[:], live: newLiveHub()}
+	store := &Store{db: db, aead: aead, csrfKey: csrfKey[:], live: newLiveHub(), file: format.File{DB: db, Path: path, Version: schemaVersion}}
 	if err := store.migrate(context.Background()); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
+	store.file.DropOldCopies(time.Now())
 	return store, nil
 }
 
@@ -284,6 +295,9 @@ func (s *Store) Close() error {
 }
 
 func (s *Store) migrate(ctx context.Context) error {
+	if err := s.file.Ready(ctx); err != nil {
+		return err
+	}
 	statements := []string{
 		`PRAGMA foreign_keys = ON`,
 		`PRAGMA journal_mode = WAL`,
@@ -415,7 +429,10 @@ func (s *Store) migrate(ctx context.Context) error {
 	if err := s.ensureColumn(ctx, "portal_profiles", "grant_skipped_doses", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return fmt.Errorf("portal migrate: %w", err)
 	}
-	return s.ensureAuditKey(ctx)
+	if err := s.ensureAuditKey(ctx); err != nil {
+		return err
+	}
+	return s.file.Done(ctx)
 }
 
 // ensureColumn adds a column to a table that predates it. SQLite has no ADD
@@ -655,7 +672,7 @@ func (s *Store) DeleteProfile(ctx context.Context, profileID string) error {
 		return err
 	}
 	s.live.notify(profileID)
-	return nil
+	return s.file.DropCopies()
 }
 
 func (s *Store) RevokeProfile(ctx context.Context, profileID string, now time.Time) error {

@@ -21,6 +21,9 @@ const (
 	about     = "Lets your phone and other computers on this network reach the ZeitBoard server on this computer."
 )
 
+// letIn has nothing to add here: Windows is asked.
+func letIn(context.Context, int, []string) string { return "" }
+
 func open(program string) bool {
 	if switchedOff() {
 		return true

@@ -36,6 +36,13 @@ func Allow(program string) error { return allow(program) }
 // Forget takes back what Allow did.
 func Forget(program string) error { return forget(program) }
 
+// LetIn is the command with which the person lets devices reach a port, where a
+// firewall that ZeitBoard cannot ask may be keeping them out. Elsewhere it is "".
+// The environment is for the firewall's own program.
+func LetIn(ctx context.Context, port int, environment []string) string {
+	return letIn(ctx, port, environment)
+}
+
 const (
 	firstPort = pairing.DefaultPort
 	lastPort  = pairing.LastPort

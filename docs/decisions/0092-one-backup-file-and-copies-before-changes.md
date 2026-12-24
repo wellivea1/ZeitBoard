@@ -30,6 +30,8 @@ new versions, which until now could change how they are kept without a word.
    so.
 6. **What was there before stays for two weeks**, in `copies/` beside the records, private like them. It
    goes at once when anything is deleted for good, so that a deleted night is not in a copy.
+7. **A server's databases do as in 5 and 6** (`core/storage/format`): its records, and those of its pages for
+   other people. It is often older or newer than the ZeitBoard that speaks to it.
 
 ## Consequences
 

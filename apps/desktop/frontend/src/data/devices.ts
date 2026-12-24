@@ -46,6 +46,8 @@ export interface Pairing {
   device?: Device;
   /** No code: Windows would keep the device out, and has to be asked first. */
   blocked: boolean;
+  /** A command that lets the device in, where a firewall may keep it out. */
+  letIn: string;
 }
 
 /** The devices changed here, or one of them came. */
@@ -102,6 +104,7 @@ export function normalizePairing(value: unknown): Pairing | undefined {
     expiresAt: instant(value.expiresAt) ?? "",
     state,
     blocked: value.blocked === true,
+    letIn: text(value.letIn),
     ...(normalizeDevice(value.device) ? { device: normalizeDevice(value.device) } : {}),
   };
 }

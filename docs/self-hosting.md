@@ -24,8 +24,8 @@ sudo zeitboardd pair
 ```
 
 `setup` copies the program to `/usr/local/bin`, makes an account for it that can reach nothing of anyone
-else's, and starts it with the computer. `pair` shows a QR Code and a code. If the computer has a firewall,
-let TCP and UDP port 47115 through from your own network.
+else's, and starts it with the computer. `pair` shows a QR Code and a code, and how to let devices through the
+computer's firewall if there is one. It is TCP and UDP port 47115.
 
 ### By hand
 

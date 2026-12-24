@@ -47,6 +47,18 @@ Installing, updating, removing and the server as a service are tried on a clean 
 4. Update from one release to the next. **Passes** if ZeitBoard closes, opens again, and nothing recorded is
    missing.
 
+**Linux.** The AppImage is offered for download only after this, on a real computer with GNOME and on one with
+KDE, one of them Ubuntu:
+
+1. Take the file from the download page and open it from the file manager. **Passes** if it opens and offers to
+   add itself. Note what the desktop asks first.
+2. Go through tests 1 to 8 of the same table.
+3. Close the window. **Passes** if the icon stands beside the clock, or if ZeitBoard says that it goes on and
+   opening it again brings the window back.
+4. Tick **Start when I sign in**, sign out and in again, then put the computer to sleep and wake it. **Passes** if
+   ZeitBoard is there without a window, and the phone reaches it.
+5. Update it and remove it. **Passes** if the menu entry follows and goes.
+
 **Record:** a dated section in `verification.md`.
 
 ## 3. The signatures (C8)

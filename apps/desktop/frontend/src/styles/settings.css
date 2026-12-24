@@ -568,6 +568,17 @@ p.connect-waiting::before {
   border-radius: var(--radius-dot);
 }
 
+.connect-let-in {
+  display: grid;
+  gap: 5px;
+}
+
+.connect-let-in code {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: var(--type-label);
+  overflow-wrap: anywhere;
+}
+
 .join-server {
   display: grid;
   gap: 9px;

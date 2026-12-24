@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"non24.app/core/pairing"
+	"non24.app/core/storage/format"
 	"non24.app/server/local"
 )
 
@@ -52,6 +53,11 @@ func (a *App) ownServer() (*local.Server, error) {
 	server, err := local.Start(a.applicationContext(), local.Options{Dir: dir, Contained: containOwnServer})
 	if errors.Is(err, local.ErrPortsTaken) {
 		return nil, errors.New("Your devices cannot reach this computer, because another program uses ZeitBoard's ports, 47115 to 47117. Close that program, or restart the computer.")
+	}
+	for _, said := range []error{format.ErrNewer, format.ErrNoRoom} {
+		if errors.Is(err, said) {
+			return nil, said
+		}
 	}
 	if err != nil {
 		return nil, errors.New("The part of ZeitBoard that keeps your devices in step did not start. Restart ZeitBoard. Your records on this computer are not affected.")

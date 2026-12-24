@@ -17,6 +17,7 @@ import (
 func lifecycleApp(t *testing.T) (*App, *atomic.Int32, *atomic.Int32, *atomic.Int32) {
 	t.Helper()
 	a := newTestApp(t)
+	a.window.reopens = false // As on Windows, unless a test says otherwise.
 	show, hide, quit := &atomic.Int32{}, &atomic.Int32{}, &atomic.Int32{}
 	a.window.actions = windowActions{show: func(context.Context) { show.Add(1) }, hide: func(context.Context) { hide.Add(1) }, quit: func(context.Context) { quit.Add(1) }}
 	return a, show, hide, quit
