@@ -128,7 +128,7 @@ export async function loadOwnerEvent(
   const method = findWailsMethod(root, ["GetOwnerEvent"]);
   if (!method) throw new Error(notHere);
   const event = normalizeOwnerEvent(await method({ eventId, revision: 0 }));
-  if (!event) throw new Error("That event could not be read.");
+  if (!event || event.eventId !== eventId) throw new Error("That event could not be read.");
   return event;
 }
 
