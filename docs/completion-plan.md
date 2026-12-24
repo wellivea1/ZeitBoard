@@ -2069,7 +2069,7 @@ who it waits on. What each remaining step needs, how to run it and where to reco
 | C5 live portal | Done | The independent review and the exposure gate (`portal-design.md` section 12); the portal stays off by default until then | An independent reviewer |
 | C6 notifications | Acceptance met | — | — |
 | C7 daily-use UX | Done, Narrator and TalkBack passes recorded 2026-10-23 | — | — |
-| C8 release | Material review findings resolved; upgrade regressions in CI | Clean-machine install, update across two published commits with rollback, Android bootstrap, service install and purge ceremony (`install-update-design.md`); production APK signing; private pilot and its measures; release artifacts and disposition | A clean Windows 11 VM, the owner's keystore, pilot participants |
+| C8 release | Material review findings resolved; upgrade regressions in CI; installing, updating and removing on a clean Windows and a clean Linux with every change, the server as a service, and a release build from a tag (2026-12-24, `install-update-design.md`) | The real-life tests of `setup-plan.md`; signing for Windows and for the phone app; the Linux desktop on a real computer; private pilot and its measures | The owner's decisions and keys, a Linux computer, pilot participants |
 
 ### Known limitations and their dispositions
 

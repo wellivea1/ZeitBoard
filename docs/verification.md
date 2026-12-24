@@ -4561,3 +4561,36 @@ The decision is [ADR-0087](decisions/0087-a-weave-and-a-held-i.md).
 - **Drawn for a look, not seen on a device**: the launcher's one-colour icon and the status bar's.
 - `npm run lint` compares the twelve icon files with `scripts/make-icons.mjs`, pixel by pixel where they are pixels.
 - **Not checked:** a real phone, and any trademark register.
+
+## Setting up, on clean computers, 2026-12-23 and 24
+
+The plan is [`setup-plan.md`](setup-plan.md), and the decisions are ADR-0088 to 0094. Everything here was done on
+systems made for it and thrown away afterwards, with made-up nights.
+
+- **A clean Windows 11** (Windows Sandbox), with an ordinary account: ZeitBoard with its server, only the app and
+  only the server were installed, updated while they ran (two to three seconds), refused an older file, and were
+  removed with and without the records. The window was used by hand: the five rows, a table of nights chosen in
+  Windows' dialog, a backup saved and put back, and the server found again at a new address.
+- **A clean Fedora 45 and Debian 13**, without GTK, a web view or a sandbox, and Ubuntu 24.04 with a real panel
+  (XFCE): the AppImage opened, added itself, was updated, and left nothing when it was removed with its records.
+- **A phone** (an emulator, with a signed release build too) scanned the QR Code off the real window, on Windows and on
+  Linux, and connected by a typed code and address to a server on its own. Its 6 tests against a real server pass on
+  both, and the walk through every page as a screen reader sees it now includes the setup's.
+- **By machine, with every change:** `tools/internal/trysetup` for the setup file, the AppImage and the Linux server.
+  The release's steps were run by hand once, with made-up keys: a signed phone app, and signed Windows programs, setup
+  files and uninstallers.
+- **Tests:** the core, the server and the tools; 352 of the desktop, on Windows and on Linux; 860 of its window; 177 of
+  the phone, and 24 on the emulator.
+- **What only these trials found**, each fixed:
+  - the assistant pane read "Your server sent something ZeitBoard could not read" with every connected server, since the
+    server said its version. Both sides' own tests passed; `TestTheWindowUnderstandsItsServer` now asks the real one;
+  - on Ubuntu, and wherever bubblewrap is missing, no window opened at all, and the web view crashed at each end
+    (ADR-0094);
+  - Smart App Control on a new Windows 11 refuses every unsigned program;
+  - whoever showed a code beside a server as a service could not read its key, and would have been taken for a new
+    server (ADR-0093);
+  - Settings said in red that other accounts could open ZeitBoard's files, on every computer with a phone;
+  - the phone's keyboard covered the button that connects;
+  - rows kept their old height in a narrower page on Linux, and controls at the right edge lost part of their focus ring.
+- **Not checked:** a real phone, a real Linux desktop with GNOME, KDE or Wayland, sleep and wake, a real recent export
+  from Google, the release workflow on GitHub itself, and a person who has not seen ZeitBoard before.

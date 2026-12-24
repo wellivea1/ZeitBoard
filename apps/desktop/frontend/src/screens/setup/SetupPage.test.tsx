@@ -105,7 +105,9 @@ describe("SetupPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Skip" }));
     await waitFor(() => expect(opened()[0]).toHaveTextContent("Drop a file here"));
     expect(skip).toHaveBeenCalledWith({ step: "phone" });
-    expect(screen.getByRole("heading", { name: "Nights you already have" })).toHaveFocus();
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Nights you already have" })).toHaveFocus(),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Set up: Your calendar" }));
     expect(opened()).toHaveLength(1);
     expect(opened()[0]).toHaveTextContent("Integrate calendar");
