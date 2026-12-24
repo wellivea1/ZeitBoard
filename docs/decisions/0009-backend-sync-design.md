@@ -1,5 +1,7 @@
 # ADR 0009: Backend sync design
 
+> [ADR-0090](0090-devices-join-with-a-code-used-once.md) replaces the enrolment secret below with a code used once.
+
 - Status: accepted
 - Date: 2026-06-17
 - Builds on [ADR-0007](0007-connected-cloud-architecture.md) and

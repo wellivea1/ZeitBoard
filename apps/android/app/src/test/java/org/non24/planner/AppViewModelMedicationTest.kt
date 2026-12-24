@@ -232,8 +232,8 @@ class AppViewModelMedicationTest {
         override suspend fun sleepReview(server: SyncServer, token: String, observationId: String): Result<kotlinx.serialization.json.JsonObject> = error("Not configured")
         override suspend fun pull(server: SyncServer, token: String, since: Long): Result<org.non24.planner.data.PullPage> = error("Not configured")
         override suspend fun companion(server: SyncServer, token: String): Result<kotlinx.serialization.json.JsonObject> = error("Not configured")
-        override suspend fun enroll(server: SyncServer, enrollmentSecret: String, label: String) =
-            Result.failure<String>(IllegalStateException("Sync is not configured in this test."))
+        override suspend fun join(server: SyncServer, code: org.non24.planner.data.PairingCode, label: String) =
+            Result.failure<org.non24.planner.data.JoinedServer>(IllegalStateException("Sync is not configured in this test."))
 
         override suspend fun push(server: SyncServer, token: String, records: List<OutboxRecord>) =
             Result.failure<List<String>>(IllegalStateException("Sync is not configured in this test."))

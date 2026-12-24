@@ -143,7 +143,7 @@ func (a *App) GetBackendVisitorRequestPage(input BackendProposalPageInput) (Back
 }
 
 func (a *App) getBackendVisitorRequestPage(cursor string) (BackendVisitorRequestsDTO, error) {
-	cfg, token, err := a.requireBackendSync()
+	cfg, token, err := a.requireStandingServer()
 	if err != nil {
 		if cfg.Enabled {
 			return BackendVisitorRequestsDTO{Status: "error", Message: serverErrorWords(err), Requests: []BackendVisitorRequestDTO{}}, nil
@@ -238,7 +238,7 @@ func backendVisitorRequestDTO(record backendVisitorRequestRecord) BackendVisitor
 // exact block inside the requested window; the backend re-checks that, so a
 // mistake here is refused rather than silently accepted.
 func (a *App) DecideBackendVisitorRequest(input DecideBackendVisitorRequestInput) (BackendVisitorRequestsDTO, error) {
-	cfg, token, err := a.requireBackendSync()
+	cfg, token, err := a.requireStandingServer()
 	if err != nil {
 		return BackendVisitorRequestsDTO{
 			Status:   "error",
@@ -305,7 +305,7 @@ func (a *App) EraseBackendVisitorThread(input VisitorMessageInput) (BackendVisit
 }
 
 func (a *App) visitorThreadAction(proposalID, action string, payload map[string]any) (BackendVisitorRequestsDTO, error) {
-	cfg, token, err := a.requireBackendSync()
+	cfg, token, err := a.requireStandingServer()
 	if err != nil {
 		return BackendVisitorRequestsDTO{Status: "error", Message: serverErrorWords(err), Requests: []BackendVisitorRequestDTO{}}, nil
 	}

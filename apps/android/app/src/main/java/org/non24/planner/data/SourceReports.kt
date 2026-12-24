@@ -51,6 +51,9 @@ object SourceReporting {
     /** How far back each Health Connect read reaches. */
     val LOOKBACK: Duration = Duration.ofDays(30)
 
+    /** How far back the one read of past data reaches: further than any watch recorded sleep. */
+    val EVERYTHING: Duration = Duration.ofDays(20 * 365)
+
     /**
      * A source that keeps saying the same thing is reported again after this,
      * so the desktop can tell a phone that reads from one that has gone quiet.

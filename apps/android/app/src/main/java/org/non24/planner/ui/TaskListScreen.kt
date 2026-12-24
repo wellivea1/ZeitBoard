@@ -64,7 +64,7 @@ internal fun TaskListScreen(
     ScreenColumn {
         ScreenHeader("Tasks")
         if (state.settings.dataMode == DataMode.FIXTURE || !connected) {
-            InfoStrip("Your tasks come from your server. Connect it in Settings.")
+            InfoStrip("Your tasks come from your computer. Connect it in Settings.")
             return@ScreenColumn
         }
         companion.error?.let { InfoStrip(it) }

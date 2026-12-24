@@ -1,0 +1,50 @@
+/* The small window in which a downloaded ZeitBoard offers to add itself to the
+   applications, on Linux. */
+.adding-page {
+  min-height: 100vh;
+  padding: 34px 44px 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--canvas);
+}
+
+.adding-page .wordmark {
+  font-size: 36px;
+}
+
+.adding-page h1 {
+  margin: 22px 0 8px;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1.25;
+}
+
+.adding-page p {
+  max-width: 33em;
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.adding-page .form-error {
+  margin-top: 14px;
+  font-family: var(--font-sans);
+  font-size: var(--type-label);
+}
+
+.adding-page footer {
+  min-height: 72px;
+  margin: auto -44px 0;
+  padding: 0 24px 0 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.adding-page footer .button.primary {
+  margin-left: auto;
+}

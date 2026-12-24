@@ -58,14 +58,14 @@ function reasonAction(reason: AssistantReason | undefined, plan: boolean): React
     case "sign_in_ended":
     case "plan_not_shared":
       return (
-        <a className="button secondary compact" href="#/settings/sync">
+        <a className="button secondary compact" href="#/settings/assistant">
           Sign in under Settings
         </a>
       );
     case "model_needed":
     case "model_unavailable":
       return (
-        <a className="button secondary compact" href="#/settings/sync">
+        <a className="button secondary compact" href="#/settings/assistant">
           Choose a model
         </a>
       );
@@ -103,16 +103,20 @@ function Thinking() {
   );
 }
 
-const syncSettings = "Settings › Sync";
+const settingsPages: [name: string, href: string][] = [
+  ["Settings › Assistant", "#/settings/assistant"],
+  ["Settings › Devices", "#/settings/devices"],
+];
 
-/** A sentence that sends the owner to Settings › Sync, with that as the link. */
+/** A sentence that sends the owner to a page of Settings, with that as the link. */
 function SettingsSentence({ text }: { text: string }) {
-  const [before, after] = text.split(syncSettings);
-  if (after === undefined) return text;
+  const page = settingsPages.find(([name]) => text.includes(name));
+  if (!page) return text;
+  const [before, after] = text.split(page[0]);
   return (
     <>
       {before}
-      <a href="#/settings/sync">{syncSettings}</a>
+      <a href={page[1]}>{page[0]}</a>
       {after}
     </>
   );
@@ -131,14 +135,14 @@ function ChatEmpty({
   if (needs) {
     return (
       <p className="assistant-empty">
-        <a href="#/settings/sync">{needs}</a>
+        <a href="#/settings/assistant">{needs}</a>
       </p>
     );
   }
   if (!status.enabled) {
     return (
       <p className="assistant-empty">
-        <SettingsSentence text={status.message ?? `Connect your server under ${syncSettings}.`} />
+        <SettingsSentence text={status.message ?? "Sign in under Settings › Assistant."} />
       </p>
     );
   }

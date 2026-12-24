@@ -19,8 +19,7 @@ func TestServerRefusalsReadAsSentences(t *testing.T) {
 		err  error
 		want string
 	}{
-		{refused(http.StatusForbidden, `{"error":"invalid enrollment secret"}`), "That is not the enrollment secret your server has."},
-		{refused(http.StatusUnauthorized, `{"error":"authentication required"}`), "Your server no longer knows this computer. Connect it again under Settings › Sync."},
+		{refused(http.StatusUnauthorized, `{"error":"authentication required"}`), "Your server no longer knows this computer. Connect it again under Settings › Devices."},
 		{refused(http.StatusConflict, `{"error":"proposal already decided"}`), "You already answered this."},
 		{refused(http.StatusNotFound, "404 page not found"), "Your server runs an older ZeitBoard. Update it."},
 		{refused(http.StatusNotFound, `{"error":"device not found"}`), "That is no longer on your server."},

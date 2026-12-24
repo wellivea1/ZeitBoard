@@ -441,7 +441,7 @@ func testStoreAndDevice(t *testing.T) (*store.Store, store.Device) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	if err := st.RegisterDevice(context.Background(), "device_test_01", "test", auth.HashToken("token"), fixedNow()); err != nil {
+	if err := st.AddDevice(context.Background(), store.NewDevice{ID: "device_test_01", Label: "test", TokenHash: auth.HashToken("token")}, fixedNow()); err != nil {
 		t.Fatal(err)
 	}
 	return st, store.Device{ID: "device_test_01", Label: "test", CreatedAt: fixedNow()}
@@ -916,7 +916,7 @@ func TestAProviderNotYetSetUpSaysWhatItNeeds(t *testing.T) {
 		resp, err := service.HandleMessage(context.Background(), device, MessageRequest{
 			SchemaVersion: SchemaVersion, Message: "Find 30 minutes for taxes before tomorrow.", Context: planningContext(),
 		})
-		if err != nil || resp.Reason != reason || !strings.Contains(resp.Answer, "Settings › Sync") || resp.Backend.Configured {
+		if err != nil || resp.Reason != reason || !strings.Contains(resp.Answer, "Settings › Assistant") || resp.Backend.Configured {
 			t.Errorf("%s answered %+v, %v", reason, resp, err)
 		}
 	}

@@ -13,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"non24.app/core/pairing"
 )
 
 // chatGPTBackend plays the server's side of ADR-0066: it hands out a sign-in
@@ -66,7 +68,7 @@ func (b *chatGPTBackend) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.Method + " " + r.URL.Path {
 	case "POST /v1/devices":
-		write(http.StatusCreated, registerDeviceResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "assistant-token"})
+		write(http.StatusCreated, pairing.JoinResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "assistant-token"})
 	case "GET /v1/assistant/chatgpt":
 		write(http.StatusOK, b.status("disconnected"))
 	case "POST /v1/assistant/chatgpt/sign-in":
@@ -245,15 +247,25 @@ func TestASignInWaitingForTheBrowserCanBeCancelled(t *testing.T) {
 	}
 }
 
-// Without sync, nothing is asked; a server from before the sign-in offers
-// none; a disconnection ChatGPT did not confirm says so.
+// Before anything needed a server, the sign-in is offered and nothing is
+// asked; a server from before the sign-in offers none; a disconnection ChatGPT
+// did not confirm says so.
 func TestTheConnectionSaysWhereItStands(t *testing.T) {
 	app := newTestApp(t)
-	if off, err := app.GetAssistantConnection(); err != nil || off.Reachable || off.Message == "" {
-		t.Errorf("with sync off: %+v, %v", off, err)
+	if ready, err := app.GetAssistantConnection(); err != nil || !ready.Reachable || !ready.Offered || ready.State != "disconnected" || app.ownServerRunning != nil {
+		t.Errorf("before anything needed a server: %+v, %v", ready, err)
 	}
-	if _, err := app.ConnectChatGPT(); err == nil || !strings.Contains(err.Error(), "Settings › Sync") {
-		t.Errorf("signing in with sync off read as %v", err)
+	if status, err := app.GetAssistantStatus(); err != nil || !status.Enabled || status.Configured || status.Problem != "sign_in_needed" {
+		t.Errorf("and the panel: %+v, %v", status, err)
+	}
+	if err := app.forgetServer(runsApp); err != nil {
+		t.Fatal(err)
+	}
+	if off, err := app.GetAssistantConnection(); err != nil || off.Reachable || !strings.Contains(off.Message, "Settings › Devices") {
+		t.Errorf("with only the app: %+v, %v", off, err)
+	}
+	if _, err := app.ConnectChatGPT(); err == nil || !strings.Contains(err.Error(), "Settings › Devices") {
+		t.Errorf("signing in with only the app read as %v", err)
 	}
 
 	backend := newChatGPTBackend(t)
@@ -304,7 +316,7 @@ func TestAnAssistantReplySaysWhyItDidNotAnswer(t *testing.T) {
 		switch r.URL.Path {
 		case "/v1/devices":
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(registerDeviceResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "assistant-token"})
+			_ = json.NewEncoder(w).Encode(pairing.JoinResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "assistant-token"})
 		case "/v1/status":
 			_, _ = w.Write([]byte(`{"schema_version":"v1","assistant":{"configured":true,"provider":"chatgpt","model":"synthetic-fast","auth":"chatgpt_plan"}}`))
 		case "/v1/assistant/message":

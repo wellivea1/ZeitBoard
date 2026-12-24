@@ -15,6 +15,9 @@ type BackendClient struct {
 	BaseURL string
 	Token   string
 	Client  *http.Client
+	// Refind looks for the server again when it cannot be reached, because the
+	// router may have given it another address.
+	Refind func(context.Context) (string, error)
 }
 
 func (c *BackendClient) Available(ctx context.Context) error {
@@ -37,19 +40,8 @@ func (c *BackendClient) get(ctx context.Context, path string) (json.RawMessage, 
 	return c.do(ctx, http.MethodGet, path, nil)
 }
 
-func (c *BackendClient) do(ctx context.Context, method, path string, payload json.RawMessage) (json.RawMessage, error) {
-	if c == nil || c.BaseURL == "" || c.Token == "" {
-		return nil, errors.New("backend is not configured")
-	}
-	client := c.Client
-	if client == nil {
-		client = http.DefaultClient
-	}
-	var body io.Reader
-	if len(payload) > 0 {
-		body = bytes.NewReader(payload)
-	}
-	req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+path, body)
+func (c *BackendClient) send(ctx context.Context, method, path string, payload json.RawMessage) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+path, bytes.NewReader(payload))
 	if err != nil {
 		return nil, err
 	}
@@ -57,9 +49,27 @@ func (c *BackendClient) do(ctx context.Context, method, path string, payload jso
 	if len(payload) > 0 {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := client.Do(req)
+	client := c.Client
+	if client == nil {
+		client = http.DefaultClient
+	}
+	return client.Do(req)
+}
+
+func (c *BackendClient) do(ctx context.Context, method, path string, payload json.RawMessage) (json.RawMessage, error) {
+	if c == nil || c.BaseURL == "" || c.Token == "" {
+		return nil, errors.New("backend is not configured")
+	}
+	resp, err := c.send(ctx, method, path, payload)
+	if err != nil && c.Refind != nil && ctx.Err() == nil {
+		// Asked again only of a server that moved, never twice of the same one.
+		if moved, findErr := c.Refind(ctx); findErr == nil && moved != c.BaseURL {
+			c.BaseURL = moved
+			resp, err = c.send(ctx, method, path, payload)
+		}
+	}
 	if err != nil {
-		return nil, fmt.Errorf("backend request failed")
+		return nil, errors.New("backend request failed")
 	}
 	defer resp.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 2*1024*1024))

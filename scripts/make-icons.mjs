@@ -214,11 +214,11 @@ function pixels(shapes, size) {
   }
   return Uint8Array.from(image, (value, i) => Math.round(i % 4 === 3 ? value * 255 : value));
 }
-function png(size) {
-  const image = pixels(icon(size), size);
-  const rows = Buffer.alloc(size * (size * 4 + 1));
-  for (let y = 0; y < size; y++)
-    rows.set(image.subarray(y * size * 4, (y + 1) * size * 4), y * (size * 4 + 1) + 1);
+const png = (size) => pngOf(pixels(icon(size), size), size, size);
+function pngOf(image, width, height) {
+  const rows = Buffer.alloc(height * (width * 4 + 1));
+  for (let y = 0; y < height; y++)
+    rows.set(image.subarray(y * width * 4, (y + 1) * width * 4), y * (width * 4 + 1) + 1);
   const chunk = (name, data) => {
     const body = Buffer.concat([Buffer.from(name, "latin1"), data]);
     const out = Buffer.alloc(body.length + 8);
@@ -228,8 +228,8 @@ function png(size) {
     return out;
   };
   const header = Buffer.alloc(13);
-  header.writeUInt32BE(size, 0);
-  header.writeUInt32BE(size, 4);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
   header.set([8, 6, 0, 0, 0], 8);
   const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   return Buffer.concat([
@@ -255,8 +255,123 @@ function ico(sizes) {
   return Buffer.concat([head, ...images]);
 }
 
+// ---- the logo as pixels, for the setup file's window, which draws no vectors
+
+// The corners of an outline drawn with the commands the brand's files use.
+function corners(d) {
+  const shapes = [];
+  let shape = [];
+  let [x, y] = [0, 0];
+  const go = (nx, ny) => {
+    [x, y] = [nx, ny];
+    shape.push([x, y]);
+  };
+  for (const [, command, rest] of d.matchAll(/([MLHVQAaZ])([^MLHVQAaZ]*)/g)) {
+    const n = (rest.match(/-?\d*\.?\d+/g) ?? []).map(Number);
+    if (command === "M") {
+      shape = [];
+      shapes.push(shape);
+      go(n[0], n[1]);
+    } else if (command === "L") {
+      for (let i = 0; i < n.length; i += 2) go(n[i], n[i + 1]);
+    } else if (command === "H") n.forEach((to) => go(to, y));
+    else if (command === "V") n.forEach((to) => go(x, to));
+    else if (command === "Q") {
+      for (let i = 0; i < n.length; i += 4) {
+        const [ax, ay, cx, cy, bx, by] = [x, y, n[i], n[i + 1], n[i + 2], n[i + 3]];
+        for (let step = 1; step <= 12; step++) {
+          const [t, s] = [step / 12, 1 - step / 12];
+          go(s * s * ax + 2 * s * t * cx + t * t * bx, s * s * ay + 2 * s * t * cy + t * t * by);
+        }
+      }
+    } else if (command !== "Z") {
+      for (let i = 0; i < n.length; i += 7) arc(n.slice(i, i + 7), command === "a");
+    }
+  }
+  // Part of a circle, as in SVG's own notes on arcs.
+  function arc([radius, , , large, sweep, tox, toy], relative) {
+    const [ax, ay] = [x, y];
+    const [bx, by] = relative ? [x + tox, y + toy] : [tox, toy];
+    const [hx, hy] = [(ax - bx) / 2, (ay - by) / 2];
+    const r = Math.max(radius, Math.hypot(hx, hy));
+    const off =
+      Math.sqrt(Math.max(0, (r * r) / (hx * hx + hy * hy) - 1)) * (large === sweep ? -1 : 1);
+    const [cx, cy] = [off * hy + (ax + bx) / 2, -off * hx + (ay + by) / 2];
+    const from = Math.atan2(ay - cy, ax - cx);
+    let turn = Math.atan2(by - cy, bx - cx) - from;
+    if (sweep && turn < 0) turn += 2 * Math.PI;
+    if (!sweep && turn > 0) turn -= 2 * Math.PI;
+    for (let step = 1; step <= 24; step++) {
+      const at = from + (turn * step) / 24;
+      go(cx + r * Math.cos(at), cy + r * Math.sin(at));
+    }
+  }
+  return shapes;
+}
+function logoPng(path, height) {
+  const source = readFileSync(join(root, path), "utf8");
+  const [left, top, wide, high] = source
+    .match(/viewBox="([^"]+)"/)[1]
+    .split(" ")
+    .map(Number);
+  const scale = height / high;
+  const width = Math.ceil(wide * scale);
+  const image = new Float64Array(width * height * 4);
+  const steps = 8;
+  for (const [, transform, group] of source.matchAll(/<g transform="([^"]+)">(.*?)<\/g>/gs)) {
+    const [dx, dy] = transform
+      .match(/translate\(([^)]+)\)/)[1]
+      .split(" ")
+      .map(Number);
+    const grow = Number(transform.match(/scale\(([^)]+)\)/)?.[1] ?? 1);
+    for (const [, fill, d] of group.matchAll(/<path fill="([^"]+)" d="([^"]+)"/g)) {
+      const colour = [1, 3, 5].map((at) => parseInt(fill.slice(at, at + 2), 16));
+      const edges = corners(d).flatMap((shape) =>
+        shape.map((from, i) =>
+          [from, shape[(i + 1) % shape.length]].map(([px, py]) => [
+            (px * grow + dx - left) * scale,
+            (py * grow + dy - top) * scale,
+          ]),
+        ),
+      );
+      const cover = new Float64Array(width * height);
+      for (let line = 0; line < height * steps; line++) {
+        const at = (line + 0.5) / steps;
+        const crossings = edges
+          .filter(([[, a], [, b]]) => a <= at !== b <= at)
+          .map(([[ax, ay], [bx, by]]) => [
+            ax + ((at - ay) / (by - ay)) * (bx - ax),
+            by > ay ? 1 : -1,
+          ])
+          .sort((one, other) => one[0] - other[0]);
+        let winding = 0;
+        crossings.forEach(([start, way], i) => {
+          winding += way;
+          if (winding === 0 || i + 1 === crossings.length) return;
+          const stop = crossings[i + 1][0];
+          for (let px = Math.max(0, Math.floor(start)); px < Math.min(width, Math.ceil(stop)); px++)
+            cover[Math.floor(line / steps) * width + px] +=
+              Math.max(0, Math.min(px + 1, stop) - Math.max(px, start)) / steps;
+        });
+      }
+      cover.forEach((amount, i) => {
+        const over = Math.min(1, amount);
+        if (over < 1e-6) return;
+        const under = image[i * 4 + 3];
+        const alpha = over + under * (1 - over);
+        for (let c = 0; c < 3; c++)
+          image[i * 4 + c] = (colour[c] * over + image[i * 4 + c] * under * (1 - over)) / alpha;
+        image[i * 4 + 3] = alpha;
+      });
+    }
+  }
+  const bytes = Uint8Array.from(image, (value, i) => Math.round(i % 4 === 3 ? value * 255 : value));
+  return pngOf(bytes, width, height);
+}
+
 // ---- the files
 
+const setup = "installer/windows/look";
 const phone = "apps/android/app/src/main/res/drawable";
 const files = {
   "docs/brand/icon.svg": iconSvg(512),
@@ -266,7 +381,14 @@ const files = {
   "docs/brand/mark-one-colour.svg": oneColourSvg("#000000"),
   "apps/desktop/frontend/src/components/mark.ts": markModule(),
   "apps/desktop/build/appicon.png": png(1024),
+  "apps/desktop/build/linux/icon.svg": iconSvg(512),
   "apps/desktop/build/windows/icon.ico": ico([16, 20, 24, 32, 40, 48, 64, 128, 256]),
+  ...Object.fromEntries(
+    [36, 45, 54, 63, 72, 90, 108].flatMap((height) => [
+      [`${setup}/logo-${height}.png`, logoPng("docs/brand/logo.svg", height)],
+      [`${setup}/logo-on-dark-${height}.png`, logoPng("docs/brand/logo-on-dark.svg", height)],
+    ]),
+  ),
   [`${phone}/ic_launcher_foreground.xml`]: androidVector(
     108,
     108,

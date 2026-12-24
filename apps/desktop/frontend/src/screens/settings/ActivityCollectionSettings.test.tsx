@@ -83,10 +83,20 @@ it("shows a failed collector as stopped and requires an explicit retry", async (
   expect(set).toHaveBeenCalledWith({ enabled: true, zoneId: localZone() });
 });
 
-// Away from Windows nothing records desktop activity, and the card offered a
-// time zone and a switch that could never turn it on.
-it("says plainly where desktop activity cannot be recorded", async () => {
-  install({ GetActivityCollection: async () => ({ ...initial, supported: false }) });
+// Away from Windows nothing records desktop activity. Where nothing ever did,
+// there is nothing to say about it.
+it("leaves out what this system cannot record", async () => {
+  const read = vi.fn(async () => ({ ...initial, supported: false, recordCount: 0 }));
+  install({ GetActivityCollection: read });
+  const { container } = render(<ActivityCollectionSettings />);
+  await waitFor(() => expect(read).toHaveBeenCalled());
+  await waitFor(() => expect(container).toBeEmptyDOMElement());
+});
+
+it("says so where records came along from Windows", async () => {
+  install({
+    GetActivityCollection: async () => ({ ...initial, supported: false, recordCount: 6 }),
+  });
   render(<ActivityCollectionSettings />);
   await screen.findByText("ZeitBoard cannot record this on this system");
   expect(screen.queryByRole("checkbox")).toBeNull();

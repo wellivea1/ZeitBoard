@@ -17,7 +17,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"non24.app/core/civilfmt"
 	"non24.app/core/domain"
 	"non24.app/core/estimation"
@@ -31,8 +30,10 @@ import (
 	storage "non24.app/core/storage/sqlite"
 	"non24.app/desktop/internal/calendaraccounts"
 	"non24.app/desktop/internal/localagent"
+	"non24.app/desktop/internal/shell"
 	"non24.app/desktop/platform/autostart"
 	"non24.app/desktop/platform/tray"
+	"non24.app/server/local"
 )
 
 const (
@@ -44,7 +45,7 @@ const (
 	removeConfirm = "REMOVE"
 )
 
-var saveSleepDataDialog = runtime.SaveFileDialog
+var saveSleepDataDialog = shell.SaveFileDialog
 
 type App struct {
 	ctx               context.Context
@@ -84,14 +85,19 @@ type App struct {
 	configDir                string
 	calendarHTTPClient       calendarHTTPDoer
 	backendHTTPMu            sync.Mutex
-	backendHTTPClients       map[backendTrust]*http.Client
+	backendHTTPClients       map[string]*http.Client // by the server's certificate
 	backendSyncMu            sync.Mutex
 	backendConfigMu          sync.RWMutex
 	backendRunMu             sync.Mutex
 	backendRunCancel         context.CancelFunc
 	backendOutage            backendOutage
-	background               periodicWorker
-	calendarWriter           periodicWorker
+	// ownServerRunning is ZeitBoard's own server, started when first needed
+	// (ADR-0089).
+	ownServerMu      sync.Mutex
+	ownServerRunning *local.Server
+	lookedForServer  time.Time // guarded by backendSyncMu
+	background       periodicWorker
+	calendarWriter   periodicWorker
 	// calendarSubscriber refreshes subscribed calendars every hour, through
 	// calendarSubscriptionClient when one is set (ADR-0062).
 	calendarSubscriber         periodicWorker
@@ -110,11 +116,24 @@ type App struct {
 	// (ADR-0066).
 	chatGPTSignInMu     sync.Mutex
 	chatGPTSignInCancel context.CancelFunc
+	chatGPTSignInPage   string
 	// assistantMu guards the way to stop the message now being answered.
-	assistantMu        sync.Mutex
-	assistantStop      context.CancelFunc
-	sleepImportMu      sync.Mutex
-	sleepImportPending map[string]pendingSleepImportFile
+	assistantMu   sync.Mutex
+	assistantStop context.CancelFunc
+	// updateMu guards what is known of newer versions.
+	updateMu     sync.Mutex
+	updateLooker periodicWorker
+	// restart has ZeitBoard start again once it has ended.
+	restart atomic.Bool
+	// saidItGoesOn is that the person was told once, in this run, that closing
+	// the window did not end ZeitBoard. The window's lock guards it.
+	saidItGoesOn bool
+	// backupChosen is the backup its owner chose and has not opened yet.
+	backupMu     sync.Mutex
+	backupChosen *chosenBackup
+	// sleepFile is the file its owner is looking at before bringing it in.
+	sleepFileMu sync.Mutex
+	sleepFile   *pendingSleepFile
 	// accountActivityMu guards the export being previewed and the nights
 	// worked out from the kept activity (ADR-0059).
 	accountActivityMu      sync.Mutex
@@ -147,6 +166,10 @@ type App struct {
 	paceMu sync.Mutex
 	pace   PlanningPaceDTO
 
+	// setupMu guards how far the setup has come. setupState stands in for its
+	// file where there is no data folder.
+	setupMu    sync.Mutex
+	setupState *setupState
 	// noticesMu guards the notes the owner closed.
 	noticesMu       sync.Mutex
 	closedNotices   []string
@@ -393,7 +416,7 @@ func NewApp() *App {
 func newAppWithStore(store *storage.Store, storeErr error) *App {
 	return &App{
 		window:             newDesktopWindow(),
-		tray:               tray.New(),
+		tray:               tray.New(panelIcon),
 		store:              store,
 		storeErr:           storeErr,
 		calendarHTTPClient: newCalendarHTTPClient(),
@@ -432,6 +455,9 @@ func openDesktopStore() (*storage.Store, string, error) {
 	if err := ensurePrivateDir(dir); err != nil {
 		return nil, "", err
 	}
+	if err := finishRestore(dir); err != nil {
+		return nil, "", errors.New("The backup could not be put in place. Close other programs that may be using ZeitBoard's folder, then open ZeitBoard again.")
+	}
 	problem := ""
 	if err := applyStorageEncryption(dir, windowsFileCrypt{}); err != nil {
 		problem = err.Error()
@@ -444,6 +470,8 @@ func (a *App) startup(ctx context.Context) {
 	a.serviceMu.Lock()
 	defer a.serviceMu.Unlock()
 	if a.closing.Load() {
+		// An update asked us to quit before the toolkit could hear it.
+		a.leave(ctx)
 		return
 	}
 	a.ctx = ctx
@@ -453,6 +481,7 @@ func (a *App) startup(ctx context.Context) {
 	a.startDesktopBackground(ctx, desktopBackgroundInterval)
 	a.startCalendarWriter(ctx)
 	a.startCalendarSubscriptions(ctx)
+	a.startUpdateLooker(ctx)
 	a.startLocalAgent(ctx)
 	a.startDesktopTray(ctx)
 }
@@ -465,11 +494,12 @@ func (a *App) shutdown(ctx context.Context) {
 	a.powerLogReader.stop()
 	a.calendarWriter.stop()
 	a.calendarSubscriber.stop()
+	a.updateLooker.stop()
 	a.stopMedicationReminderService()
 	a.stopLocalAgent(ctx)
 	a.stopLocalAnalysis()
 	a.closeBackendHTTPClients()
-	a.clearPendingSleepImports()
+	a.stopOwnServer()
 	_ = a.tray.Stop()
 	a.stopActivityService(ctx)
 	if a.store != nil {
@@ -538,11 +568,10 @@ func (a *App) SaveSleepDataExport() (SleepDataExportSummaryDTO, error) {
 		Preview:          preview,
 		PreviewTruncated: truncated,
 	}
-	path, err := saveSleepDataDialog(a.applicationContext(), runtime.SaveDialogOptions{
-		Title:                "Export sleep data",
-		DefaultFilename:      payload.fileName,
-		CanCreateDirectories: true,
-		Filters: []runtime.FileFilter{{
+	path, err := saveSleepDataDialog(a.applicationContext(), shell.SaveDialogOptions{
+		Title:           "Export sleep data",
+		DefaultFilename: payload.fileName,
+		Filters: []shell.FileFilter{{
 			DisplayName: "JSON files (*.json)",
 			Pattern:     "*.json",
 		}},

@@ -31,10 +31,11 @@ func Open(path string) (*Store, error) {
 	}
 	db.SetMaxOpenConns(1)
 	store := &Store{db: db, path: path}
-	if err := store.initialize(context.Background()); err != nil {
+	if err := store.prepare(context.Background()); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
+	store.file().DropOldCopies(time.Now())
 	// Every recorded sleep is in this file. Restricting it after migration is
 	// deliberate: WAL mode creates the -wal and -shm companions on the first
 	// write, and they hold the same content as the database itself, so they
@@ -124,9 +125,6 @@ var localSchema = []string{
 	)`,
 	`CREATE INDEX IF NOT EXISTS idx_local_sleep_observations_start
 		ON local_sleep_observations(start_at)`,
-	`CREATE UNIQUE INDEX IF NOT EXISTS idx_local_sleep_import_source_record
-            ON local_sleep_observations(source_record_id)
-            WHERE acquisition_method = 'file_import' AND source_record_id <> ''`,
 	// One-tap logging parks an onset here between the two taps. It is an
 	// intent, not an observation: appending at the first tap would put a
 	// row in the append-only log whose end had not happened yet. At most
@@ -369,6 +367,16 @@ var localSchema = []string{
 		ON local_proposal_decisions(proposal_id, decided_at, decision_id)`,
 }
 
+func (s *Store) prepare(ctx context.Context) error {
+	if err := s.file().Ready(ctx); err != nil {
+		return err
+	}
+	if err := s.initialize(ctx); err != nil {
+		return err
+	}
+	return s.file().Done(ctx)
+}
+
 func (s *Store) initialize(ctx context.Context) error {
 	for _, statement := range localSchema {
 		if _, err := s.db.ExecContext(ctx, statement); err != nil {
@@ -383,6 +391,9 @@ func (s *Store) initialize(ctx context.Context) error {
 	// it fails then, as before the index, and the next opening tries again.
 	_, _ = s.db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_source_observations_algorithm
 		ON source_observations(source_id, json_extract(evidence_json, '$.algorithm'), observed_utc)`)
+	if err := s.initializeSleepFiles(ctx); err != nil {
+		return err
+	}
 	if err := s.initializeSleepAnalysis(ctx); err != nil {
 		return err
 	}
@@ -634,7 +645,12 @@ func (s *Store) DeleteAll(ctx context.Context) error {
 	return s.compactDeletedData(ctx)
 }
 
+// compactDeletedData follows everything that is deleted for good, so that it is
+// gone from the file too, and from the copies of it.
 func (s *Store) compactDeletedData(ctx context.Context) error {
+	if err := s.file().DropCopies(); err != nil {
+		return err
+	}
 	if _, err := s.db.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
 		return err
 	}

@@ -15,13 +15,13 @@ const sync = {
 } as BackendSyncStatus;
 
 describe("DataSourceStatusPanel", () => {
-  // Found in the running app: the row read "last Last synced Sep 27, 2:51 PM".
+  // Found in the running app: the row read "last Last in step Sep 27, 2:51 PM".
   it("says when sync last ran, once, as the app says times", () => {
     const { unmount } = render(<DataSourceStatusPanel syncStatus={sync} />);
-    expect(screen.getByText("Last synced today at 2:51 PM")).toBeVisible();
+    expect(screen.getByText("Last in step today at 2:51 PM")).toBeVisible();
     unmount();
     render(<DataSourceStatusPanel syncStatus={{ ...sync, lastSyncAt: undefined }} />);
-    expect(screen.getByText("Not synced yet")).toBeVisible();
+    expect(screen.getByText("Not in step yet")).toBeVisible();
   });
 
   it("counts sleep records only once it has read them", () => {
@@ -132,8 +132,13 @@ describe("DataSourceStatusPanel", () => {
     expect(row()).toHaveTextContent(`${reason} 6 records kept. See Settings.`);
     expect(row()).toHaveTextContent(/It has stopped$/);
 
+    // Where it was never possible, as on Linux, it is no source to list.
     rerender(<DataSourceStatusPanel activity={{ ...activity, supported: false }} />);
-    expect(row()).toHaveTextContent("This system cannot record it.");
+    expect(screen.queryByText("Desktop activity")).toBeNull();
+    rerender(
+      <DataSourceStatusPanel activity={{ ...activity, supported: false, recordCount: 6 }} />,
+    );
+    expect(row()).toHaveTextContent("This system cannot record it. 6 records kept.");
     expect(row()).toHaveTextContent("Not possible here");
 
     // Left on where it cannot run, as in a data folder brought from Windows: no

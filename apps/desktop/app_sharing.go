@@ -176,12 +176,16 @@ type backendCreatedShareProfileResponse struct {
 	Disclosure    string    `json:"disclosure"`
 }
 
+// sharingNeedsServer is said without a server that is always there: a link has
+// to open for someone else, somewhere else, while this computer is off.
+const sharingNeedsServer = "Share links need a ZeitBoard server that people can reach from outside your home. Connect one under Settings › Devices."
+
 // GetBackendShareLinks lists the links this instance holds.
 func (a *App) GetBackendShareLinks() (ShareLinksDTO, error) {
-	cfg, token, err := a.requireBackendSync()
+	cfg, token, err := a.requireStandingServer()
 	if err != nil {
 		return shareLinksUnavailable("off",
-			"Sharing runs on your own server. Connect it under Settings › Sync to make a link."), nil
+			sharingNeedsServer), nil
 	}
 	return a.fetchBackendShareLinks(a.applicationContext(), cfg, token), nil
 }
@@ -338,13 +342,13 @@ func shareAccessLabel(event string) string {
 // the instance keeps a hash so that a stolen database cannot yield working
 // links, which also means nothing can show the address a second time.
 func (a *App) CreateBackendShareLink(input CreateShareLinkInput) (CreatedShareLinkDTO, error) {
-	cfg, token, err := a.requireBackendSync()
+	cfg, token, err := a.requireStandingServer()
 	if err != nil {
 		return CreatedShareLinkDTO{
 			Status:  "error",
-			Message: "Sharing runs on your own server. Connect it under Settings › Sync first.",
+			Message: sharingNeedsServer,
 			Links: shareLinksUnavailable("off",
-				"Sharing runs on your own server. Connect it under Settings › Sync to make a link."),
+				sharingNeedsServer),
 		}, nil
 	}
 	if err := validateShareLinkInput(input); err != nil {
@@ -432,10 +436,10 @@ type backendSharePreviewResponse struct {
 // sees, without the link: the owner holds no link token after creation, and
 // checking a link is not a visit, so the instance records nothing.
 func (a *App) PreviewBackendShareLink(input ShareLinkActionInput) (ShareLinkPreviewDTO, error) {
-	cfg, token, err := a.requireBackendSync()
+	cfg, token, err := a.requireStandingServer()
 	if err != nil {
 		return ShareLinkPreviewDTO{Status: "off",
-			Message: "Sharing runs on your own server. Connect it under Settings › Sync to preview a link."}, nil
+			Message: sharingNeedsServer}, nil
 	}
 	profileID := strings.TrimSpace(input.ProfileID)
 	if profileID == "" {
@@ -466,10 +470,10 @@ func (a *App) PreviewBackendShareLink(input ShareLinkActionInput) (ShareLinkPrev
 // Before this, what a link shared was fixed when it was made, and sharing less
 // meant revoking it and sending a new one round.
 func (a *App) UpdateBackendShareLink(input ShareLinkGrantsInput) (ShareLinksDTO, error) {
-	cfg, token, err := a.requireBackendSync()
+	cfg, token, err := a.requireStandingServer()
 	if err != nil {
 		return shareLinksUnavailable("off",
-			"Sharing runs on your own server. Connect it under Settings › Sync to manage links."), nil
+			sharingNeedsServer), nil
 	}
 	ctx := a.applicationContext()
 	fail := func(message string) (ShareLinksDTO, error) {
@@ -519,10 +523,10 @@ func (a *App) EraseBackendShareLink(input ShareLinkActionInput) (ShareLinksDTO, 
 }
 
 func (a *App) shareLinkAction(profileID, action, _ string) (ShareLinksDTO, error) {
-	cfg, token, err := a.requireBackendSync()
+	cfg, token, err := a.requireStandingServer()
 	if err != nil {
 		return shareLinksUnavailable("off",
-			"Sharing runs on your own server. Connect it under Settings › Sync to manage links."), nil
+			sharingNeedsServer), nil
 	}
 	if strings.TrimSpace(profileID) == "" {
 		result := a.fetchBackendShareLinks(a.applicationContext(), cfg, token)

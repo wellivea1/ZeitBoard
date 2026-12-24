@@ -1,0 +1,126 @@
+name: Release
+
+# Makes a draft of a release from a tag, such as v0.1.0. Its files are those the
+# checks made and tried. Nobody but the project's owner sees a draft: they go
+# through docs/release-checks.md with its files, and then publish it.
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  version:
+    name: The tag is the version
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+
+      - name: Compare the two
+        run: |
+          number="$(sed -n 's/^const Number = "\(.*\)"$/\1/p' core/version/version.go)"
+          if [[ "$GITHUB_REF_NAME" != "v$number" ]]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, and core/version says $number. Change it with: zb version"
+            exit 1
+          fi
+
+  checks:
+    name: Checks
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  phone:
+    name: Signed phone app
+    needs: version
+    runs-on: ubuntu-latest
+    # Holds the signing key, and can ask the owner before it gives it away.
+    environment: release
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 # v5.2.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK and pinned packages
+        uses: android-actions/setup-android@40fd30fb8d7440372e1316f5d1809ec01dcd3699 # v4.0.1
+        with:
+          packages: "platforms;android-36.1 build-tools;36.1.0 platform-tools"
+
+      # Nothing of an earlier build goes into what is signed.
+      - name: Make and sign it
+        env:
+          KEYSTORE: ${{ secrets.ZEITBOARD_KEYSTORE_BASE64 }}
+          ZEITBOARD_KEYSTORE: ${{ runner.temp }}/zeitboard.keystore
+          ZEITBOARD_KEYSTORE_PASS: ${{ secrets.ZEITBOARD_KEYSTORE_PASS }}
+          ZEITBOARD_KEY_ALIAS: ${{ secrets.ZEITBOARD_KEY_ALIAS }}
+          ZEITBOARD_KEY_PASS: ${{ secrets.ZEITBOARD_KEY_PASS }}
+        run: |
+          if [[ -z "$KEYSTORE" ]]; then
+            echo "::error::The phone app cannot be released without its signing key. See docs/release-checks.md, section 3."
+            exit 1
+          fi
+          base64 --decode <<< "$KEYSTORE" > "$ZEITBOARD_KEYSTORE"
+          trap 'rm -f "$ZEITBOARD_KEYSTORE"' EXIT
+          (cd apps/android && bash ./gradlew --no-daemon assembleRelease)
+          mkdir -p dist
+          mv apps/android/app/build/outputs/apk/release/app-release.apk dist/ZeitBoard.apk
+          "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --print-certs dist/ZeitBoard.apk
+
+      - name: Hand it on
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ZeitBoard-Phone
+          path: dist/ZeitBoard.apk
+          retention-days: 14
+
+  draft:
+    name: Draft
+    needs: [checks, phone]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+
+      - name: Collect the files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: files
+          merge-multiple: true
+
+      - name: Write down their checksums
+        working-directory: files
+        run: sha256sum -- * | tee "$RUNNER_TEMP/SHA256SUMS" && mv "$RUNNER_TEMP/SHA256SUMS" .
+
+      # "gh attestation verify FILE --repo wellivea1/ZeitBoard" then says which
+      # commit a file was made from.
+      - name: Vouch for them
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: files/*
+
+      - name: Make the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+            --title "ZeitBoard ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md \
+            files/ZeitBoard-Setup.exe \
+            files/ZeitBoard-x86_64.AppImage \
+            files/ZeitBoard.apk \
+            files/zeitboardd-linux-x86_64 \
+            files/zeitboardd-linux-arm64 \
+            files/SHA256SUMS

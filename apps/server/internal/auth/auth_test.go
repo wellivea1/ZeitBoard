@@ -76,25 +76,3 @@ func TestOnlyABearerTokenIsTaken(t *testing.T) {
 		}
 	}
 }
-
-// The enrollment secret matches only itself, compared in constant time; an
-// empty secret matches nothing, not even another empty one.
-func TestTheEnrollmentSecretMatchesOnlyItself(t *testing.T) {
-	const secret = "synthetic-enrollment-secret"
-	for _, attempt := range []struct {
-		got, want string
-		matches   bool
-	}{
-		{secret, secret, true},
-		{"synthetic-enrollment-secreT", secret, false},
-		{secret + "-and-more", secret, false},
-		{secret[:9], secret, false},
-		{"", secret, false},
-		{secret, "", false},
-		{"", "", false},
-	} {
-		if auth.SecretMatches(attempt.got, attempt.want) != attempt.matches {
-			t.Errorf("%q against %q matched %v", attempt.got, attempt.want, !attempt.matches)
-		}
-	}
-}

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { TasksScreen } from "./TasksScreen";
 import { calendarDataChangedEvent } from "../data/calendar";
 
@@ -116,6 +116,9 @@ it("points conflicted tasks at their review and blocks edits or status changes",
 // Accepting or undoing a suggested time is a calendar change made elsewhere on
 // the page, and the task row says when the task is scheduled.
 it("shows an accepted time and follows it when a decision changes", async () => {
+  // At noon: after midnight, half past nine is no longer tonight.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 6, 14, 12) });
+  onTestFinished(() => void vi.useRealTimers());
   const start = new Date();
   start.setHours(21, 30, 0, 0);
   const end = new Date(start.getTime() + 20 * 60_000);

@@ -1,109 +1,64 @@
-// Package tlstrust is how a ZeitBoard client trusts the owner's own server
-// (ADR-0055): the system's roots, plus one certificate the owner chose (the
-// server's own certificate, or the authority that issued it). Verification is
-// never turned off by it; the server must still present a valid certificate
-// for the address the client was given.
+// Package tlstrust is how a ZeitBoard client knows the owner's own server again
+// (ADR-0090). A server makes its own certificate, and joining it by a code says
+// which one it is. From then on that one certificate is trusted, at whatever
+// address, and nothing else is. A server that the system already trusts, such as
+// one behind a name with a public certificate, is checked by its name as usual,
+// so its renewals keep working.
 package tlstrust
 
 import (
-	"crypto/sha256"
+	"bytes"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
-	"fmt"
 	"strings"
 )
 
-// MaxPEMBytes bounds a chosen certificate file. A chain of a few certificates
-// is a few kilobytes; anything far larger is not one.
-const MaxPEMBytes = 64 * 1024
+// maxPEMBytes bounds a kept certificate, which is one to two kilobytes.
+const maxPEMBytes = 16 * 1024
 
-const maxCertificates = 8
+// ErrOtherCertificate is a server that is not the one this device joined.
+var ErrOtherCertificate = errors.New("the server shows another certificate than the one this device joined")
 
-// Certificates reads the certificates in a PEM file. It refuses a file with
-// no certificate, with anything but certificates in it (a private key above
-// all), or with more than a short chain.
-func Certificates(data []byte) ([]*x509.Certificate, error) {
-	if len(data) > MaxPEMBytes {
-		return nil, errors.New("the certificate file is too large to be a certificate")
+// Leaf reads the one certificate a client keeps.
+func Leaf(certificatePEM string) (*x509.Certificate, error) {
+	if len(certificatePEM) > maxPEMBytes {
+		return nil, errors.New("the kept certificate is too large to be one")
 	}
-	var certificates []*x509.Certificate
-	rest := data
-	for {
-		var block *pem.Block
-		block, rest = pem.Decode(rest)
-		if block == nil {
-			break
-		}
-		if block.Type != "CERTIFICATE" {
-			return nil, fmt.Errorf("the file holds a %s, not only certificates", strings.ToLower(block.Type))
-		}
-		certificate, err := x509.ParseCertificate(block.Bytes)
-		if err != nil {
-			return nil, fmt.Errorf("a certificate in the file could not be read: %w", err)
-		}
-		certificates = append(certificates, certificate)
-		if len(certificates) > maxCertificates {
-			return nil, errors.New("the file holds more certificates than a server's chain")
-		}
+	block, rest := pem.Decode([]byte(certificatePEM))
+	if block == nil || block.Type != "CERTIFICATE" || strings.TrimSpace(string(rest)) != "" {
+		return nil, errors.New("the kept certificate cannot be read")
 	}
-	if len(certificates) == 0 {
-		return nil, errors.New("the file holds no PEM certificate")
-	}
-	if strings.TrimSpace(string(rest)) != "" {
-		return nil, errors.New("the file holds something other than PEM certificates")
-	}
-	return certificates, nil
+	return x509.ParseCertificate(block.Bytes)
 }
 
-// PEM reads a chosen certificate file, PEM or a single DER certificate as
-// Windows often saves them, and returns its certificates as PEM.
-func PEM(data []byte) (string, error) {
-	certificates, err := Certificates(data)
-	if err != nil {
-		der, derErr := x509.ParseCertificate(data)
-		if derErr != nil || len(data) > MaxPEMBytes {
-			return "", err
-		}
-		certificates = []*x509.Certificate{der}
-	}
-	var encoded strings.Builder
-	for _, certificate := range certificates {
-		encoded.Write(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certificate.Raw}))
-	}
-	return encoded.String(), nil
+// Encode is how a client keeps a certificate, given in DER.
+func Encode(certificate []byte) string {
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certificate}))
 }
 
-// Fingerprint is the SHA-256 of a certificate, as "AB:CD:…", the form servers
-// and certificate tools print.
-func Fingerprint(certificate *x509.Certificate) string {
-	sum := sha256.Sum256(certificate.Raw)
-	parts := make([]string, len(sum))
-	for i, b := range sum {
-		parts[i] = fmt.Sprintf("%02X", b)
-	}
-	return strings.Join(parts, ":")
-}
-
-// Config is a client TLS configuration that trusts the system's roots and,
-// when certificatePEM is not empty, the certificates in it as well.
+// Config is a client's TLS configuration: one exact certificate when it keeps
+// one, and the system's roots with the server's name when it keeps none.
 func Config(certificatePEM string) (*tls.Config, error) {
-	config := &tls.Config{MinVersion: tls.VersionTLS12}
 	if strings.TrimSpace(certificatePEM) == "" {
-		return config, nil
+		return &tls.Config{MinVersion: tls.VersionTLS12}, nil
 	}
-	certificates, err := Certificates([]byte(certificatePEM))
+	kept, err := Leaf(certificatePEM)
 	if err != nil {
 		return nil, err
 	}
-	pool, err := x509.SystemCertPool()
-	if err != nil || pool == nil {
-		pool = x509.NewCertPool()
-	}
-	for _, certificate := range certificates {
-		pool.AddCert(certificate)
-	}
-	config.RootCAs = pool
-	return config, nil
+	return &tls.Config{
+		MinVersion: tls.VersionTLS12,
+		// The usual check asks who vouches for a name. Nobody vouches for this
+		// certificate, and its address changes; the check below asks whether it
+		// is the very one, which is stricter, and runs on every connection.
+		InsecureSkipVerify: true, //nolint:gosec // VerifyConnection compares the whole certificate.
+		VerifyConnection: func(state tls.ConnectionState) error {
+			if len(state.PeerCertificates) == 0 || !bytes.Equal(state.PeerCertificates[0].Raw, kept.Raw) {
+				return ErrOtherCertificate
+			}
+			return nil
+		},
+	}, nil
 }

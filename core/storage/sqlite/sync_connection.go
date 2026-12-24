@@ -11,15 +11,23 @@ import (
 // SyncConnection is non-secret display/configuration state. The bearer token
 // lives in a separate column and is never part of this serializable value.
 type SyncConnection struct {
-	Enabled            bool   `json:"enabled"`
-	BackendURL         string `json:"backendUrl"`
-	DeviceID           string `json:"deviceId"`
-	InsecureSkipVerify bool   `json:"insecureSkipVerify,omitempty"`
-	// ServerCertificate is a certificate the owner chose for their server,
-	// as PEM, trusted beside the system's roots (ADR-0055). It is public.
+	Enabled bool `json:"enabled"`
+	// Here is a connection to the server inside this ZeitBoard (ADR-0089).
+	Here       bool   `json:"here,omitempty"`
+	BackendURL string `json:"backendUrl"`
+	DeviceID   string `json:"deviceId"`
+	// ServerID and ServerName are what the server calls itself: a random name
+	// to find it by when its address changes, and one for people.
+	ServerID   string `json:"serverId,omitempty"`
+	ServerName string `json:"serverName,omitempty"`
+	// ServerCertificate is the one certificate the server is known by, as PEM.
+	// Without one, it is known by its public name (ADR-0090).
 	ServerCertificate string    `json:"serverCertificate,omitempty"`
 	LastSyncAt        time.Time `json:"lastSyncAt,omitempty"`
 	LastError         string    `json:"lastError,omitempty"`
+	// Runs is what this computer runs, once that was chosen in ZeitBoard: the
+	// app with its own server, "both", or only the "app".
+	Runs string `json:"runs,omitempty"`
 }
 
 func (s *Store) initializeSyncConnection(ctx context.Context) error {
@@ -118,8 +126,10 @@ func (s *Store) UpdateSyncConnection(ctx context.Context, value SyncConnection) 
 		}
 		return s.compactDeletedData(ctx)
 	}
+	// The device id is made anew by every joining, so it names the connection
+	// even when the server's address changes.
 	result, err := s.db.ExecContext(ctx, `UPDATE local_sync_connection SET settings_json=? WHERE id=1 AND token<>''
-		AND json_extract(settings_json,'$.enabled')=1 AND json_extract(settings_json,'$.deviceId')=? AND json_extract(settings_json,'$.backendUrl')=?`, data, value.DeviceID, value.BackendURL)
+		AND json_extract(settings_json,'$.enabled')=1 AND json_extract(settings_json,'$.deviceId')=?`, data, value.DeviceID)
 	if err != nil {
 		return err
 	}

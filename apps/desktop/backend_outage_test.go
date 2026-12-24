@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"non24.app/core/pairing"
 )
 
 // Found reviewing finding #14, then walking the app: with the server's machine
@@ -35,7 +37,7 @@ func TestAServerThatIsOffIsNotWaitedOnAgain(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/devices" {
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(registerDeviceResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "outage-token"})
+			_ = json.NewEncoder(w).Encode(pairing.JoinResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "outage-token"})
 			return
 		}
 		mu.Lock()

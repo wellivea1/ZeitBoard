@@ -1,82 +1,106 @@
 package mcp
 
 import (
-	"encoding/pem"
+	"context"
+	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"non24.app/core/pairing"
+	"non24.app/core/platform/privatefile"
+	"non24.app/core/tlstrust"
 )
 
-// configure sets the connector's environment for one test.
-func configure(t *testing.T, backendURL, certificateFile string, skipVerify bool) Config {
+// joinable is a server that lets one device in, whatever its code.
+func joinable(t *testing.T) *httptest.Server {
 	t.Helper()
-	t.Setenv(EnvBackendURL, backendURL)
-	t.Setenv(EnvDeviceToken, "synthetic-device-token")
-	t.Setenv(EnvServerCertificateFile, certificateFile)
-	value := "false"
-	if skipVerify {
-		value = "true"
-	}
-	t.Setenv(EnvInsecureSkipVerify, value)
-	return LoadConfigFromEnv()
-}
-
-// The connector trusts the owner's server by its certificate, with
-// verification on, rather than by skipping it (ADR-0055).
-func TestTheConnectorTrustsTheServersOwnCertificate(t *testing.T) {
-	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	defer server.Close()
-	certificate := filepath.Join(t.TempDir(), "server.pem")
-	if err := os.WriteFile(certificate, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	trusting := configure(t, server.URL, certificate, false)
-	if !trusting.Configured {
-		t.Fatalf("not configured: %s", trusting.UnavailableReason)
-	}
-	response, err := trusting.HTTPClient().Get(server.URL)
-	if err != nil {
-		t.Fatalf("the server's own certificate was not trusted: %v", err)
-	}
-	response.Body.Close()
-
-	plain := configure(t, server.URL, "", false)
-	if _, err := plain.HTTPClient().Get(server.URL); err == nil {
-		t.Fatal("a self-signed server was trusted without its certificate")
-	}
-}
-
-func TestSkippingVerificationIsForLocalhostOnly(t *testing.T) {
-	if local := configure(t, "https://127.0.0.1:8765", "", true); !local.Configured {
-		t.Fatalf("localhost development was refused: %s", local.UnavailableReason)
-	}
-	remote := configure(t, "https://zeitboard.example.test", "", true)
-	if remote.Configured || !strings.Contains(remote.UnavailableReason, EnvServerCertificateFile) {
-		t.Fatalf("skipping verification for a remote server = %+v", remote)
-	}
-}
-
-func TestACertificateFileThatIsNotOneLeavesTheConnectorUnconfigured(t *testing.T) {
-	dir := t.TempDir()
-	notCertificate := filepath.Join(dir, "key.pem")
-	if err := os.WriteFile(notCertificate, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: []byte("synthetic")}), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	for name, path := range map[string]string{
-		"missing":   filepath.Join(dir, "missing.pem"),
-		"a key":     notCertificate,
-		"directory": dir,
-	} {
-		t.Run(name, func(t *testing.T) {
-			if cfg := configure(t, "https://zeitboard.example.test", path, false); cfg.Configured || cfg.UnavailableReason == "" {
-				t.Fatalf("configured from %s: %+v", name, cfg)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/devices" {
+			var asked pairing.JoinRequest
+			if err := json.NewDecoder(r.Body).Decode(&asked); err != nil || asked.Kind != pairing.KindConnector || !strings.HasPrefix(asked.Label, "Assistant connector") {
+				t.Errorf("joined as %+v, %v", asked, err)
 			}
-		})
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(pairing.JoinResponse{SchemaVersion: "v1", DeviceID: "device_1", Token: "synthetic-token", Server: pairing.ServerSelf{ID: "00112233aabbccdd", Name: "SHELF"}})
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer synthetic-token" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		_, _ = w.Write([]byte(`{"schema_version":"v1"}`))
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+func TestTheConnectorJoinsWithACodeAndKeepsItToItself(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "kept", "connection.json")
+	t.Setenv(EnvConnectionFile, path)
+	if cfg := LoadConfig(); cfg.Configured || !strings.Contains(cfg.UnavailableReason, "connect CODE") {
+		t.Fatalf("before joining it says %+v", cfg)
+	}
+	server := joinable(t)
+	code, err := pairing.New(server.Certificate().Raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Connect(t.Context(), code.Grouped(), server.Listener.Addr().String()); err != nil {
+		t.Fatal(err)
+	}
+	cfg := LoadConfig()
+	if !cfg.Configured || cfg.Connection.ServerName != "SHELF" || cfg.StartupMessage() != "ZeitBoard connector: connected to SHELF" {
+		t.Fatalf("after joining it says %+v", cfg)
+	}
+	if err := cfg.BackendClient().Available(t.Context()); err != nil {
+		t.Fatalf("the kept connection does not work: %v", err)
+	}
+	if access, err := privatefile.Describe(path); err != nil || !access.OwnerOnly {
+		t.Fatalf("the connection is open to others: %+v, %v", access, err)
+	}
+}
+
+func TestAConnectionThatIsNotOneGivesNoTools(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "connection.json")
+	t.Setenv(EnvConnectionFile, path)
+	for name, content := range map[string]string{
+		"damaged": "{", "empty": "{}", "without a token": `{"url":"https://192.168.1.24:47115"}`,
+		"plain http":              `{"url":"http://192.168.1.24:47115","token":"synthetic"}`,
+		"a key for a certificate": `{"url":"https://192.168.1.24:47115","token":"synthetic","certificate":"-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n"}`,
+	} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if cfg := LoadConfig(); cfg.Configured || cfg.UnavailableReason == "" {
+			t.Errorf("%s gave %+v", name, cfg)
+		}
+	}
+}
+
+// A router gives the server another address now and then. The connector looks
+// once, and asks the server it finds, not the old address again.
+func TestTheConnectorFollowsAServerThatMoved(t *testing.T) {
+	server := joinable(t)
+	config, err := tlstrust.Config(tlstrust.Encode(server.Certificate().Raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	looked := 0
+	client := &BackendClient{BaseURL: "https://127.0.0.1:1", Token: "synthetic-token", Client: &http.Client{Transport: &http.Transport{TLSClientConfig: config}},
+		Refind: func(context.Context) (string, error) { looked++; return server.URL, nil }}
+	for range 2 {
+		if err := client.Available(t.Context()); err != nil {
+			t.Fatalf("the moved server was not followed: %v", err)
+		}
+	}
+	client.BaseURL = "https://127.0.0.1:1"
+	client.Refind = func(context.Context) (string, error) { return "", errors.New("synthetic: nothing found") }
+	if err := client.Available(t.Context()); err == nil || looked != 1 {
+		t.Fatalf("looked %d times, and a server that is gone gave %v", looked, err)
 	}
 }

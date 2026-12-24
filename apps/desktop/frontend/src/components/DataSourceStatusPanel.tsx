@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import {
   activityState,
   activityStateLabels,
+  neverRecordedHere,
   type ActivityCollection,
   type ActivityState,
 } from "../data/activityCollection";
@@ -54,14 +55,14 @@ const syncStates: Record<
 
 function SyncRow({ status }: { status: BackendSyncStatus }) {
   const lastSync = status.lastSyncAt
-    ? `Last synced ${momentInSentence(new Date(status.lastSyncAt), new Date())}`
-    : "Not synced yet";
+    ? `Last in step ${momentInSentence(new Date(status.lastSyncAt), new Date())}`
+    : "Not in step yet";
   const shown = syncStates[status.status] ?? syncStates.off;
   return (
     <SourceRow
       icon="sources"
-      name="Server sync"
-      detail={status.enabled ? lastSync : <a href="#/settings/sync">Set up sync</a>}
+      name="Your phone and other computers"
+      detail={status.enabled ? lastSync : <a href="#/settings/devices">Connect one</a>}
       status={shown.label}
       state={shown.state}
     />
@@ -229,7 +230,9 @@ export function DataSourceStatusPanel({
         })}
         {syncStatus && <SyncRow status={syncStatus} />}
         {calendarSources !== undefined && <CalendarsRow sources={calendarSources} />}
-        {activity !== undefined && <ActivityRow status={activity} />}
+        {activity !== undefined && !neverRecordedHere(activity) && (
+          <ActivityRow status={activity} />
+        )}
       </div>
       <OverlapNote count={sleepSources?.overlapCount ?? 0} />
     </section>

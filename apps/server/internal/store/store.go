@@ -19,13 +19,13 @@ import (
 	"strings"
 	"time"
 
+	"non24.app/core/storage/format"
 	syncmodel "non24.app/server/internal/sync"
 
 	_ "modernc.org/sqlite"
 )
 
 var (
-	ErrDeviceNotFound       = errors.New("device not found")
 	ErrProposalNotFound     = errors.New("proposal not found")
 	ErrProposalNotPending   = errors.New("proposal is not pending")
 	ErrRecordConflict       = errors.New("record id already exists with different payload")
@@ -34,17 +34,15 @@ var (
 	ErrUsedApprovalToken    = errors.New("approval token already used")
 )
 
+// schemaVersion counts the ways the server's records have been kept. See
+// format.File.
+const schemaVersion = 1
+
 type Store struct {
 	db         *sql.DB
+	file       format.File
 	aead       cipher.AEAD
 	signingKey []byte
-}
-
-type Device struct {
-	ID        string     `json:"deviceId"`
-	Label     string     `json:"label"`
-	CreatedAt time.Time  `json:"createdAt"`
-	RevokedAt *time.Time `json:"revokedAt,omitempty"`
 }
 
 type ProposalStatus string
@@ -124,6 +122,9 @@ func Open(path string, dataKey []byte) (*Store, error) {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			return nil, fmt.Errorf("create data directory: %w", err)
 		}
+		if err := format.Private(path); err != nil {
+			return nil, fmt.Errorf("create database: %w", err)
+		}
 	}
 	block, err := aes.NewCipher(dataKey)
 	if err != nil {
@@ -139,11 +140,12 @@ func Open(path string, dataKey []byte) (*Store, error) {
 	}
 	db.SetMaxOpenConns(1)
 	signingSeed := sha256.Sum256(append([]byte("zeitboard-approval-token\x00"), dataKey...))
-	store := &Store{db: db, aead: aead, signingKey: signingSeed[:]}
+	store := &Store{db: db, aead: aead, signingKey: signingSeed[:], file: format.File{DB: db, Path: path, Version: schemaVersion}}
 	if err := store.Migrate(context.Background()); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
+	store.file.DropOldCopies(time.Now())
 	return store, nil
 }
 
@@ -151,16 +153,23 @@ func (s *Store) Close() error {
 	return s.db.Close()
 }
 
+// Migrate makes what is missing. Records that an older version kept are copied
+// first, and those of a newer one stay as they are.
 func (s *Store) Migrate(ctx context.Context) error {
+	// First, because another process may be writing: a code for a new device is
+	// made beside the running server.
+	if _, err := s.db.ExecContext(ctx, `PRAGMA busy_timeout = 5000`); err != nil {
+		return err
+	}
+	if err := s.file.Ready(ctx); err != nil {
+		return err
+	}
 	statements := []string{
 		`PRAGMA foreign_keys = ON`,
 		`PRAGMA journal_mode = WAL`,
-		`PRAGMA busy_timeout = 5000`,
 		`PRAGMA secure_delete = ON`,
-		`CREATE TABLE IF NOT EXISTS schema_migrations (
-			version INTEGER PRIMARY KEY,
-			applied_at TEXT NOT NULL
-		)`,
+		// Counted the formats before the file itself said its own.
+		`DROP TABLE IF EXISTS schema_migrations`,
 		`CREATE TABLE IF NOT EXISTS devices (
 			id TEXT PRIMARY KEY,
 			label TEXT NOT NULL,
@@ -312,97 +321,28 @@ func (s *Store) Migrate(ctx context.Context) error {
 			nonce BLOB NOT NULL,
 			ciphertext BLOB NOT NULL
 		)`,
+		// The codes that connect new devices, and what is known about a device
+		// beside its name (ADR-0090). See devices.go.
+		`CREATE TABLE IF NOT EXISTS pairings (
+			id TEXT PRIMARY KEY,
+			digest BLOB NOT NULL UNIQUE,
+			home_zone TEXT NOT NULL,
+			expires_at TEXT NOT NULL,
+			device_id TEXT NOT NULL DEFAULT ''
+		)`,
+		`CREATE TABLE IF NOT EXISTS device_details (
+			device_id TEXT PRIMARY KEY REFERENCES devices(id),
+			kind TEXT NOT NULL,
+			is_here INTEGER NOT NULL,
+			last_seen_at TEXT NOT NULL
+		)`,
 	}
 	for _, statement := range statements {
 		if _, err := s.db.ExecContext(ctx, statement); err != nil {
 			return fmt.Errorf("migrate server sqlite: %w", err)
 		}
 	}
-	_, err := s.db.ExecContext(ctx,
-		`INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(1, ?)`,
-		time.Now().UTC().Format(time.RFC3339Nano),
-	)
-	return err
-}
-
-func (s *Store) RegisterDevice(ctx context.Context, id, label string, tokenHash []byte, createdAt time.Time) error {
-	if id == "" || len(tokenHash) != sha256.Size {
-		return errors.New("device id and token hash are required")
-	}
-	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO devices(id, label, token_hash, created_at) VALUES(?, ?, ?, ?)`,
-		id, label, append([]byte(nil), tokenHash...), createdAt.UTC().Format(time.RFC3339Nano),
-	)
-	return err
-}
-
-func (s *Store) FindDeviceByTokenHash(ctx context.Context, tokenHash []byte) (Device, error) {
-	var device Device
-	var createdAt string
-	err := s.db.QueryRowContext(ctx,
-		`SELECT id, label, created_at FROM devices WHERE token_hash = ? AND revoked_at = ''`,
-		append([]byte(nil), tokenHash...),
-	).Scan(&device.ID, &device.Label, &createdAt)
-	if errors.Is(err, sql.ErrNoRows) {
-		return Device{}, ErrDeviceNotFound
-	}
-	if err != nil {
-		return Device{}, err
-	}
-	device.CreatedAt, err = time.Parse(time.RFC3339Nano, createdAt)
-	if err != nil {
-		return Device{}, err
-	}
-	return device, nil
-}
-
-func (s *Store) ListDevices(ctx context.Context) ([]Device, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, label, created_at, revoked_at FROM devices ORDER BY created_at`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var devices []Device
-	for rows.Next() {
-		var device Device
-		var createdAt, revokedAt string
-		if err := rows.Scan(&device.ID, &device.Label, &createdAt, &revokedAt); err != nil {
-			return nil, err
-		}
-		created, err := time.Parse(time.RFC3339Nano, createdAt)
-		if err != nil {
-			return nil, err
-		}
-		device.CreatedAt = created.UTC()
-		if revokedAt != "" {
-			parsed, err := time.Parse(time.RFC3339Nano, revokedAt)
-			if err != nil {
-				return nil, err
-			}
-			parsed = parsed.UTC()
-			device.RevokedAt = &parsed
-		}
-		devices = append(devices, device)
-	}
-	return devices, rows.Err()
-}
-
-func (s *Store) RevokeDevice(ctx context.Context, id string, revokedAt time.Time) error {
-	result, err := s.db.ExecContext(ctx,
-		`UPDATE devices SET revoked_at = ? WHERE id = ? AND revoked_at = ''`,
-		revokedAt.UTC().Format(time.RFC3339Nano), id,
-	)
-	if err != nil {
-		return err
-	}
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if affected == 0 {
-		return ErrDeviceNotFound
-	}
-	return nil
+	return s.file.Done(ctx)
 }
 
 func (s *Store) Append(ctx context.Context, deviceID string, records []syncmodel.PushRecord) (int64, int, error) {
@@ -668,7 +608,7 @@ func (s *Store) EraseSyncRecords(ctx context.Context, deviceID string, recordIDs
 		return 0, 0, 0, err
 	}
 	committed = true
-	return erased, tombstones, cursor, nil
+	return erased, tombstones, cursor, s.file.DropCopies()
 }
 
 // expandTaskErasureTargets turns one known task revision into a logical task

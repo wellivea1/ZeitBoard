@@ -6,13 +6,12 @@ import (
 	"errors"
 	"time"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
-
 	"non24.app/core/domain"
 	"non24.app/core/estimation"
 	"non24.app/core/freshness"
 	"non24.app/core/recompute"
 	storage "non24.app/core/storage/sqlite"
+	"non24.app/desktop/internal/shell"
 )
 
 // One worker owns both timer-driven refresh and cold/invalidated foreground reads.
@@ -89,7 +88,7 @@ func (a *App) announce(name string) {
 	ctx, ready := a.window.ctx, a.window.ready
 	a.window.mu.Unlock()
 	if ready && !a.closing.Load() {
-		runtime.EventsEmit(ctx, name)
+		shell.Announce(ctx, name)
 	}
 }
 

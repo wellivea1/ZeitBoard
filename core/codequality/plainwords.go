@@ -40,10 +40,9 @@ var internalWord = regexp.MustCompile(`(?i)\b(` + strings.Join([]string{
 	`cycle \d+`, `phase`, `bearer`, `null`, `undefined`,
 }, "|") + `)\b`)
 
-// knownPhrases use a listed word where the owner meets it: the secret their
-// own server prints is called that in its setup, and what an imported file
-// must hold is named as the file names it.
-var knownPhrases = []string{"enrollment secret", `"observations"`, `"principal"`}
+// knownPhrases use a listed word where the owner meets it: what an imported
+// file must hold is named as the file names it.
+var knownPhrases = []string{`"observations"`, `"principal"`}
 
 // InternalWord is the first internal word in text, or "".
 func InternalWord(text string) string {

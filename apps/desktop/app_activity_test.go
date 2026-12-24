@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"non24.app/core/domain"
 	"non24.app/core/ingest"
 	"non24.app/core/platform/activity"
 	storage "non24.app/core/storage/sqlite"
+	"non24.app/desktop/internal/shell"
 )
 
 type syntheticActivitySource struct{ samples atomic.Int32 }
@@ -101,7 +101,7 @@ func TestActivityConsentDurabilityRestartAndErasure(t *testing.T) {
 	previousDialog := saveActivityDataDialog
 	t.Cleanup(func() { saveActivityDataDialog = previousDialog })
 	exportPath := filepath.Join(t.TempDir(), "activity.json")
-	saveActivityDataDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) { return exportPath, nil }
+	saveActivityDataDialog = func(context.Context, shell.SaveDialogOptions) (string, error) { return exportPath, nil }
 	exported, err := app.SaveActivityDataExport()
 	if err != nil || !exported.Saved || exported.RecordCount != 4 {
 		t.Fatalf("export: %#v %v", exported, err)

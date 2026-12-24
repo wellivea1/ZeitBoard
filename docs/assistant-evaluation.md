@@ -8,7 +8,7 @@ Everything is done as a made-up person. No record of the owner's is read or sent
 
 ## What it needs
 
-- A ChatGPT Plus or Pro account, and its owner, for one sign-in. Any other provider the server can
+- A ChatGPT account on a plan that includes it, and its owner, for one sign-in. Any other provider the server can
   be set to works too, without the sign-in.
 - A throwaway server and a throwaway desktop profile on this computer.
 - About 80 questions of the plan's usage for a whole run, each about 4,000 tokens, and about 15 more
@@ -50,7 +50,7 @@ year, a home in Tokyo, and a week with 61 tasks and about 70 events.
 ```sh
 cd apps/desktop
 go test -tags evaluation -run TestAssistant -timeout 90m . -args \
-  -server https://localhost:8443 -secret-file enroll.txt -out results
+  -server https://localhost:47115 -code "K7QM 2XPD 9RTA VHC4" -out results
 ```
 
 `-only "Finding times"` asks one area, one situation or one question by name, `-share 2/4` the second
@@ -71,7 +71,7 @@ the window.
 
 ## 3. Models and levels
 
-The same questions compare models, and how hard one thinks. Choose the pair in Settings › Sync, then:
+The same questions compare models, and how hard one thinks. Choose the pair in Settings › Assistant, then:
 
 ```sh
   -only "^(draw a clock|show the week|…)$"

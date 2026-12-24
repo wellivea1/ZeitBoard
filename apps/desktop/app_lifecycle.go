@@ -8,12 +8,12 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 
-	"github.com/wailsapp/wails/v2/pkg/options"
-	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 	"non24.app/desktop/platform/autostart"
+	"non24.app/desktop/platform/program"
 	"non24.app/desktop/platform/tray"
 )
 
@@ -27,8 +27,15 @@ type desktopWindow struct {
 	trayAvailable   bool
 	startHidden     bool
 	showPending     bool
-	actions         windowActions
+	// reopens is a system where opening ZeitBoard again brings a hidden window
+	// back without the icon beside the clock: from the applications menu on
+	// Linux, whose usual desktop shows no such icons.
+	reopens bool
+	actions windowActions
 }
+
+// canHide says whether a hidden window can be brought back.
+func (w *desktopWindow) canHide() bool { return w.trayAvailable || w.reopens }
 
 type windowActions struct {
 	show func(context.Context)
@@ -36,12 +43,10 @@ type windowActions struct {
 	quit func(context.Context)
 }
 
+// newDesktopWindow has nothing to show or hide until main gives it the window.
 func newDesktopWindow() desktopWindow {
-	return desktopWindow{actions: windowActions{
-		show: func(ctx context.Context) { wailsruntime.WindowUnminimise(ctx); wailsruntime.WindowShow(ctx) },
-		hide: wailsruntime.WindowHide,
-		quit: wailsruntime.Quit,
-	}}
+	nothing := func(context.Context) {}
+	return desktopWindow{reopens: runtime.GOOS == "linux", actions: windowActions{show: nothing, hide: nothing, quit: nothing}}
 }
 
 func launchedInBackground(args []string) bool {
@@ -64,7 +69,7 @@ func desktopInstanceID(dir string) string {
 func (a *App) onDomReady(ctx context.Context) {
 	a.window.mu.Lock()
 	a.window.ctx, a.window.ready = ctx, true
-	show := a.window.showPending || (a.window.startHidden && a.window.trayInitialized && !a.window.trayAvailable)
+	show := a.window.showPending || (a.window.startHidden && a.window.trayInitialized && !a.window.canHide())
 	a.window.showPending = false
 	a.window.mu.Unlock()
 	if show {
@@ -88,9 +93,9 @@ func (a *App) setTrayAvailable(available bool) {
 	a.window.mu.Lock()
 	changed := !a.window.trayInitialized || a.window.trayAvailable != available
 	a.window.trayInitialized, a.window.trayAvailable = true, available
-	ctx, ready := a.window.ctx, a.window.ready
+	ctx, stranded := a.window.ctx, a.window.ready && !a.window.canHide()
 	a.window.mu.Unlock()
-	if changed && !available && ready && !a.closing.Load() {
+	if changed && stranded && !a.closing.Load() {
 		a.window.actions.show(ctx)
 	}
 }
@@ -98,15 +103,23 @@ func (a *App) setTrayAvailable(available bool) {
 func (a *App) startDesktopTray(ctx context.Context) {
 	err := a.tray.Start(tray.Callbacks{
 		Show:                a.showDesktopWindow,
-		Quit:                func() { a.closing.Store(true); a.window.actions.quit(ctx) },
+		Quit:                func() { a.leave(ctx) },
 		AvailabilityChanged: a.setTrayAvailable,
 	})
 	if err != nil {
 		a.setTrayAvailable(false)
-		a.setMedicationReminderError("Windows is not showing ZeitBoard's notifications, so reminders will not appear.")
+		a.setMedicationReminderError(systemName() + " is not showing ZeitBoard's notifications, so reminders will not appear.")
 	} else {
 		a.startMedicationReminderService(ctx)
 	}
+}
+
+// leave ends ZeitBoard. The toolkit's quit returns only once shutdown has, and
+// shutdown waits for the icon's own thread, which is often the one asking. So
+// nobody who asks waits for it.
+func (a *App) leave(ctx context.Context) {
+	a.closing.Store(true)
+	go a.window.actions.quit(ctx)
 }
 
 func (a *App) beforeClose(ctx context.Context) bool {
@@ -114,10 +127,15 @@ func (a *App) beforeClose(ctx context.Context) bool {
 		return false
 	}
 	a.window.mu.Lock()
-	canHide := a.window.ready && a.window.trayAvailable
+	canHide, unseen := a.window.ready && a.window.canHide(), !a.window.trayAvailable && !a.saidItGoesOn
+	a.saidItGoesOn = a.saidItGoesOn || unseen
 	a.window.mu.Unlock()
 	if canHide {
 		a.window.actions.hide(ctx)
+		if unseen {
+			// Nothing on the screen shows it any more.
+			_ = a.tray.Notify("ZeitBoard is still running", "It goes on for your phone and for reminders. Open it again to see it, or quit it in Settings.")
+		}
 		return true
 	}
 	a.closing.Store(true)
@@ -126,7 +144,7 @@ func (a *App) beforeClose(ctx context.Context) bool {
 
 func (a *App) HideWindow() error {
 	a.window.mu.Lock()
-	ctx, canHide := a.window.ctx, a.window.ready && a.window.trayAvailable
+	ctx, canHide := a.window.ctx, a.window.ready && a.window.canHide()
 	a.window.mu.Unlock()
 	if !canHide {
 		return errors.New("ZeitBoard could not put its icon beside the clock. Keep the window open, or quit ZeitBoard.")
@@ -140,13 +158,25 @@ func (a *App) QuitApp() {
 	ctx, ready := a.window.ctx, a.window.ready
 	a.window.mu.Unlock()
 	if ready {
-		a.closing.Store(true)
-		a.window.actions.quit(ctx)
+		a.leave(ctx)
 	}
 }
 
-func (a *App) onSecondInstance(data options.SecondInstanceData) {
-	if !launchedInBackground(data.Args) {
+// onSecondInstance hears of another start, and of the setup file asking this one
+// to end.
+func (a *App) onSecondInstance(args []string) {
+	switch {
+	case slices.Contains(args, quitFlag):
+		// The single-instance listener starts before the window and its
+		// actions exist. Let startup handle a quit that arrives that early.
+		a.serviceMu.Lock()
+		defer a.serviceMu.Unlock()
+		if a.ctx == nil {
+			a.closing.Store(true)
+			return
+		}
+		a.leave(a.ctx)
+	case !launchedInBackground(args):
 		a.showDesktopWindow()
 	}
 }
@@ -162,6 +192,8 @@ type StartupSettingsDTO struct {
 	MatchesCurrent bool `json:"matchesCurrent"`
 	StartHidden    bool `json:"startHidden"`
 	TrayAvailable  bool `json:"trayAvailable"`
+	// GoesOn is that closing the window leaves ZeitBoard running.
+	GoesOn bool `json:"goesOn"`
 	// Message says why it is not available, when it is not.
 	Message string `json:"message"`
 }
@@ -173,17 +205,17 @@ func (a *App) startupControllerLocked() (autostart.Controller, error) {
 	if strings.TrimSpace(os.Getenv("ZEITBOARD_DATA_DIR")) != "" {
 		return nil, errors.New("Not offered while ZeitBoard uses a separate data folder.")
 	}
-	executable, err := os.Executable()
+	path, err := program.Path()
 	if err != nil {
 		return nil, errors.New("ZeitBoard could not find its own program file.")
 	}
-	a.startupControl = autostart.New(executable)
+	a.startupControl = autostart.New(path)
 	return a.startupControl, nil
 }
 
 func (a *App) startupSettingsLocked() (StartupSettingsDTO, error) {
 	a.window.mu.Lock()
-	result := StartupSettingsDTO{TrayAvailable: a.window.trayAvailable}
+	result := StartupSettingsDTO{TrayAvailable: a.window.trayAvailable, GoesOn: a.window.canHide()}
 	a.window.mu.Unlock()
 	controller, err := a.startupControllerLocked()
 	if err != nil {
@@ -192,7 +224,7 @@ func (a *App) startupSettingsLocked() (StartupSettingsDTO, error) {
 	}
 	registration, err := controller.Read()
 	if err != nil {
-		return result, errors.New("Windows did not say whether ZeitBoard starts when you sign in.")
+		return result, errors.New(systemName() + " did not say whether ZeitBoard starts when you sign in.")
 	}
 	result.Available, result.Registered, result.MatchesCurrent, result.StartHidden = registration.Available, registration.Registered, registration.MatchesCurrent, registration.StartHidden
 	if !result.Available {
@@ -202,15 +234,25 @@ func (a *App) startupSettingsLocked() (StartupSettingsDTO, error) {
 }
 
 // noLoginStartup says what starts ZeitBoard at sign-in where it cannot register
-// itself: Windows is the only system it does that on.
+// itself.
 func noLoginStartup(goos string) string {
+	if goos == "darwin" {
+		return "ZeitBoard does not add itself to a Mac's login items. To open it when you sign in, add it in System Settings › General › Login Items."
+	}
+	return "ZeitBoard cannot start by itself on this computer."
+}
+
+// systemName is what a sentence calls the system that does something, or did not.
+func systemName() string { return systemNameOf(runtime.GOOS) }
+
+func systemNameOf(goos string) string {
 	switch goos {
 	case "windows":
-		return "ZeitBoard cannot start by itself on this computer."
+		return "Windows"
 	case "darwin":
-		return "ZeitBoard does not add itself to a Mac's login items. To open it when you sign in, add it in System Settings › General › Login Items."
+		return "Your Mac"
 	default:
-		return "ZeitBoard does not start itself when you sign in here. Your desktop's startup applications can start it."
+		return "Your desktop"
 	}
 }
 

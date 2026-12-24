@@ -1,0 +1,639 @@
+/* Setting ZeitBoard up: rows down the page, one of them open, and the nights
+   beside them as they come in. */
+.setup-page {
+  container-type: inline-size;
+}
+
+.setup-page > header {
+  margin-bottom: 6px;
+  padding-bottom: 8px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 34px;
+  border-bottom: 1px solid var(--ink);
+}
+
+.setup-page > header h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+
+.setup-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 372px;
+  align-items: start;
+  gap: 0 72px;
+}
+
+.setup-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setup-row {
+  padding: 8px 0 9px;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1px 14px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.setup-row[data-open] {
+  padding-bottom: 20px;
+}
+
+.setup-mark {
+  grid-row: 1 / span 2;
+  display: flex;
+  justify-content: center;
+  color: var(--muted);
+  font-family: var(--font-serif);
+  font-size: 17px;
+  font-style: italic;
+  line-height: 22px;
+}
+
+.setup-mark svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.8;
+}
+
+.setup-row > h2 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 22px;
+}
+
+.setup-row > h2:focus {
+  outline: none;
+}
+
+.setup-row > h2:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--sage));
+  outline-offset: 3px;
+}
+
+.setup-row > .row-words {
+  grid-area: 1 / 3 / span 2;
+}
+
+.setup-row[data-open] > :is(.row-words, .setup-mark) {
+  grid-row: 1;
+}
+
+.setup-row > p {
+  grid-column: 2;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--type-label);
+  line-height: 19px;
+  overflow-wrap: anywhere;
+}
+
+.setup-body {
+  grid-column: 2 / -1;
+  min-width: 0;
+  padding-top: 4px;
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+.setup-body > * {
+  max-width: 100%;
+}
+
+.setup-body > :is(p, .setup-assistant > p),
+.already-use p {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+.setup-body small,
+.setup-figure small {
+  color: var(--muted);
+  font-size: var(--type-label);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.setup-body .section-kicker {
+  margin: 0;
+}
+
+.setup-actions {
+  padding-top: 5px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+}
+
+:is(.setup-assistant, .setup-calendar, .setup-computer) {
+  width: 100%;
+  display: grid;
+  gap: 12px;
+}
+
+.setup-assistant > p {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+.setup-assistant .setting-disclosure {
+  grid-template-columns: 116px minmax(0, 1fr);
+  padding: 12px 0 14px;
+  border-top: 1px solid var(--divider);
+}
+
+.setup-assistant .setting-disclosure dd {
+  color: var(--muted);
+}
+
+/* Where the calendar is, and the way to its address. */
+.setup-choices {
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  border: 0;
+}
+
+.setup-choices label {
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: var(--type-body);
+}
+
+.setup-choices label:has(:checked) {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.setup-choices input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.setup-steps {
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  counter-reset: step;
+  list-style: none;
+}
+
+.setup-steps li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, auto) auto;
+  justify-content: start;
+  align-items: baseline;
+  gap: 0 10px;
+  font-family: var(--font-serif);
+  font-size: 16px;
+  line-height: 1.45;
+  counter-increment: step;
+}
+
+.setup-steps li::before {
+  content: counter(step);
+  color: var(--muted);
+  font-style: italic;
+}
+
+.setup-steps li:only-child {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.setup-steps li:only-child::before {
+  content: none;
+}
+
+.setup-address {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px 10px;
+}
+
+.setup-address :is(label, small) {
+  grid-column: 1 / -1;
+}
+
+.setup-address label,
+.file-choice label {
+  color: var(--muted);
+  font-size: var(--type-micro);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.setup-address input {
+  width: 100%;
+}
+
+/* The nights as they come in. */
+.setup-columns > aside {
+  padding-top: 16px;
+  display: grid;
+  gap: 26px;
+}
+
+.setup-figure {
+  min-width: 0;
+  margin: 0;
+  display: grid;
+  gap: 14px;
+}
+
+.setup-figure > figcaption {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-family: var(--font-serif);
+  font-size: 17px;
+}
+
+.setup-figure .nights-tally {
+  margin: 0;
+}
+
+.setup-record {
+  display: grid;
+  gap: 8px;
+}
+
+.setup-record .section-kicker {
+  margin: 0;
+}
+
+.nights-raster {
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr);
+  gap: 6px 0;
+}
+
+.nights-raster-hours {
+  grid-column: 2;
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.nights-raster-dates {
+  position: relative;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 9px;
+}
+
+.nights-raster-dates span {
+  position: absolute;
+  left: 0;
+  white-space: nowrap;
+}
+
+.nights-raster svg {
+  width: 100%;
+  display: block;
+}
+
+.nights-raster .is-day {
+  fill: var(--panel-alt);
+}
+
+.nights-raster .is-recorded {
+  fill: var(--sleep-recorded);
+}
+
+.nights-raster .is-forecast {
+  fill: var(--sleep-forecast);
+}
+
+/* For someone who has a ZeitBoard elsewhere. */
+.already-use {
+  padding-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 34px 72px;
+}
+
+.already-use section {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 12px;
+}
+
+.already-use small {
+  color: var(--muted);
+  font-size: var(--type-label);
+  line-height: 1.45;
+}
+
+.restore-backup {
+  width: 100%;
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+.restore-backup > p:not(.form-error) {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 16px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.restore-backup input {
+  width: 290px;
+  max-width: 100%;
+}
+
+.already-use h2 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 20px;
+  font-weight: 500;
+}
+
+/* A file of nights: where it is dropped, what is in it, and what it has to be
+   told. */
+.file-drop {
+  width: 100%;
+  padding: 19px 22px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  background: var(--paper);
+  border: 1px dashed var(--subtle);
+}
+
+.file-drop.file-drop-target-active {
+  background: var(--sage-soft);
+  border-style: solid;
+  border-color: var(--ink);
+}
+
+.file-drop p {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 17px;
+  line-height: 24px;
+}
+
+.night-sources {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.night-sources li {
+  padding: 9px 0 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1px 20px;
+  border-top: 1px solid var(--divider);
+}
+
+.night-sources strong {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.night-sources small {
+  grid-column: 1;
+  color: var(--muted);
+  font-size: var(--type-label);
+  line-height: 1.45;
+}
+
+.night-sources .row-words {
+  grid-area: 1 / 2 / span 2;
+}
+
+.night-source-ask {
+  grid-column: 1 / -1;
+  padding-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  font-size: var(--type-label);
+}
+
+.night-source-ask > span {
+  flex: 1 1 320px;
+}
+
+.file-found,
+.type-nights {
+  width: 100%;
+  display: grid;
+  gap: 14px;
+}
+
+.file-found .settings-more {
+  margin: 0;
+}
+
+.file-found header {
+  display: grid;
+  gap: 3px;
+}
+
+.file-found h3 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.file-found header small {
+  color: var(--muted);
+  font-size: var(--type-label);
+}
+
+.file-counts {
+  margin: 0;
+  padding: 12px 0 13px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 20px;
+  border-block: 1px solid var(--divider);
+}
+
+.file-counts div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+}
+
+.file-counts dt {
+  color: var(--muted);
+  font-size: var(--type-label);
+}
+
+.file-counts dd {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 30px;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.file-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 16px;
+}
+
+.file-choice {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+
+.file-choice select {
+  max-width: 260px;
+}
+
+.file-zone {
+  display: grid;
+  gap: 8px;
+}
+
+.file-zone > p {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 17px;
+  line-height: 24px;
+}
+
+.file-zone .row-words {
+  padding-bottom: 5px;
+}
+
+.file-lines {
+  overflow-x: auto;
+}
+
+:is(.file-lines, .type-nights) table {
+  border-collapse: collapse;
+  font-size: var(--type-label);
+}
+
+.file-lines table {
+  width: 100%;
+}
+
+:is(.file-lines, .type-nights) :is(th, td) {
+  padding: 5px 16px 5px 0;
+  text-align: left;
+}
+
+.file-lines :is(th, td) {
+  color: var(--muted);
+  font-weight: 400;
+  border-bottom: 1px solid var(--divider);
+  overflow-wrap: anywhere;
+}
+
+.file-lines th {
+  border-bottom-color: var(--ink);
+}
+
+.file-lines :is([data-used], :last-child) {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.file-lines td[data-unread] {
+  color: var(--danger-text);
+}
+
+.type-nights th {
+  color: var(--muted);
+  font-size: var(--type-micro);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.type-nights td {
+  padding-block: 3px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.file-unread {
+  max-height: 220px;
+  margin: 8px 0 0;
+  padding: 0 0 0 18px;
+  overflow-y: auto;
+  color: var(--muted);
+  font-size: var(--type-label);
+  line-height: 1.5;
+}
+
+.file-found-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+}
+
+@container (max-width: 860px) {
+  .setup-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .file-counts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .night-sources li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .night-sources .row-words {
+    grid-area: auto;
+  }
+}

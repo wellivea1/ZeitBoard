@@ -118,6 +118,30 @@ func ParseICS(data []byte, options ParseOptions) (EventSet, error) {
 	}, nil
 }
 
+const maxNameLength = 80
+
+// NameIn is the name a calendar gives itself, which Google, Outlook and iCloud
+// all write, or nothing.
+func NameIn(data []byte) string {
+	lines, err := unfoldContentLines(string(data))
+	if err != nil {
+		return ""
+	}
+	for _, line := range lines {
+		if line.name == "BEGIN" && line.value != "VCALENDAR" {
+			return "" // It comes before the first event, or not at all.
+		}
+		if line.name == "X-WR-CALNAME" || line.name == "NAME" {
+			name, err := decodeText(line.value)
+			if name = strings.TrimSpace(name); err != nil || len([]rune(name)) > maxNameLength {
+				return ""
+			}
+			return name
+		}
+	}
+	return ""
+}
+
 func unfoldContentLines(document string) ([]contentLine, error) {
 	document = strings.TrimPrefix(document, "\ufeff")
 	document = strings.ReplaceAll(document, "\r\n", "\n")

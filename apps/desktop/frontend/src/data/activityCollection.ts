@@ -23,6 +23,10 @@ export interface ActivityCollection {
 
 export type ActivityState = "unavailable" | "off" | "stopped" | "running";
 
+/** Where nothing can record it, and nothing ever did, there is nothing to say of it. */
+export const neverRecordedHere = (status: ActivityCollection | null | undefined): boolean =>
+  !!status && !status.supported && !status.enabled && status.recordCount === 0;
+
 /**
  * What desktop activity is doing, in one word for every screen that says it:
  * unavailable where its status cannot be read or the system cannot record it,

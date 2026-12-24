@@ -82,10 +82,10 @@ class SleepReviewTest {
     @Test fun `re-enrollment cannot save the old server review to the new queue`() = runTest {
         val client = FakeClient().apply { reviewResponse = Result.success(sleepReviewFixture()) }
         val outbox = FakeOutbox()
-        val repository = BackendSyncRepository(outbox, FakeConfigStore(SyncConfig("https://first.test", "token", "UTC", "synthetic-scope")), client, replica = FakeReplica())
+        val repository = BackendSyncRepository(outbox, FakeConfigStore(SyncConfig("https://first.test", "token", "UTC", "synthetic-scope")), client, replica = FakeReplica(), search = FakeSearch())
         repository.loadSleepReview("obs_review").getOrThrow()
         val review = requireNotNull(repository.sleepReview.value.context)
-        repository.enroll("https://second.test", "synthetic-secret", "UTC", "Synthetic phone").getOrThrow()
+        repository.connect(codeAt("second.test"), "Synthetic phone").getOrThrow()
         assertNull(repository.sleepReview.value.context)
         assertTrue(repository.saveSleepReview(review, review.effective.start, review.effective.end, "principal", false).isFailure)
         assertEquals(0, outbox.pendingCount())

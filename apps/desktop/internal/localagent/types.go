@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"non24.app/core/agentactions"
+	"non24.app/core/version"
 )
 
 const (
@@ -42,7 +43,7 @@ func safeToolError(err error) string {
 
 // Version is the connector's version, as it reports itself and as the Claude
 // Desktop extension carries it. It follows the product's version.
-const Version = "0.1.0"
+const Version = version.Number
 
 type ToolDefinition struct {
 	Name        string         `json:"name"`

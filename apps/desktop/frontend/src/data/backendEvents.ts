@@ -6,6 +6,7 @@ import { calendarWriteBackChangedEvent } from "./calendarWriteBack";
 import { medicationDataChangedEvent } from "./medications";
 import { rhythmMarkersChangedEvent } from "./rhythmMarkers";
 import { sleepDataChangedEvent } from "./sleepDataEvents";
+import { updateChangedEvent } from "./updates";
 
 // The backend announces changes it made on its own: a finished analysis, a
 // sync that downloaded or erased records, something an agent proposed,
@@ -17,6 +18,7 @@ const announcements: Record<string, readonly string[]> = {
   "zeitboard:agent-proposed": [agentProposalsChangedEvent],
   "zeitboard:calendar-writes": [calendarWriteBackChangedEvent],
   "zeitboard:calendar-refreshed": [calendarDataChangedEvent],
+  "zeitboard:update-found": [updateChangedEvent],
   // A choice made on the owner's phone is now in use here (ADR-0074).
   "zeitboard:settings-followed": [statusChangedEvent, clockChangedEvent],
   "zeitboard:sync-applied": [

@@ -53,9 +53,12 @@ describe("ClockSettings", () => {
     expect(screen.getByRole("option", { name: "24-hour, 15:40" })).toBeInTheDocument();
   });
 
-  // Away from Windows there is no regional format to follow, and the first
-  // choice offered to follow Windows anyway.
-  it.each(["macos", "linux"])("names ZeitBoard's own default on %s", async (platform) => {
+  // Where there is no regional format to follow, the first choice offered to
+  // follow Windows anyway.
+  it.each([
+    ["darwin", "ZeitBoard's default, 3:40 PM"],
+    ["linux", "As your desktop does, 3:40 PM"],
+  ])("names what is followed on %s", async (platform, shown) => {
     install({
       GetClockSetting: async () => ({
         preference: "system",
@@ -67,9 +70,7 @@ describe("ClockSettings", () => {
       }),
     });
     render(<ClockSettings />);
-    expect(await screen.findByLabelText("Clock")).toHaveDisplayValue(
-      "ZeitBoard's default, 3:40 PM",
-    );
+    expect(await screen.findByLabelText("Clock")).toHaveDisplayValue(shown);
     expect(screen.queryByText(/Windows/)).toBeNull();
   });
 

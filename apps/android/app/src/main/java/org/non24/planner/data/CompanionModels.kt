@@ -37,6 +37,8 @@ data class CompanionProjection(
     val wakingUntil: Instant? = null,
     /** What the owner should know about this forecast, in the server's words, shown as it is. */
     val note: String? = null,
+    /** The ZeitBoard on the computer that answered. */
+    val computerVersion: String = "",
 ) {
     fun isCurrentSnapshot(now: Instant): Boolean = now.isBefore(validUntil) && !generatedAt.isAfter(now.plusSeconds(60))
     fun estimate(now: Instant): EstimateSnapshot? {
@@ -224,7 +226,7 @@ internal fun parseSyncedTask(recordId: String, payload: JsonObject): SyncedTask 
 }
 
 internal fun parseCompanion(json: JsonObject): CompanionProjection {
-    json.exactKeys(setOf("schema_version", "source_cursor", "generated_at", "valid_until", "algorithm_version", "provenance",
+    json.exactKeys(setOf("schema_version", "source_cursor", "generated_at", "valid_until", "algorithm_version", "server_version", "provenance",
         "status", "freshness", "forecasts", "sleep", "contains_synthetic_data"), setOf("refusal", "confidence", "waking_until", "note"))
     require(json.string("schema_version") == "v2" && json.string("provenance") == "self_hosted_synced_sleep")
     val generated = json.instant("generated_at")
@@ -290,5 +292,16 @@ internal fun parseCompanion(json: JsonObject): CompanionProjection {
         json.getValue("contains_synthetic_data").jsonPrimitive.boolean,
         wakingUntil,
         note,
+        json.boundedString("server_version", 32).also { require(versionParts(it) != null) },
     )
+}
+
+private fun versionParts(version: String): List<Int>? =
+    version.split('.').map { it.toIntOrNull() ?: return null }.takeIf { it.size == 3 && it.all { part -> part >= 0 } }
+
+/** Whether one version of ZeitBoard comes after another. What is no version comes after none. */
+internal fun newerVersion(one: String, other: String): Boolean {
+    val first = versionParts(one) ?: return false
+    val second = versionParts(other) ?: return false
+    return first.zip(second).firstOrNull { (a, b) -> a != b }?.let { (a, b) -> a > b } ?: false
 }

@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"non24.app/core/ingest"
 	"non24.app/core/platform/activity"
 	storage "non24.app/core/storage/sqlite"
+	"non24.app/desktop/internal/shell"
 )
 
 type ActivityCollectionInput struct {
@@ -34,7 +34,7 @@ type ActivityExportDTO struct {
 	Saved       bool   `json:"saved"`
 }
 
-var saveActivityDataDialog = runtime.SaveFileDialog
+var saveActivityDataDialog = shell.SaveFileDialog
 
 func (a *App) activityCollector(zone string) ingest.Collector {
 	if a.activitySource != nil {
@@ -230,9 +230,9 @@ func (a *App) SaveActivityDataExport() (ActivityExportDTO, error) {
 	if err != nil {
 		return ActivityExportDTO{}, err
 	}
-	path, err := saveActivityDataDialog(a.applicationContext(), runtime.SaveDialogOptions{
-		Title: "Export recorded activity", DefaultFilename: "zeitboard-activity.json", CanCreateDirectories: true,
-		Filters: []runtime.FileFilter{{DisplayName: "JSON files (*.json)", Pattern: "*.json"}},
+	path, err := saveActivityDataDialog(a.applicationContext(), shell.SaveDialogOptions{
+		Title: "Export recorded activity", DefaultFilename: "zeitboard-activity.json",
+		Filters: []shell.FileFilter{{DisplayName: "JSON files (*.json)", Pattern: "*.json"}},
 	})
 	if err != nil {
 		return ActivityExportDTO{}, errors.New("The place to save it could not be chosen.")

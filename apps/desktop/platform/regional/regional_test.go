@@ -20,3 +20,14 @@ func TestATimePatternSaysWhichClock(t *testing.T) {
 		}
 	}
 }
+
+func TestLinuxTimesAreReadFromTheirFormat(t *testing.T) {
+	for format, want := range map[string]bool{
+		"%r": false, "%I:%M:%S %p": false, "%l:%M:%S %P": false, "": false,
+		"%T": true, "%H:%M:%S": true, "%k:%M": true, "%Hh %Mm %Ss": true,
+	} {
+		if got := twentyFourHourTimes(format); got != want {
+			t.Errorf("%q is on a 24-hour clock: %v", format, got)
+		}
+	}
+}

@@ -1,5 +1,6 @@
 package org.non24.planner.data
 
+import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -176,15 +177,21 @@ internal class LocalUserDataRepository(
         }
     }
 
-    suspend fun replaceHealthConnectSleepSnapshot(episodes: List<SleepEpisode>) {
+    /**
+     * Keeps what Health Connect just gave. It says nothing about nights that
+     * began before [judgedFrom], so those stay as they are.
+     */
+    suspend fun replaceHealthConnectSleepSnapshot(episodes: List<SleepEpisode>, judgedFrom: Instant = Instant.MIN) {
         val unique = requireImmutableIds(episodes) { it.id }
         require(unique.size <= MAX_HEALTH_EPISODES) {
             "Sleep snapshot exceeds the $MAX_HEALTH_EPISODES record safety limit."
         }
-        val sorted = requireCurrentLogicalSources(unique).sortedByDescending { it.start }
         mutex.withLock {
             runStorageOperationLocked {
                 initializeLocked()
+                val given = unique.mapTo(HashSet(), SleepEpisode::logicalSourceId)
+                val earlier = mutableHealthEpisodes.value.filter { it.start.isBefore(judgedFrom) && it.logicalSourceId !in given }
+                val sorted = requireCurrentLogicalSources(unique + earlier).sortedByDescending { it.start }.take(MAX_HEALTH_EPISODES)
                 store.replaceHealthConnectSleepSnapshot(sorted)
                 val saved = store.loadHealthConnectSleepSnapshot(MAX_HEALTH_EPISODES)
                 val projection = loadCorrectionProjection(saved)

@@ -3,23 +3,27 @@ package auth
 import (
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
 	"strings"
 )
 
 const (
-	deviceIDBytes = 12
-	tokenBytes    = 32
+	idBytes    = 12
+	tokenBytes = 32
 )
 
-func NewDeviceID() (string, error) {
-	var raw [deviceIDBytes]byte
+func NewDeviceID() (string, error) { return newID("device_") }
+
+// NewPairingID names a code, and says nothing about it.
+func NewPairingID() (string, error) { return newID("pairing_") }
+
+func newID(kind string) (string, error) {
+	var raw [idBytes]byte
 	if _, err := rand.Read(raw[:]); err != nil {
 		return "", err
 	}
-	return "device_" + hex.EncodeToString(raw[:]), nil
+	return kind + hex.EncodeToString(raw[:]), nil
 }
 
 func NewToken() (string, error) {
@@ -42,11 +46,4 @@ func BearerToken(header string) (string, bool) {
 	}
 	token := strings.TrimSpace(strings.TrimPrefix(header, prefix))
 	return token, token != ""
-}
-
-func SecretMatches(got, want string) bool {
-	if got == "" || want == "" {
-		return false
-	}
-	return subtle.ConstantTimeCompare([]byte(got), []byte(want)) == 1
 }

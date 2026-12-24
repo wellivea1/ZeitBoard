@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"non24.app/core/pairing"
 )
 
 // TestShareLinkLimitsMatchTheServer pins the two numbers this file duplicates.
@@ -74,8 +76,8 @@ func TestSharingIsOffRatherThanBrokenWithoutSync(t *testing.T) {
 	if links.Status != "off" {
 		t.Errorf("status = %q, want off", links.Status)
 	}
-	if !strings.Contains(links.Message, "your own server") {
-		t.Errorf("message %q does not say where sharing runs", links.Message)
+	if links.Message != sharingNeedsServer {
+		t.Errorf("message %q does not say what sharing needs", links.Message)
 	}
 	if links.Links == nil {
 		t.Error("links is nil; the UI expects an empty list")
@@ -183,7 +185,7 @@ func TestShareLinkPreviewCarriesTheInstancesPage(t *testing.T) {
 		switch r.URL.Path {
 		case "/v1/devices":
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(registerDeviceResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "synthetic-token"})
+			_ = json.NewEncoder(w).Encode(pairing.JoinResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "synthetic-token"})
 		case "/v1/portal/profiles/prof_mum/preview":
 			if r.Method != http.MethodGet {
 				t.Errorf("preview method = %s", r.Method)

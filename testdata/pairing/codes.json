@@ -1,0 +1,25 @@
+{
+  "note": "Synthetic. The certificate is any bytes; a real one is DER.",
+  "vectors": [
+    {
+      "secretHex": "0001020304",
+      "certificate": "synthetic certificate",
+      "code": "000G40R49SRMEEWC"
+    },
+    {
+      "secretHex": "ffffffffff",
+      "certificate": "synthetic certificate",
+      "code": "ZZZZZZZZGXWEVPTG"
+    },
+    {
+      "secretHex": "9a3f00c1d7",
+      "certificate": "another synthetic certificate",
+      "code": "K8ZG1GEQFZ2Z6AXF"
+    },
+    {
+      "secretHex": "0000000000",
+      "certificate": "",
+      "code": "00000000ZAPXZ9QG"
+    }
+  ]
+}

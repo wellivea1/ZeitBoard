@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"non24.app/core/pairing"
 )
 
 func waitBackground(t *testing.T, check func() bool) {
@@ -31,7 +33,7 @@ func TestDesktopBackgroundSyncRetriesWithoutAViewAndStops(t *testing.T) {
 		requests.Add(1)
 		switch r.URL.Path {
 		case "/v1/devices":
-			_ = json.NewEncoder(w).Encode(registerDeviceResponse{SchemaVersion: "v1", DeviceID: "device_background", Token: "synthetic-token"})
+			_ = json.NewEncoder(w).Encode(pairing.JoinResponse{SchemaVersion: "v1", DeviceID: "device_background", Token: "synthetic-token"})
 		case "/v1/sync/push":
 			if pushes.Add(1) == 1 {
 				http.Error(w, "temporarily unavailable", http.StatusServiceUnavailable)
@@ -85,7 +87,7 @@ func TestDisableBackendCancelsInflightSyncAndRejectsOldErrors(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/devices":
-			_ = json.NewEncoder(w).Encode(registerDeviceResponse{SchemaVersion: "v1", DeviceID: "device_background", Token: "synthetic-token"})
+			_ = json.NewEncoder(w).Encode(pairing.JoinResponse{SchemaVersion: "v1", DeviceID: "device_background", Token: "synthetic-token"})
 		case "/v1/sync/pull":
 			pulls.Add(1)
 			select {
@@ -114,9 +116,8 @@ func TestDisableBackendCancelsInflightSyncAndRejectsOldErrors(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("sync did not start")
 	}
-	status, err := app.DisableBackendSync()
-	if err != nil || status.Enabled {
-		t.Fatalf("disable: %#v %v", status, err)
+	if err := app.forgetServer(""); err != nil {
+		t.Fatal(err)
 	}
 	select {
 	case <-canceled:
@@ -124,7 +125,7 @@ func TestDisableBackendCancelsInflightSyncAndRejectsOldErrors(t *testing.T) {
 		t.Fatal("disable did not cancel network request")
 	}
 	app.recordBackendSyncError(previous, errors.New("old projection failed"))
-	status, err = app.GetBackendSyncStatus()
+	status, err := app.GetBackendSyncStatus()
 	if err != nil || status.Enabled || status.LastError != "" {
 		t.Fatalf("late error revived old credentials: %#v %v", status, err)
 	}
@@ -143,7 +144,7 @@ func TestBackendEnrollmentDoesNotForwardSecretsOnRedirect(t *testing.T) {
 		http.Redirect(w, r, target.URL, http.StatusTemporaryRedirect)
 	}))
 	defer redirect.Close()
-	_, err := app.ConfigureBackendSync(BackendSyncInput{Enabled: true, BackendURL: redirect.URL, EnrollmentSecret: "synthetic-secret", InsecureSkipVerify: true})
+	err := app.joinServerByCode(codeFor(t, redirect.URL))
 	if err == nil || reached.Load() != 0 {
 		t.Fatalf("forwarded enrollment to a redirect: requests=%d err=%v", reached.Load(), err)
 	}
@@ -159,7 +160,7 @@ func TestADeletionIsSentAtOnce(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/devices":
-			_ = json.NewEncoder(w).Encode(registerDeviceResponse{SchemaVersion: "v1", DeviceID: "device_erasing", Token: "synthetic-token"})
+			_ = json.NewEncoder(w).Encode(pairing.JoinResponse{SchemaVersion: "v1", DeviceID: "device_erasing", Token: "synthetic-token"})
 		case "/v1/sync/push":
 			var req syncPushRequest
 			_ = json.NewDecoder(r.Body).Decode(&req)

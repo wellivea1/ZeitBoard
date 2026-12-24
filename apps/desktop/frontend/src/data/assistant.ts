@@ -392,3 +392,27 @@ export async function openAssistantPage(
 ) {
   await callAssistant("OpenAssistantPage", root, { page });
 }
+
+/** Opens the page of the sign-in that is waiting once more. */
+export async function reopenChatGPTSignIn(root: WailsRoot = globalThis as unknown as WailsRoot) {
+  await callAssistant("ReopenChatGPTSignIn", root);
+}
+
+// OpenAI asks that a first connection say, once, that the plan now pays.
+const planWelcomedKey = "zeitboard.assistant.chatgptWelcomed";
+
+export function planWelcomed(): boolean {
+  try {
+    return window.localStorage.getItem(planWelcomedKey) === "true";
+  } catch {
+    return false;
+  }
+}
+
+export function rememberPlanWelcomed() {
+  try {
+    window.localStorage.setItem(planWelcomedKey, "true");
+  } catch {
+    // Said again next time, which is better than never.
+  }
+}

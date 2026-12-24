@@ -1,76 +1,113 @@
 package mcp
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
-	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
+	"non24.app/core/pairing"
+	"non24.app/core/platform/privatefile"
 	"non24.app/core/tlstrust"
 )
 
 const (
-	EnvBackendURL         = "ZEITBOARD_MCP_BACKEND_URL"
-	EnvDeviceToken        = "ZEITBOARD_MCP_DEVICE_TOKEN"
-	EnvDeviceTokenFile    = "ZEITBOARD_MCP_DEVICE_TOKEN_FILE"
-	EnvTotalCallBudget    = "ZEITBOARD_MCP_TOTAL_CALL_BUDGET"
-	EnvProposeCallBudget  = "ZEITBOARD_MCP_PROPOSE_CALL_BUDGET"
-	EnvRequestTimeoutMS   = "ZEITBOARD_MCP_REQUEST_TIMEOUT_MS"
-	EnvInsecureSkipVerify = "ZEITBOARD_MCP_INSECURE_SKIP_VERIFY"
-	// EnvServerCertificateFile names a PEM file holding the backend's own
-	// certificate, or the authority that issued it (ADR-0055).
-	EnvServerCertificateFile = "ZEITBOARD_MCP_SERVER_CERTIFICATE_FILE"
+	// EnvConnectionFile names another file for the connection than the usual
+	// one, for a second connector on the same account.
+	EnvConnectionFile    = "ZEITBOARD_MCP_CONNECTION_FILE"
+	EnvTotalCallBudget   = "ZEITBOARD_MCP_TOTAL_CALL_BUDGET"
+	EnvProposeCallBudget = "ZEITBOARD_MCP_PROPOSE_CALL_BUDGET"
+	EnvRequestTimeoutMS  = "ZEITBOARD_MCP_REQUEST_TIMEOUT_MS"
 
 	defaultTotalCallBudget   = 20
 	defaultProposeCallBudget = 5
 	defaultRequestTimeout    = 10 * time.Second
 )
 
+// Config is what the connector was given: a connection it made with a code
+// (ADR-0090), and how much one session may ask.
 type Config struct {
-	BackendURL         string
-	DeviceToken        string
-	TotalCallBudget    int
-	ProposeCallBudget  int
-	RequestTimeout     time.Duration
-	InsecureSkipVerify bool
-	// ServerCertificatePEM is trusted for the backend beside the system's
-	// roots; verification stays on.
-	ServerCertificatePEM string
-	Configured           bool
-	UnavailableReason    string
+	Connection        pairing.Connection
+	TotalCallBudget   int
+	ProposeCallBudget int
+	RequestTimeout    time.Duration
+	Configured        bool
+	UnavailableReason string
 }
 
-func LoadConfigFromEnv() Config {
-	cfg := Config{
-		BackendURL:        strings.TrimSpace(os.Getenv(EnvBackendURL)),
-		DeviceToken:       strings.TrimSpace(os.Getenv(EnvDeviceToken)),
-		TotalCallBudget:   intEnv(EnvTotalCallBudget, defaultTotalCallBudget),
-		ProposeCallBudget: intEnv(EnvProposeCallBudget, defaultProposeCallBudget),
-		RequestTimeout:    durationEnv(EnvRequestTimeoutMS, defaultRequestTimeout),
+// ConnectionPath is where the connection is kept, readable by the owner only.
+func ConnectionPath() (string, error) {
+	if path := strings.TrimSpace(os.Getenv(EnvConnectionFile)); path != "" {
+		return path, nil
 	}
-	if cfg.DeviceToken == "" {
-		cfg.DeviceToken = strings.TrimSpace(readOptionalSecretFile(os.Getenv(EnvDeviceTokenFile)))
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
 	}
-	cfg.InsecureSkipVerify = boolEnv(EnvInsecureSkipVerify)
-	if path := strings.TrimSpace(os.Getenv(EnvServerCertificateFile)); path != "" {
-		data, err := readBounded(path, tlstrust.MaxPEMBytes)
+	return filepath.Join(dir, "zeitboard-mcp", "connection.json"), nil
+}
+
+// Connect joins the server a code was made for, and keeps the connection. The
+// address is only needed for a server that is not on this network.
+func Connect(ctx context.Context, code, address string) (pairing.Connection, error) {
+	link, err := pairing.ParseLink(code)
+	if err != nil {
+		return pairing.Connection{}, err
+	}
+	if address != "" {
+		host, port, err := pairing.ParseAddress(address)
 		if err != nil {
-			cfg.UnavailableReason = "the server certificate file could not be read"
-			return cfg
+			return pairing.Connection{}, err
 		}
-		// PEM or a single DER certificate; anything else fails validation below.
-		if converted, err := tlstrust.PEM(data); err == nil {
-			data = []byte(converted)
-		}
-		cfg.ServerCertificatePEM = string(data)
+		link.Hosts, link.Port = []string{host}, port
 	}
-	if err := cfg.validate(); err != nil {
-		cfg.Configured = false
+	path, err := ConnectionPath()
+	if err != nil {
+		return pairing.Connection{}, err
+	}
+	// Whether the connection can be kept is found out before the code is spent.
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return pairing.Connection{}, err
+	}
+	if err := keep(path, pairing.Connection{}); err != nil {
+		return pairing.Connection{}, err
+	}
+	label := "Assistant connector"
+	if name, err := os.Hostname(); err == nil && name != "" {
+		label += " on " + name
+	}
+	made, err := pairing.Join(ctx, link, pairing.Device{Label: label, Kind: pairing.KindConnector})
+	if err != nil {
+		return pairing.Connection{}, err
+	}
+	return made, keep(path, made)
+}
+
+func keep(path string, connection pairing.Connection) error {
+	data, err := json.Marshal(connection)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		return err
+	}
+	return privatefile.Restrict(path)
+}
+
+// LoadConfig reads the kept connection and the limits from the environment.
+func LoadConfig() Config {
+	cfg := Config{
+		TotalCallBudget:   positiveEnv(EnvTotalCallBudget, defaultTotalCallBudget),
+		ProposeCallBudget: positiveEnv(EnvProposeCallBudget, defaultProposeCallBudget),
+		RequestTimeout:    time.Duration(positiveEnv(EnvRequestTimeoutMS, int(defaultRequestTimeout/time.Millisecond))) * time.Millisecond,
+	}
+	if err := cfg.loadConnection(); err != nil {
 		cfg.UnavailableReason = err.Error()
 		return cfg
 	}
@@ -78,124 +115,49 @@ func LoadConfigFromEnv() Config {
 	return cfg
 }
 
-func (c Config) HTTPClient() *http.Client {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	// validate already refused a certificate file that is not one.
-	if tlsConfig, err := tlstrust.Config(c.ServerCertificatePEM); err == nil {
-		tlsConfig.InsecureSkipVerify = c.InsecureSkipVerify //nolint:gosec // Localhost development only; validate refuses it elsewhere.
-		transport.TLSClientConfig = tlsConfig
-	}
-	timeout := c.RequestTimeout
-	if timeout <= 0 {
-		timeout = defaultRequestTimeout
-	}
-	return &http.Client{Timeout: timeout, Transport: transport}
-}
-
-func (c Config) BackendClient() *BackendClient {
-	return &BackendClient{
-		BaseURL: strings.TrimRight(c.BackendURL, "/"),
-		Token:   c.DeviceToken,
-		Client:  c.HTTPClient(),
-	}
-}
-
-func (c Config) validate() error {
-	if c.BackendURL == "" {
-		return errors.New("backend URL is not configured")
-	}
-	parsed, err := url.Parse(c.BackendURL)
-	if err != nil || parsed.Scheme != "https" || parsed.Host == "" {
-		return errors.New("backend URL must be an https URL")
-	}
-	if c.DeviceToken == "" {
-		return errors.New("device token is not configured")
-	}
-	if c.ServerCertificatePEM != "" {
-		if _, err := tlstrust.Certificates([]byte(c.ServerCertificatePEM)); err != nil {
-			return fmt.Errorf("server certificate: %w", err)
-		}
-	}
-	switch host := parsed.Hostname(); {
-	case !c.InsecureSkipVerify, host == "localhost", host == "127.0.0.1", host == "::1":
-	default:
-		return errors.New("skipping TLS verification is for localhost development only; set " +
-			EnvServerCertificateFile + " to the server's certificate instead")
-	}
-	if c.TotalCallBudget <= 0 {
-		return errors.New("total call budget must be positive")
-	}
-	if c.ProposeCallBudget <= 0 {
-		return errors.New("propose call budget must be positive")
-	}
-	return nil
-}
-
-func intEnv(name string, fallback int) int {
-	raw := strings.TrimSpace(os.Getenv(name))
-	if raw == "" {
-		return fallback
-	}
-	value, err := strconv.Atoi(raw)
+func (c *Config) loadConnection() error {
+	path, err := ConnectionPath()
 	if err != nil {
+		return err
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return errors.New("not connected yet: run zeitboard-mcp connect CODE")
+	}
+	if err != nil {
+		return errors.New("the connection file could not be read")
+	}
+	if err := json.Unmarshal(data, &c.Connection); err != nil || c.Connection.URL == "" || c.Connection.Token == "" {
+		return errors.New("the connection is not complete: run zeitboard-mcp connect CODE")
+	}
+	if !strings.HasPrefix(c.Connection.URL, "https://") {
+		return errors.New("the connection does not lead to a ZeitBoard server")
+	}
+	_, err = tlstrust.Config(c.Connection.Certificate)
+	return err
+}
+
+// BackendClient speaks to the server the connector joined, and looks for it
+// again on this network when it is no longer where it was.
+func (c Config) BackendClient() *BackendClient {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	if tlsConfig, err := tlstrust.Config(c.Connection.Certificate); err == nil {
+		transport.TLSClientConfig = tlsConfig // loadConnection refused any other.
+	}
+	return &BackendClient{BaseURL: c.Connection.URL, Token: c.Connection.Token, Client: &http.Client{Timeout: c.RequestTimeout, Transport: transport}, Refind: c.Connection.Refind}
+}
+
+func positiveEnv(name string, fallback int) int {
+	value, err := strconv.Atoi(strings.TrimSpace(os.Getenv(name)))
+	if err != nil || value <= 0 {
 		return fallback
 	}
 	return value
 }
 
-func durationEnv(name string, fallback time.Duration) time.Duration {
-	raw := strings.TrimSpace(os.Getenv(name))
-	if raw == "" {
-		return fallback
-	}
-	ms, err := strconv.Atoi(raw)
-	if err != nil || ms <= 0 {
-		return fallback
-	}
-	return time.Duration(ms) * time.Millisecond
-}
-
-func boolEnv(name string) bool {
-	switch strings.ToLower(strings.TrimSpace(os.Getenv(name))) {
-	case "1", "true", "yes", "on":
-		return true
-	default:
-		return false
-	}
-}
-
-// readBounded reads at most limit bytes of a file, refusing a longer one.
-func readBounded(path string, limit int64) ([]byte, error) {
-	file, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, limit+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(data)) > limit {
-		return nil, errors.New("file is too large")
-	}
-	return data, nil
-}
-
-func readOptionalSecretFile(path string) string {
-	path = strings.TrimSpace(path)
-	if path == "" {
-		return ""
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return ""
-	}
-	return string(data)
-}
-
 func (c Config) StartupMessage() string {
 	if c.Configured {
-		return fmt.Sprintf("zeitboard MCP adapter configured for %s", c.BackendURL)
+		return fmt.Sprintf("ZeitBoard connector: connected to %s", c.Connection.ServerName)
 	}
-	return "zeitboard MCP adapter exposing no tools: " + c.UnavailableReason
+	return "ZeitBoard connector: no tools, because it is " + c.UnavailableReason
 }

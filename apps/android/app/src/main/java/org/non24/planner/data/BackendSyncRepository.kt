@@ -22,8 +22,13 @@ data class SyncConfig(
     val token: String,
     val homeZoneId: String,
     val queueScope: String,
-    /** PEM of the certificate the server is trusted by beside the system's roots (ADR-0055). */
+    /** PEM of the one certificate the server is known by (ADR-0090). */
     val serverCertificate: String? = null,
+    /** What the server calls itself: a random name to find it by, and one for people. */
+    val serverId: String = "",
+    val serverName: String = "",
+    /** This phone, as the server lists it. */
+    val deviceId: String = "",
 ) {
     fun homeZone(): ZoneId = ZoneId.of(homeZoneId)
 
@@ -36,7 +41,9 @@ interface SyncConfigStore {
     fun clear()
 }
 
-const val MAX_SYNC_BATCHES = 4
+/** Four thousand records in one go: years of nights, the first time a phone reads them all. */
+const val MAX_SYNC_BATCHES = 40
+private const val MAX_PULL_PAGES = 100
 
 /** One process-wide repository serializes enrollment, durable mapping and bounded uploads. */
 class BackendSyncRepository(
@@ -52,6 +59,7 @@ class BackendSyncRepository(
     /** When going to sleep was tapped, until waking is (ADR-0080). */
     private val marks: SleepMarkStore = InMemorySleepMarkStore(),
     private val phoneZone: () -> ZoneId = ZoneId::systemDefault,
+    private val search: ServerSearch = NetworkServerSearch(),
 ) {
     private val mutex = Mutex()
     private val statusState = MutableStateFlow(SyncStatus())
@@ -91,40 +99,44 @@ class BackendSyncRepository(
         }
     }
 
-    suspend fun enroll(
-        baseUrl: String,
-        enrollmentSecret: String,
-        homeZoneId: String,
-        label: String,
-        serverCertificate: String? = null,
-    ): Result<Unit> =
-        locked {
-            syncResult {
-                val address = normalizeSyncUrl(baseUrl)
-                val zone = ZoneId.of(homeZoneId.trim())
-                val existing = configStore.load()
-                // No durable state changes until enrollment succeeds.
-                val token = client.enroll(SyncServer(address, serverCertificate), enrollmentSecret, label.trim()).getOrThrow()
-                val sameServer = existing != null && normalizeSyncUrl(existing.baseUrl) == address
-                val config = SyncConfig(
-                    baseUrl = address,
-                    token = token,
-                    homeZoneId = zone.id,
-                    queueScope = if (sameServer) existing.queueScope else UUID.randomUUID().toString(),
-                    serverCertificate = serverCertificate,
-                )
-                // The saved generation makes a crash between these steps safe:
-                // every queue access reselects it and discards obsolete generations.
-                configStore.save(config)
-                companionState.value = CompanionState()
-                outbox.activateScope(config.queueScope)
-                configuration()
-                companionState.value = replica.state()
-                publishIdle(config)
+    /**
+     * Joins the computer a code was made for (ADR-0090). [address] is only
+     * needed for a server on another network. Nothing here changes until the
+     * computer has let this phone in.
+     */
+    suspend fun connect(code: PairingLink, label: String, address: String = ""): Result<Unit> = locked {
+        syncResult {
+            val link = if (address.isBlank()) code else code.at(address)
+            val found = search.forCode(link) ?: throw PairingException(NOT_FOUND)
+            val joined = try {
+                client.join(SyncServer(found.url, found.shown), link.code, label.trim()).getOrThrow()
+            } catch (_: IOException) {
+                throw PairingException(NOT_FOUND)
             }
+            val existing = configStore.load()
+            val config = SyncConfig(
+                baseUrl = normalizeSyncUrl(found.url),
+                token = joined.token,
+                homeZoneId = (joined.homeZoneId?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: phoneZone()).id,
+                queueScope = existing?.takeIf { it.serverId == joined.serverId }?.queueScope ?: UUID.randomUUID().toString(),
+                serverCertificate = found.certificate,
+                serverId = joined.serverId,
+                serverName = joined.serverName,
+                deviceId = joined.deviceId,
+            )
+            // The saved generation makes a crash between these steps safe:
+            // every queue access reselects it and discards obsolete generations.
+            configStore.save(config)
+            companionState.value = CompanionState()
+            outbox.activateScope(config.queueScope)
+            configuration()
+            companionState.value = replica.state()
+            publishIdle(config)
         }
+    }
 
     suspend fun disable() = locked {
+        val config = configStore.load()
         // Forget authorization first, so a killed process cannot resume uploads.
         configStore.clear()
         outbox.clear()
@@ -134,6 +146,10 @@ class BackendSyncRepository(
         statusState.value = SyncStatus()
         reviewState.value = SleepReviewState()
         reviewScope = null
+        // So that it is not listed there any more. A computer that is off
+        // cannot be told, and lists a phone it has not heard from.
+        if (config != null && config.deviceId.isNotEmpty()) client.leave(config.server(), config.token, config.deviceId)
+        Unit
     }
 
     suspend fun loadSleepReview(observationId: String): Result<Unit> = locked {
@@ -153,7 +169,7 @@ class BackendSyncRepository(
         result.onFailure {
             val missing = it is BackendSyncException && it.status == 404
             reviewState.value = reviewState.value.copy(loading = false, context = if (missing) null else reviewState.value.context,
-                error = if (missing) "This night is no longer there. Sync to refresh the list." else "Your server could not be asked for the latest. You can still work from what this phone last had.")
+                error = if (missing) "This night is no longer there. Sync to refresh the list." else "Your computer could not be asked for the latest. You can still work from what this phone last had.")
         }
         result
     }
@@ -354,15 +370,26 @@ class BackendSyncRepository(
         return outbox.pendingCount() - before
     }
 
-    /** Download erasures before uploading; only cache a projection matching the complete local cursor. */
     suspend fun synchronize(): Result<Int> = locked {
         val config = configuration()
             ?: return@locked Result.failure(IllegalStateException("Sync is not configured."))
+        val result = exchange(config)
+        // The router may have given the computer another address.
+        val moved = config.serverCertificate?.takeIf { config.serverId.isNotEmpty() && result.exceptionOrNull() is IOException }
+            ?.let { search.again(config.serverId, it) }?.takeIf { it != config.baseUrl }
+            ?: return@locked result
+        val there = config.copy(baseUrl = moved)
+        configStore.save(there)
+        exchange(there)
+    }
+
+    /** Download erasures before uploading; only cache a projection matching the complete local cursor. */
+    private suspend fun exchange(config: SyncConfig): Result<Int> {
         val cache = replica
         statusState.value = statusState.value.copy(state = SyncState.SYNCING, lastError = null)
         val result = try { syncResult {
             suspend fun pullUntilCaughtUp() {
-                repeat(4) {
+                repeat(MAX_PULL_PAGES) {
                     val page = client.pull(config.server(), config.token, cache.cursor()).getOrThrow()
                     try { cache.apply(page, now()) } finally {
                         if (page.records.isNotEmpty()) {
@@ -410,12 +437,12 @@ class BackendSyncRepository(
         }
         if (result.isFailure) {
             val error = result.exceptionOrNull()!!
-            val message = if (error is SyncMorePagesException) "There is more to sync. It continues by itself." else safeSyncError(error)
+            val message = if (error is SyncMorePagesException) "There is more to sync. It continues by itself." else safeSyncError(error, config.serverName)
             companionState.value = runCatching { cache.state() }.getOrDefault(CompanionState()).copy(error = message)
             statusState.value = statusState.value.copy(state = if (error is SyncMorePagesException) SyncState.QUEUED else SyncState.ERROR,
-                queuedCount = outbox.pendingCount(), lastError = message)
+                queuedCount = outbox.pendingCount(), lastError = message, unanswered = error is IOException && error !is SSLException)
         }
-        result
+        return result
     }
 
     private suspend fun pushLocked(config: SyncConfig): Int {
@@ -463,24 +490,28 @@ class BackendSyncRepository(
             heldCount = held,
             heldLocalCorrectionCount = statusState.value.heldLocalCorrectionCount,
             lastSyncedAt = lastUpload,
-            serverUrl = config.baseUrl,
-            serverCertificate = config.serverCertificate?.let { runCatching { ServerCertificate.parse(it.toByteArray()) }.getOrNull() },
+            serverName = config.serverName,
         )
     }
 
 
 }
 
-private const val UNREADABLE_ANSWER = "Your server sent something this phone could not read. Check that both run the same version of ZeitBoard."
+private const val UNREADABLE_ANSWER = "Your computer sent something this phone could not read. Check that both run the same version of ZeitBoard."
+private const val NOT_FOUND = "No computer with that code was found on this network. Check that both are on the same network, and that the code is the one shown now."
 
 internal class SyncMorePagesException : Exception("More sync work remains.")
 internal class SyncServerResetException : Exception("The server history moved backwards.")
 
 /** Transport/parser exceptions may contain private input; UI messages are deliberately bounded. */
-internal fun safeSyncError(error: Throwable): String = when (error) {
-    is BackendSyncException -> if (error.status != 200) error.message.orEmpty() else UNREADABLE_ANSWER
-    is SyncServerResetException -> "Your server was set back to an earlier state. Connect this phone to it again, in Settings."
-    is SSLException -> "This phone does not trust your server's certificate. If your server made its own, choose it in Settings."
-    is IOException -> "Your server could not be reached. Check that it is running and that this phone is online. What you recorded here is safe."
-    else -> "The sync did not finish. What you recorded here is safe. Try again."
+internal fun safeSyncError(error: Throwable, computer: String = ""): String {
+    val name = computer.ifBlank { "Your computer" }
+    return when (error) {
+        is PairingException -> error.message.orEmpty()
+        is BackendSyncException -> if (error.status != 200) error.message.orEmpty() else UNREADABLE_ANSWER
+        is SyncServerResetException -> "$name was set back to an earlier state. Connect this phone to it again."
+        is SSLException -> "Another computer answers where $name did. If ZeitBoard was set up again there, connect this phone to it again."
+        is IOException -> "$name did not answer. What you record here is safe, and goes over by itself later."
+        else -> "The sync did not finish. What you recorded here is safe. Try again."
+    }
 }

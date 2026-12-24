@@ -81,11 +81,11 @@ export function SharingScreen() {
               <div>
                 <h2>{headline(data)}</h2>
                 {data.status !== "ok" && (
-                  <p>{data.message ?? "Sharing runs on your own server."}</p>
+                  <p>{data.message ?? "Share links need a ZeitBoard server of your own."}</p>
                 )}
                 {data.status === "off" && (
-                  <a className="button secondary compact" href="#/settings/sync">
-                    Set up sync
+                  <a className="button secondary compact" href="#/settings/devices">
+                    Connect a server
                   </a>
                 )}
               </div>

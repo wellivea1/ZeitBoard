@@ -48,7 +48,7 @@ func openMedicationStore(t *testing.T) (*Store, context.Context, time.Time) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	now := time.Date(2026, 9, 2, 13, 0, 0, 0, time.UTC)
-	if err := st.RegisterDevice(ctx, "device_synthetic", "synthetic", bytes.Repeat([]byte{1}, 32), now); err != nil {
+	if err := st.AddDevice(ctx, NewDevice{ID: "device_synthetic", Label: "synthetic", TokenHash: bytes.Repeat([]byte{1}, 32)}, now); err != nil {
 		t.Fatal(err)
 	}
 	return st, ctx, now

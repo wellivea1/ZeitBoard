@@ -3,6 +3,7 @@ import {
   activityState,
   deleteActivityData,
   loadActivityCollection,
+  neverRecordedHere,
   saveActivityDataExport,
   setActivityCollection,
   setPowerLogReading,
@@ -91,6 +92,7 @@ export function ActivityCollectionSettings() {
   const start = () => void run(() => setActivityCollection(true, localZone()));
   const stop = () => void run(() => setActivityCollection(false, status?.zoneId ?? localZone()));
 
+  if (neverRecordedHere(status)) return null;
   return (
     <SettingsGroup title="Desktop activity">
       {status && state === "unavailable" ? (

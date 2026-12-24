@@ -15,6 +15,7 @@ node_modules/
 # Go/Wails
 bin/
 build/bin/
+installer/windows/out/
 apps/desktop/build/bin/
 apps/desktop/frontend/wailsjs/
 apps/desktop/frontend/package.json.md5

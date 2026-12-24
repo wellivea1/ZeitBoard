@@ -40,7 +40,7 @@ func newBridgeFixture(t *testing.T) *bridgeFixture {
 		t.Fatalf("open private: %v", err)
 	}
 	t.Cleanup(func() { _ = private.Close() })
-	if err := private.RegisterDevice(ctx, "dev_owner", "desktop", auth.HashToken("tok"), now.Add(-time.Hour)); err != nil {
+	if err := private.AddDevice(ctx, store.NewDevice{ID: "dev_owner", Label: "desktop", TokenHash: auth.HashToken("tok")}, now.Add(-time.Hour)); err != nil {
 		t.Fatalf("register device: %v", err)
 	}
 
@@ -418,8 +418,8 @@ func TestStaleSleepEvidenceIsNotPublishedAsAvailability(t *testing.T) {
 	ctx := context.Background()
 
 	// Sleep history that fits, but whose newest episode ended three days ago.
-	if err := f.private.RegisterDevice(ctx, "dev_stale", "desktop",
-		auth.HashToken("tok2"), f.now.Add(-30*24*time.Hour)); err != nil {
+	if err := f.private.AddDevice(ctx, store.NewDevice{ID: "dev_stale", Label: "desktop", TokenHash: auth.HashToken("tok2")},
+		f.now.Add(-30*24*time.Hour)); err != nil {
 		t.Fatalf("register: %v", err)
 	}
 	cycle := 24*time.Hour + 50*time.Minute
@@ -476,7 +476,7 @@ func TestStaleSleepEvidenceIsNotPublishedAsAvailability(t *testing.T) {
 func (f *bridgeFixture) pushSleepHistory(t *testing.T, device string, newestEndedAgo time.Duration) string {
 	t.Helper()
 	ctx := context.Background()
-	if err := f.private.RegisterDevice(ctx, device, "desktop", auth.HashToken("tok-"+device), f.now.Add(-30*24*time.Hour)); err != nil {
+	if err := f.private.AddDevice(ctx, store.NewDevice{ID: device, Label: "desktop", TokenHash: auth.HashToken("tok-" + device)}, f.now.Add(-30*24*time.Hour)); err != nil {
 		t.Fatalf("register: %v", err)
 	}
 	cycle := 24*time.Hour + 50*time.Minute

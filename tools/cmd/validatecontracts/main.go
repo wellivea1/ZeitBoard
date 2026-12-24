@@ -1,6 +1,5 @@
 // Command validatecontracts validates the versioned JSON Schemas and the
-// synthetic fixtures against them. It replaces the former check-jsonschema
-// (Python) invocation in scripts/validate-contracts.*.
+// synthetic fixtures against them.
 package main
 
 import (

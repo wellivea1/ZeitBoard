@@ -236,6 +236,16 @@
   font-size: var(--type-label);
 }
 
+.home-new-version {
+  margin: 10px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 14px;
+  color: var(--muted);
+  font-size: var(--type-label);
+}
+
 /* Before the first forecast: the nights so far as the page's figure, then the
    ways to add more as entries under one rule. */
 .home-setup {
@@ -276,8 +286,9 @@
   border-color: var(--sleep-recorded);
 }
 
-.nights-tally figcaption {
+.nights-tally p {
   max-width: 46ch;
+  margin: 0;
   color: var(--muted);
   font-family: var(--font-serif);
   font-size: 16px;
@@ -623,7 +634,7 @@
 
 .status-panel select {
   min-height: 28px;
-  padding: 0 6px;
+  padding-left: 6px;
   font-size: var(--type-label);
 }
 

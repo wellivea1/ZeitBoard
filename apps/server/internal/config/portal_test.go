@@ -17,15 +17,9 @@ func writePortalConfig(t *testing.T, portal map[string]any) string {
 	if err := os.WriteFile(keyPath, []byte(key), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	secretPath := filepath.Join(dir, "enrollment-secret.txt")
-	if err := os.WriteFile(secretPath, []byte("enrollment-secret-123"), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	payload := map[string]any{
-		"listenAddress":        "127.0.0.1:8765",
-		"dataDir":              filepath.Join(dir, "data"),
-		"dataKeyFile":          keyPath,
-		"enrollmentSecretFile": secretPath,
+		"dataDir":     filepath.Join(dir, "data"),
+		"dataKeyFile": keyPath,
 	}
 	if portal != nil {
 		payload["portal"] = portal

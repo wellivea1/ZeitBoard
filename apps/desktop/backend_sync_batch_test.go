@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"non24.app/core/pairing"
 )
 
 func TestSyncPushBatchesTaskAndSleepRecordsByCount(t *testing.T) {
@@ -20,7 +22,7 @@ func TestSyncPushBatchesTaskAndSleepRecordsByCount(t *testing.T) {
 		switch r.URL.Path {
 		case "/v1/devices":
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(registerDeviceResponse{
+			_ = json.NewEncoder(w).Encode(pairing.JoinResponse{
 				SchemaVersion: "v1",
 				DeviceID:      "device_desktop",
 				Token:         "batch-token",
@@ -188,7 +190,7 @@ func TestTaskPushRetainsProgressAfterLaterBatchFails(t *testing.T) {
 		switch r.URL.Path {
 		case "/v1/devices":
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(registerDeviceResponse{
+			_ = json.NewEncoder(w).Encode(pairing.JoinResponse{
 				SchemaVersion: "v1",
 				DeviceID:      "device_desktop",
 				Token:         "progress-token",

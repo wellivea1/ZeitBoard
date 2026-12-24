@@ -2,7 +2,9 @@ import {
   hideDesktopWindow,
   loadStartupSettings,
   quitDesktop,
+  reopening,
   saveStartupSettings,
+  waits,
 } from "../../data/startup";
 import { useSystemStatus } from "../../state/useSystemStatus";
 import { SettingRow, SettingsGroup, SettingSwitch } from "./SettingRow";
@@ -18,7 +20,7 @@ export function StartupSettings() {
   return (
     <SettingsGroup title="Starting and closing">
       {status && !status.available ? (
-        // Away from Windows, or for a data profile of its own, ZeitBoard cannot
+        // On some systems, or for a data profile of its own, ZeitBoard cannot
         // register itself, and the desktop says what can instead.
         <SettingRow title="Start when I sign in" about={status.message} />
       ) : status || !error ? (
@@ -43,7 +45,7 @@ export function StartupSettings() {
           )}
           <SettingSwitch
             title="Start with the window hidden"
-            about="It waits beside the clock"
+            about={status ? `It waits ${waits(status)}${reopening(status)}` : undefined}
             checked={hidden}
             disabled={busy || !on}
             onChange={(startHidden) => save(true, startHidden)}
@@ -54,13 +56,13 @@ export function StartupSettings() {
         <SettingRow
           title="Closing the window"
           about={
-            status.trayAvailable
-              ? "ZeitBoard goes on beside the clock"
+            status.goesOn
+              ? `ZeitBoard goes on ${waits(status)}${reopening(status)}`
               : "ZeitBoard quits, because it could not put its icon beside the clock"
           }
         >
           <span className="row-words">
-            {status.trayAvailable && (
+            {status.goesOn && (
               <button
                 type="button"
                 data-quiet

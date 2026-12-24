@@ -32,10 +32,10 @@ import (
 // read. docs/assistant-evaluation.md says how to run it.
 //
 //	go test -tags evaluation -run TestAssistant -timeout 90m . -args \
-//	    -server https://localhost:8443 -secret-file enroll.txt -out results
+//	    -server https://localhost:47115 -code "K7QM 2XPD 9RTA VHC4" -out results
 var (
 	evalServer  = flag.String("server", "", "the ZeitBoard server to ask")
-	evalSecret  = flag.String("secret-file", "", "file holding the server's enrollment secret")
+	evalCode    = flag.String("code", "", "the code that zeitboardd pair shows")
 	evalOut     = flag.String("out", "", "folder the results are written to")
 	evalOnly    = flag.String("only", "", "ask only the questions whose name, area or situation matches this pattern")
 	evalShare   = flag.String("share", "", `ask only one share of the questions, as "2/4" for the second of four, so several runs can go at once`)
@@ -144,17 +144,13 @@ type result struct {
 }
 
 func TestAssistant(t *testing.T) {
-	if *evalServer == "" || *evalSecret == "" || *evalOut == "" {
-		t.Skip("the evaluation needs -server, -secret-file and -out")
-	}
-	secret, err := os.ReadFile(*evalSecret)
-	if err != nil {
-		t.Fatal(err)
+	if *evalServer == "" || *evalCode == "" || *evalOut == "" {
+		t.Skip("the evaluation needs -server, -code and -out")
 	}
 	if err := os.MkdirAll(*evalOut, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	run := &evaluation{t: t, secret: strings.TrimSpace(string(secret))}
+	run := &evaluation{t: t}
 	defer run.write()
 	for _, q := range chosen(t) {
 		for turn := range *evalRepeat {
@@ -209,7 +205,6 @@ func chosen(t *testing.T) []question {
 
 type evaluation struct {
 	t       *testing.T
-	secret  string
 	asked   int
 	limit   bool
 	config  *backendSyncConfig
@@ -224,11 +219,8 @@ func (e *evaluation) connect(t *testing.T, m *made) {
 	store, err := m.app.requireStore()
 	m.must(err)
 	if e.config == nil {
-		status, err := m.app.ConfigureBackendSync(BackendSyncInput{
-			Enabled: true, BackendURL: *evalServer, EnrollmentSecret: e.secret, DeviceLabel: "Evaluation", InsecureSkipVerify: true,
-		})
-		if err != nil || status.Status != "connected" {
-			t.Fatalf("the server did not accept this computer: %v %+v", err, status)
+		if err := m.app.joinServerByCode(JoinServerInput{Code: *evalCode, Address: *evalServer}); err != nil {
+			t.Fatalf("the server did not accept this computer: %v", err)
 		}
 		config, token, err := m.app.requireBackendSync()
 		m.must(err)

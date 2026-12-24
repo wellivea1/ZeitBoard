@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"non24.app/core/inference"
 	storage "non24.app/core/storage/sqlite"
+	"non24.app/desktop/internal/shell"
 )
 
 // syntheticSleepStart is when synthetic night j begins: each night an hour
@@ -73,7 +73,7 @@ func writeSyntheticTakeout(t *testing.T) string {
 func chooseActivityExport(t *testing.T, path string) {
 	t.Helper()
 	previous := openActivityExportDialog
-	openActivityExportDialog = func(context.Context, runtime.OpenDialogOptions) (string, error) { return path, nil }
+	openActivityExportDialog = func(context.Context, shell.OpenDialogOptions) (string, error) { return path, nil }
 	t.Cleanup(func() { openActivityExportDialog = previous })
 }
 

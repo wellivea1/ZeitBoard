@@ -12,6 +12,7 @@ Native Kotlin and Jetpack Compose companion for ZeitBoard.
 - Activity Compose 1.13.0, Navigation Compose 2.9.8, Lifecycle 2.10.0
 - Health Connect 1.1.0
 - WorkManager 2.11.2; kotlinx.serialization JSON 1.9.0
+- CameraX 1.6.2 and ZXing 3.5.4, for the QR Code
 
 ## Architecture
 
@@ -20,12 +21,10 @@ Native Kotlin and Jetpack Compose companion for ZeitBoard.
   Health Connect adapter.
 - `ui`: one application view model and five Compose destinations.
 
-The Android app does not implement estimation. Fixture mode, shown as "Sample data", exposes a
-labeled synthetic estimate. My data mode imports recent sleep after READ_SLEEP permission and
-downloads estimates from the Go core
-on the enrolled server. Without Health Connect permission it still shows the forecast and tasks,
-records sleep and doses, and ticks off tasks. A forecast from an earlier sync says when it is from;
-refused or unavailable server data never becomes a sample forecast.
+The Android app does not implement estimation: every estimate comes from the Go core, through the
+owner's computer. A forecast from an earlier sync says when it is from, and refused or missing server
+data never becomes a sample. Sample data, shown when someone asks to look around first, is labelled on
+every screen.
 
 ## Recording sleep and ticking off tasks
 
@@ -35,34 +34,34 @@ asked about. The Plan screen lists the open tasks, and ticking one adds a revisi
 its status. Both show at once and upload with the next sync
 ([ADR-0080](../../docs/decisions/0080-the-phone-records-sleep-and-ticks-off-tasks.md)).
 
-## Connect and refresh
+## Setting it up
 
-In Settings, enter your own server's HTTPS address, enrollment secret and home IANA zone. Connecting
-selects My data and permits forecast/task downloads plus upload of the recent Health Connect sleep
-snapshot and provider revisions when sleep access is granted. Corrections made in the connected
-Correct screen also upload. Saved local corrections and their source observations join sync on
-enrollment, including sources outside the recent provider snapshot. Medication definitions, doses,
-dose corrections and context markers from the owner's computers download and are kept with their
-erasures (ADR-0048). The Doses screen lists the active medications with their usual time and latest
-dose. Taken or Skipped records the dose now, in the home zone; it shows as not sent until the next
-sync sends it, and is corrected or deleted on the computer. Deleting a medication there also removes
-a tap still waiting to upload. Free-text events for anything not on the list stay on the phone.
-Settings shows how much is waiting to be sent, when something last was, and what went wrong. Use the
-current backend, desktop and Android contracts together.
+The first page offers three ways: connect to the owner's computer, use the phone on its own, or look
+around with sample data. Connecting scans the QR Code the computer shows, or takes its sixteen
+characters ([ADR-0090](../../docs/decisions/0090-devices-join-with-a-code-used-once.md)). The camera is
+used only while it is open, and reads the QR Code without any Google service. No address, secret or time
+zone is typed. From then on the phone knows that one certificate, and looks for the computer by its
+random name when the router has given it another address.
 
-Automatic refresh is separately off by default. Enable it and grant the optional background sleep
-permission to allow hourly WorkManager import attempts. Android may delay them; force-stop pauses
-jobs until the app reopens. Unsupported devices retain foreground refresh. Imports can queue
-offline, and uploads wait for a connected network with bounded retries. Uploads already started in
-the foreground can finish while closed. Disconnect cancels jobs and removes the local enrollment and
-queue; it retains local evidence and does not erase server data or revoke the device remotely.
-Downloaded caches are removed on disconnect; suppression markers for erased Health Connect records
-persist. Pure sample mode pauses periodic imports. Sync pulls erasures before uploads and reconciles
-restored server history after re-enrollment. Status and Tasks display downloaded state.
+Health Connect is then asked for sleep, for past data and for reading in the background. The first read
+takes everything there is, and is repeated every 30 days; the reads between them take the last 30 days.
+When there are no nights, the page names the watch apps it finds and what to turn on in them.
 
-For local development only, use `adb reverse tcp:18767 tcp:18767` and a disposable API on
-`http://127.0.0.1:18767`. LAN HTTP and emulator-host aliases are refused; ordinary connections
-require validated TLS.
+## Keeping in step
+
+Nights, corrections, taps and doses go to the computer, and forecasts, tasks, medications and what was
+erased there come back. What is recorded away from home waits on the phone, and Settings says how much
+and since when. Deleting a medication on the computer also removes a tap still waiting. Free-text events
+for anything not on the list stay on the phone.
+
+Reading in the background is hourly at most, and Android may delay it; force-stop pauses it until the
+app opens again. Disconnecting stops it, has the computer forget this phone, and keeps what is recorded
+here.
+
+`BackendSyncIntegrationTest` tests this against a real server. It runs only when it is told a code of a
+throwaway one: start ZeitBoard with a data folder of its own, take a code from Settings › Devices, and
+run the test with `-e zeitboardCode CODE -e zeitboardAddress 10.0.2.2:PORT`, the port being in
+`server/server.json` of that folder.
 
 ## Local persistence
 
@@ -115,7 +114,8 @@ initialization failure as an empty record set.
 
 - Serializes permission checks, provider reads, and transactional commits, coalescing a
   burst of overlapping requests into at most one trailing refresh.
-- Reads a 30-day window in 1,000-record pages and consumes every page token.
+- Reads everything the first time and every 30 days, and the last 30 days otherwise, in
+  1,000-record pages, and consumes every page token.
 - Rejects repeated page tokens, more than 100 pages, or more than 10,000 unique records.
 - Deduplicates incrementally by source identity and keeps the newest source revision
   before building the in-memory projection.

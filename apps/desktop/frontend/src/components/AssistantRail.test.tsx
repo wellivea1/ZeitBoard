@@ -94,7 +94,7 @@ it("answers a reply that could not be given with what to do about it", async () 
   expect(await screen.findByText("The assistant's ChatGPT sign-in has ended.")).toBeVisible();
   expect(screen.getByRole("link", { name: "Sign in under Settings" })).toHaveAttribute(
     "href",
-    "#/settings/sync",
+    "#/settings/assistant",
   );
 });
 
@@ -375,7 +375,7 @@ it("offers nothing for a limit the owner's plan does not set", async () => {
   expect(container.querySelector(".assistant-reason-actions")).toBeNull();
 });
 
-it("points an assistant not yet signed in to Settings › Sync", async () => {
+it("points an assistant not yet signed in to its settings", async () => {
   install({
     GetAssistantStatus: async () => ({
       ...planStatus,
@@ -386,7 +386,7 @@ it("points an assistant not yet signed in to Settings › Sync", async () => {
   render(<AssistantRail open onClose={() => undefined} />);
   expect(await screen.findByRole("link", { name: "Sign in to ChatGPT" })).toHaveAttribute(
     "href",
-    "#/settings/sync",
+    "#/settings/assistant",
   );
   expect(screen.queryByRole("button", { name: "ChatGPT plan" })).toBeNull();
   // Examples are offered only where they can be answered.
@@ -399,13 +399,13 @@ it("offers no message box until a server is connected", async () => {
     GetAssistantStatus: async () => ({
       enabled: false,
       configured: false,
-      message: "The assistant runs on your own server. Connect it under Settings › Sync to start.",
+      message: "Connect this computer to your ZeitBoard server first, under Settings › Devices.",
     }),
   });
   render(<AssistantRail open onClose={() => undefined} />);
-  expect(await screen.findByRole("link", { name: "Settings › Sync" })).toHaveAttribute(
+  expect(await screen.findByRole("link", { name: "Settings › Devices" })).toHaveAttribute(
     "href",
-    "#/settings/sync",
+    "#/settings/devices",
   );
   expect(screen.queryByRole("textbox")).toBeNull();
 });
@@ -417,7 +417,7 @@ it("keeps saying what the sign-in needs after a reply", async () => {
     SendAssistantMessage: async () => ({
       available: true,
       result: "answer_only",
-      answer: "Choose a model for the assistant under Settings › Sync.",
+      answer: "Choose a model for the assistant under Settings › Assistant.",
       configured: false,
       provider: "chatgpt",
       auth: "chatgpt_plan",
@@ -431,7 +431,7 @@ it("keeps saying what the sign-in needs after a reply", async () => {
   });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   expect(
-    await screen.findByText("Choose a model for the assistant under Settings › Sync."),
+    await screen.findByText("Choose a model for the assistant under Settings › Assistant."),
   ).toBeVisible();
   expect(screen.getByRole("link", { name: "Choose a model" })).toBeVisible();
 });

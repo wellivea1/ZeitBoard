@@ -8,7 +8,7 @@ import (
 )
 
 func TestWindowsTrayDispatchesShowAndQuitCallbacks(t *testing.T) {
-	controller := newPlatformController().(*windowsController)
+	controller := newPlatformController(nil).(*windowsController)
 	showCount := 0
 	quitCount := 0
 	controller.callbacks = Callbacks{
@@ -31,7 +31,7 @@ func TestWindowsTrayDispatchesShowAndQuitCallbacks(t *testing.T) {
 func TestTaskbarRestartRepublishesIconAndReportsFailure(t *testing.T) {
 	previous := addWindowsTrayIcon
 	t.Cleanup(func() { addWindowsTrayIcon = previous })
-	controller := newPlatformController().(*windowsController)
+	controller := newPlatformController(nil).(*windowsController)
 	controller.taskbarCreated = 0xc123
 	controller.icon = 42
 	var available []bool
@@ -64,7 +64,7 @@ func TestTheTrayHasAnIconWhereTheProgramHasNone(t *testing.T) {
 }
 
 func TestWindowsTrayNotificationRequiresStartedTray(t *testing.T) {
-	controller := newPlatformController().(*windowsController)
+	controller := newPlatformController(nil).(*windowsController)
 	if err := controller.Notify("Medication reminder", "Reminder you set: label."); !errors.Is(err, ErrNotificationsUnavailable) {
 		t.Fatalf("notification before tray start error = %v", err)
 	}

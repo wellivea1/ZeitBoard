@@ -7,19 +7,19 @@ import (
 )
 
 // A live round trip against a real zeitboardd, run only when
-// ZEITBOARD_LIVE_BACKEND and ZEITBOARD_LIVE_TOKEN are set. It is skipped in CI
+// ZEITBOARD_LIVE_BACKEND and ZEITBOARD_LIVE_CODE are set. It is skipped in CI
 // and by default; it exists because the last three slices each found a defect
 // that both sides' unit tests were blind to — the desktop asserted its own
 // request shape and the server asserted its own, and nothing compared them.
 //
 //	ZEITBOARD_LIVE_BACKEND=https://127.0.0.1:8802 \
-//	ZEITBOARD_LIVE_TOKEN=<device token> \
+//	ZEITBOARD_LIVE_CODE="$(…the code that zeitboardd pair shows)" \
 //	go test ./... -run TestShareLinkRoundTripAgainstARealInstance -count=1
 func TestShareLinkRoundTripAgainstARealInstance(t *testing.T) {
 	base := strings.TrimSpace(os.Getenv("ZEITBOARD_LIVE_BACKEND"))
-	secret := strings.TrimSpace(os.Getenv("ZEITBOARD_LIVE_SECRET"))
-	if base == "" || secret == "" {
-		t.Skip("set ZEITBOARD_LIVE_BACKEND and ZEITBOARD_LIVE_SECRET to run this")
+	code := strings.TrimSpace(os.Getenv("ZEITBOARD_LIVE_CODE"))
+	if base == "" || code == "" {
+		t.Skip("set ZEITBOARD_LIVE_BACKEND, and ZEITBOARD_LIVE_CODE from zeitboardd pair, to run this")
 	}
 
 	// Enrol properly rather than hand-building a config: the exported methods
@@ -28,18 +28,8 @@ func TestShareLinkRoundTripAgainstARealInstance(t *testing.T) {
 	// did bypass it, and reported that revocation had not worked when in fact
 	// the revoke call had never left the machine.
 	app := newTestApp(t)
-	status, err := app.ConfigureBackendSync(BackendSyncInput{
-		Enabled:            true,
-		BackendURL:         base,
-		EnrollmentSecret:   secret,
-		DeviceLabel:        "live-test",
-		InsecureSkipVerify: true,
-	})
-	if err != nil {
-		t.Fatalf("configure sync: %v", err)
-	}
-	if !status.Enabled {
-		t.Fatalf("sync did not enable: %+v", status)
+	if err := app.joinServerByCode(JoinServerInput{Code: code, Address: base}); err != nil {
+		t.Fatalf("join the server: %v", err)
 	}
 	cfg, token, err := app.requireBackendSync()
 	if err != nil {

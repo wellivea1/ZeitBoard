@@ -8,6 +8,7 @@ const initial = {
   matchesCurrent: false,
   startHidden: false,
   trayAvailable: true,
+  goesOn: true,
   message: "",
 };
 function install(app: Record<string, unknown>) {
@@ -61,7 +62,7 @@ it("says when another copy starts, and offers this one instead", async () => {
 it("allows explicit quit when the tray is unavailable and does not offer hiding", async () => {
   const quit = vi.fn(async () => undefined);
   install({
-    GetStartupSettings: async () => ({ ...initial, trayAvailable: false }),
+    GetStartupSettings: async () => ({ ...initial, trayAvailable: false, goesOn: false }),
     QuitApp: quit,
   });
   render(<StartupSettings />);
@@ -71,6 +72,17 @@ it("allows explicit quit when the tray is unavailable and does not offer hiding"
   expect(screen.queryByRole("button", { name: "Hide the window" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Quit ZeitBoard" }));
   await waitFor(() => expect(quit).toHaveBeenCalledOnce());
+});
+
+// The usual desktop on Linux shows no icon, and ZeitBoard goes on all the same.
+it("says how the window comes back where there is no icon", async () => {
+  install({
+    GetStartupSettings: async () => ({ ...initial, trayAvailable: false, goesOn: true }),
+  });
+  render(<StartupSettings />);
+  await screen.findByText("ZeitBoard goes on in the background. Open it again to see it");
+  expect(screen.getByRole("button", { name: "Hide the window" })).toBeVisible();
+  expect(screen.queryByText(/beside the clock/)).toBeNull();
 });
 
 // Settings spoke of Windows on every system, and offered a switch that could

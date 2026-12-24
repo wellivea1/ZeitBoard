@@ -21,7 +21,7 @@ func TestErasingObservationRemovesItsRetainedCorrectionPayloads(t *testing.T) {
 	}
 	defer st.Close()
 	now := time.Date(2026, 9, 2, 12, 0, 0, 0, time.UTC)
-	if err := st.RegisterDevice(ctx, "device_synthetic", "synthetic", bytes.Repeat([]byte{1}, 32), now); err != nil {
+	if err := st.AddDevice(ctx, NewDevice{ID: "device_synthetic", Label: "synthetic", TokenHash: bytes.Repeat([]byte{1}, 32)}, now); err != nil {
 		t.Fatal(err)
 	}
 	_, _, err = st.Append(ctx, "device_synthetic", []syncmodel.PushRecord{
@@ -49,7 +49,7 @@ func TestErasedObservationRejectsLaterProviderRevisionIDs(t *testing.T) {
 	}
 	defer st.Close()
 	now := time.Date(2026, 9, 2, 12, 0, 0, 0, time.UTC)
-	if err := st.RegisterDevice(ctx, "device_synthetic", "synthetic", bytes.Repeat([]byte{1}, 32), now); err != nil {
+	if err := st.AddDevice(ctx, NewDevice{ID: "device_synthetic", Label: "synthetic", TokenHash: bytes.Repeat([]byte{1}, 32)}, now); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, _, err := st.EraseSyncRecords(ctx, "device_synthetic", []string{"hc_erased_synthetic"}, now); err != nil {
@@ -82,7 +82,7 @@ func TestPullKindThroughFiltersAndHonorsHighWater(t *testing.T) {
 	}
 	defer st.Close()
 	now := time.Date(2026, 7, 27, 12, 0, 0, 0, time.UTC)
-	if err := st.RegisterDevice(ctx, "device_store_test", "desktop", bytes.Repeat([]byte{1}, 32), now); err != nil {
+	if err := st.AddDevice(ctx, NewDevice{ID: "device_store_test", Label: "desktop", TokenHash: bytes.Repeat([]byte{1}, 32)}, now); err != nil {
 		t.Fatal(err)
 	}
 	initial := []syncmodel.PushRecord{
@@ -156,10 +156,10 @@ func TestListProposalPageIsBoundedStableAndCarriesJoinedOneUseTokens(t *testing.
 	}
 	defer st.Close()
 	now := time.Date(2026, 7, 28, 12, 0, 0, 0, time.UTC)
-	if err := st.RegisterDevice(ctx, "device_agent", "agent", bytes.Repeat([]byte{1}, 32), now.Add(-time.Hour)); err != nil {
+	if err := st.AddDevice(ctx, NewDevice{ID: "device_agent", Label: "agent", TokenHash: bytes.Repeat([]byte{1}, 32)}, now.Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.RegisterDevice(ctx, "device_desktop", "desktop", bytes.Repeat([]byte{2}, 32), now.Add(-time.Hour)); err != nil {
+	if err := st.AddDevice(ctx, NewDevice{ID: "device_desktop", Label: "desktop", TokenHash: bytes.Repeat([]byte{2}, 32)}, now.Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -234,7 +234,7 @@ func TestListProposalPagePrioritizesOlderActiveProposal(t *testing.T) {
 	}
 	defer st.Close()
 	now := time.Date(2026, 7, 28, 12, 0, 0, 0, time.UTC)
-	if err := st.RegisterDevice(ctx, "device_agent", "agent", bytes.Repeat([]byte{1}, 32), now.Add(-time.Hour)); err != nil {
+	if err := st.AddDevice(ctx, NewDevice{ID: "device_agent", Label: "agent", TokenHash: bytes.Repeat([]byte{1}, 32)}, now.Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -376,7 +376,7 @@ func TestProposalScopesCountAllPendingBeforePagination(t *testing.T) {
 	}
 	defer st.Close()
 	now := time.Date(2026, 9, 21, 12, 0, 0, 0, time.UTC)
-	if err := st.RegisterDevice(ctx, "device_agent", "agent", bytes.Repeat([]byte{1}, 32), now.Add(-time.Hour)); err != nil {
+	if err := st.AddDevice(ctx, NewDevice{ID: "device_agent", Label: "agent", TokenHash: bytes.Repeat([]byte{1}, 32)}, now.Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	create := func(id, action string, expires time.Time) ProposalRecord {
@@ -439,7 +439,7 @@ func TestProposalExpiryMatchesTokenAtSubsecondBoundary(t *testing.T) {
 	}
 	defer st.Close()
 	now := time.Date(2026, 9, 21, 12, 0, 0, 0, time.UTC)
-	if err := st.RegisterDevice(t.Context(), "device_agent", "agent", bytes.Repeat([]byte{1}, 32), now.Add(-time.Hour)); err != nil {
+	if err := st.AddDevice(t.Context(), NewDevice{ID: "device_agent", Label: "agent", TokenHash: bytes.Repeat([]byte{1}, 32)}, now.Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	record := createProposalForStoreTest(t, st, "expiry", now.Add(-time.Hour), now.Add(123*time.Millisecond))

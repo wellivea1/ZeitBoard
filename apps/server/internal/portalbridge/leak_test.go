@@ -87,7 +87,7 @@ func newLeakFixture(t *testing.T) *leakFixture {
 	}
 	t.Cleanup(func() { _ = private.Close() })
 
-	if err := private.RegisterDevice(ctx, "dev_canary", canaries["device label"], auth.HashToken("token"), now.Add(-90*24*time.Hour)); err != nil {
+	if err := private.AddDevice(ctx, store.NewDevice{ID: "dev_canary", Label: canaries["device label"], TokenHash: auth.HashToken("token")}, now.Add(-90*24*time.Hour)); err != nil {
 		t.Fatalf("register device: %v", err)
 	}
 

@@ -19,6 +19,9 @@ type settingsFile struct {
 	// last good copy beside it as FileName + ".bak". The copy holds the same
 	// choices, so it is checked with the file.
 	Backup bool
+	// ThisComputer says that it is about this computer alone, so it is in no
+	// backup, and putting one back leaves it.
+	ThisComputer bool
 }
 
 var settingsFiles = []settingsFile{
@@ -28,7 +31,9 @@ var settingsFiles = []settingsFile{
 	{Name: "Status choices", FileName: statusSettingsFileName, Holds: "whether a reported status is shared by default, and whether the sleep buttons report one", Backup: true},
 	{Name: "Planning pace", FileName: planningPaceFileName, Holds: "how full a day the planner suggests", Backup: true},
 	{Name: "Closed notices", FileName: noticesFileName, Holds: "the notes the owner closed for good", Backup: true},
-	{Name: "Encryption choice", FileName: storageEncryptionFileName, Holds: "whether Windows encrypts ZeitBoard's files"},
+	{Name: "New versions", FileName: updatesFileName, Holds: "whether to ask for new versions, and the newest one found", Backup: true},
+	{Name: "Setup", FileName: setupFileName, Holds: "which parts of the setup were done or left for later", Backup: true, ThisComputer: true},
+	{Name: "Encryption choice", FileName: storageEncryptionFileName, Holds: "whether Windows encrypts ZeitBoard's files", ThisComputer: true},
 }
 
 // settingsFilePaths lists each settings file in dir under the name the

@@ -50,10 +50,14 @@ describe("readRouteFromHash", () => {
       screen: "settings",
       settingsTab: "display",
     });
-    // A settings section can be linked to, as Data Sources does for sync.
+    // A settings section can be linked to, as Data Sources does for devices.
+    expect(readRouteFromHash("#/settings/assistant")).toMatchObject({
+      screen: "settings",
+      settingsTab: "assistant",
+    });
     expect(readRouteFromHash("#/settings/sync")).toMatchObject({
       screen: "settings",
-      settingsTab: "sync",
+      settingsTab: "devices",
     });
   });
 });

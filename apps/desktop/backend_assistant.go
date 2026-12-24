@@ -13,6 +13,7 @@ import (
 	"non24.app/core/civilfmt"
 	"non24.app/core/domain"
 	"non24.app/core/outlook"
+	"non24.app/core/pairing"
 	storage "non24.app/core/storage/sqlite"
 )
 
@@ -102,6 +103,7 @@ type assistantBackendStatus struct {
 
 type assistantStatusResponse struct {
 	SchemaVersion string                 `json:"schema_version"`
+	Server        pairing.ServerSelf     `json:"server"`
 	Assistant     assistantBackendStatus `json:"assistant"`
 }
 
@@ -191,15 +193,22 @@ type assistantProposalSummary struct {
 	Payload       json.RawMessage `json:"payload"`
 }
 
-const assistantOffMessage = "The assistant runs on your own server. Connect it under Settings › Sync to start."
+// assistantNotStarted is what ZeitBoard's own server says before anyone signs
+// in, without starting it to ask.
+var assistantNotStarted = AssistantStatusDTO{Enabled: true, Provider: "chatgpt", Auth: "chatgpt_plan", Problem: "sign_in_needed"}
+
+const assistantNotStartedAnswer = "The assistant is not signed in to ChatGPT. Sign in under Settings › Assistant."
 
 // GetAssistantStatus reports whether the assistant surface is usable and which
 // provider the backend discloses. It makes no network call when sync is off.
 func (a *App) GetAssistantStatus() (AssistantStatusDTO, error) {
 	cfg, token, err := a.requireBackendSync()
 	if err != nil {
-		if !cfg.Enabled {
-			return AssistantStatusDTO{Enabled: false, Message: assistantOffMessage}, nil
+		if errors.Is(err, errBackendSyncOff) {
+			if a.appOnly(cfg) {
+				return AssistantStatusDTO{Enabled: false, Message: errAppOnly.Error()}, nil
+			}
+			return assistantNotStarted, nil
 		}
 		return AssistantStatusDTO{Enabled: false, Message: serverErrorWords(err)}, nil
 	}
@@ -231,10 +240,14 @@ func (a *App) SendAssistantMessage(input AssistantMessageInput) (AssistantReplyD
 	}
 	cfg, token, err := a.requireBackendSync()
 	if err != nil {
-		if !cfg.Enabled {
-			return AssistantReplyDTO{Available: false, Result: "unavailable", Answer: assistantOffMessage, Proposals: []BackendProposalDTO{}}, nil
+		answer, reason := serverErrorWords(err), ""
+		if errors.Is(err, errBackendSyncOff) {
+			answer, reason = assistantNotStartedAnswer, assistantNotStarted.Problem
+			if a.appOnly(cfg) {
+				answer, reason = errAppOnly.Error(), ""
+			}
 		}
-		return AssistantReplyDTO{Available: false, Result: "unavailable", Answer: serverErrorWords(err), Proposals: []BackendProposalDTO{}}, nil
+		return AssistantReplyDTO{Available: false, Result: "unavailable", Reason: reason, Answer: answer, Proposals: []BackendProposalDTO{}}, nil
 	}
 
 	if answer, ok, err := a.answerFromRecords(message); ok || err != nil {

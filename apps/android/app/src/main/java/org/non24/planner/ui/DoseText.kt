@@ -54,6 +54,13 @@ internal fun dayAgo(instant: Instant, now: Instant, zone: ZoneId): String {
     }
 }
 
+/** Since when something has been so: "8:25 PM" today, else "Monday at 8:25 PM". */
+internal fun sinceWords(instant: Instant, now: Instant, zone: ZoneId, use24HourTime: Boolean): String {
+    val time = clock(instant.atZone(zone), use24HourTime)
+    val day = dayAgo(instant, now, zone).removePrefix("on ")
+    return if (day == "today") time else "$day at $time"
+}
+
 /** What kind of sleep a record is, in the owner's words. */
 internal fun sleepKind(classification: String): String = when (classification) {
     "principal" -> "Main sleep"

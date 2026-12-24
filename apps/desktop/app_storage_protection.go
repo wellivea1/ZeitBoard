@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 
 	"non24.app/core/platform/privatefile"
+	storage "non24.app/core/storage/sqlite"
 	"non24.app/desktop/platform/efs"
 )
 
@@ -72,6 +73,10 @@ func (a *App) GetStorageProtection() (StorageProtectionDTO, error) {
 		{"Data folder", dir},
 		{"Your records, and the key to your server", filepath.Join(dir, desktopDatabaseFile)},
 		{"Latest changes to your records", filepath.Join(dir, desktopDatabaseFile+"-wal")},
+		// ZeitBoard's own server, once a device needed one (ADR-0089).
+		{"The copy your devices share", filepath.Join(dir, ownServerFolder, "zeitboardd.db")},
+		{"The key to that copy", filepath.Join(dir, ownServerFolder, "data-key.txt")},
+		{"What was here before an update or a backup", storage.CopiesDir(dir)},
 	}, settingsFilePaths(dir)...)
 
 	report := StorageProtectionDTO{
@@ -100,10 +105,8 @@ func (a *App) GetStorageProtection() (StorageProtectionDTO, error) {
 			entry.Note = "another account on this computer can read it"
 			report.State = "at_risk"
 		} else if access.Inherited {
+			// Nobody else can open it now, so the headline stands.
 			entry.Note = "a change to the folder's permissions would widen it"
-			if report.State == "ok" {
-				report.State = "at_risk"
-			}
 		}
 		report.Files = append(report.Files, entry)
 	}

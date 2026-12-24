@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"non24.app/core/pairing"
 )
 
 // TestVisitorRequestActionIDMatchesServer pins the duplicated constant. The
@@ -134,7 +136,7 @@ func TestVisitorQueueCurrentWireContractAndConfirmedDecision(t *testing.T) {
 		switch r.URL.Path {
 		case "/v1/devices":
 			w.WriteHeader(http.StatusCreated)
-			json.NewEncoder(w).Encode(registerDeviceResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "synthetic-token"})
+			json.NewEncoder(w).Encode(pairing.JoinResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "synthetic-token"})
 		case "/v1/portal/requests":
 			if decided.Load() {
 				http.Error(w, "synthetic unavailable", http.StatusServiceUnavailable)
@@ -188,7 +190,7 @@ func TestVisitorThreadReachesTheOwnerAndTheReplyReachesTheServer(t *testing.T) {
 		switch r.URL.Path {
 		case "/v1/devices":
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(registerDeviceResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "synthetic-token"})
+			_ = json.NewEncoder(w).Encode(pairing.JoinResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "synthetic-token"})
 		case "/v1/portal/requests":
 			ownerMessage := ""
 			if replied.Load() {

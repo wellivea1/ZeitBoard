@@ -1,263 +1,150 @@
-# Installation and update tooling
+# Installing, updating and removing
 
-> Implemented contract for the ZeitBoard Windows lifecycle scripts. Windows
-> PowerShell 5.1 is the compatibility floor. Linux server operation remains a
-> manual path in `docs/self-hosting.md`; there is no Linux installer twin yet.
+How ZeitBoard gets onto a computer, stays current and leaves again. Why it is so is in
+[ADR-0093](decisions/0093-one-setup-file-and-a-server-as-a-service.md) for Windows and
+[ADR-0094](decisions/0094-one-file-for-linux.md) for Linux; what a person sees is in
+[`setup-plan.md`](setup-plan.md).
 
-## 1. Scope and guarantees
+## On Windows
 
-The tooling consists of a shared, side-effect-free-on-load PowerShell library
-and five entry scripts:
+People download one file, `ZeitBoard-Setup.exe`. What it does depends on what it finds:
 
-```text
-scripts/installer/
-  _zb.common.ps1
-  pins.psd1
-  install.ps1
-  update.ps1
-  build-android.ps1
-  install-server.ps1
-  uninstall.ps1
-  test-installer.ps1
+| On the computer | The file offers |
+| --- | --- |
+| Nothing | ZeitBoard with its server, only the app, or only the server |
+| An older ZeitBoard | To update it. A server set up here is updated after it |
+| An older server alone | To update it |
+| The same version | To install it again |
+| A newer one | Nothing. It says so |
+
+### What goes where
+
+| | ZeitBoard, or only the app | Only the server |
+| --- | --- | --- |
+| Asks for an administrator | No | Yes, once |
+| Program | `%LOCALAPPDATA%\Programs\ZeitBoard` | `%ProgramFiles%\ZeitBoard Server` |
+| Records | `%APPDATA%\ZeitBoard` | `%ProgramData%\ZeitBoard` |
+| Cache of the web view | `%LOCALAPPDATA%\ZeitBoard` | None |
+| Runs | When it is opened, or at sign-in if chosen in Settings | Whenever the computer does, as the service `ZeitBoardServer` |
+| Firewall | A rule once a phone or computer is to connect. Windows asks | A rule from the start |
+| Start menu | ZeitBoard | ZeitBoard's server, which shows a new code |
+
+Both are in Windows' own list of apps, and are removed there.
+
+### An update
+
+1. The new program is unpacked to a temporary folder and started with `--check`. If it does not start on
+   this computer, nothing is changed.
+2. If ZeitBoard runs, it is asked to close (`--quit`), and closes as it would by hand. After twenty seconds
+   the person is asked to end it. The part for assistants, which another program may be using, is set aside
+   under another name until that program ends.
+3. The files are replaced, and ZeitBoard opens again.
+4. If the new version keeps the records differently, it saves a copy of them first
+   ([ADR-0092](decisions/0092-one-backup-file-and-copies-before-changes.md)).
+
+Cut off half way, the records are untouched. Running the file again puts the program right.
+
+### Removing
+
+ZeitBoard is asked to close, and then run once more with `--forget`: it takes away starting at sign-in, the
+firewall's rules, for which Windows asks, and the cache. With the tick for the records it deletes those too.
+The server's removal runs `zeitboardd remove`.
+
+### Without its window
+
+For scripts and for administrators:
+
+```
+ZeitBoard-Setup.exe /VERYSILENT [/RUNS=both|app|server] [/TASKS=desktop]
 ```
 
-The implemented guarantees are deliberately narrower than "one command can
-never fail":
+It ends with 0 when it is done, and with something else when nothing was changed. `/LOG=FILE` writes a log.
+The uninstaller, `uninstall\unins000.exe` in the program's folder, takes `/VERYSILENT` and
+`/RECORDS=delete`.
 
-1. Downloads are version-pinned and SHA-256 verified before extraction.
-2. Tool archives are staged before publication. Incomplete local tool folders
-   are quarantined instead of silently reused.
-3. Desktop, MCP, daemon, config, and version metadata publication verifies the
-   installed bytes. Replacement paths retain one prior release for rollback.
-4. A publication failure attempts to restore the previous coherent release and
-   reports recovery failure separately from the original error.
-5. Re-running install reconciles selected behavior. Update exits early only when
-   the installed hashes verify and its commit and declared component set exactly
-   match fetched `HEAD`; `-ForceRebuild` explicitly bypasses that no-op.
-6. `%APPDATA%\ZeitBoard` is never modified by install or update. Uninstall
-   preserves it unless `-PurgeData` is selected and `DELETE` is typed.
-7. `-PurgeData` creates a raw recovery ZIP first. That ZIP can contain database
-   files and tokens; it is not the portable ADR-0014 export.
-8. Dry-run prints the phase plan and skips every action block. It has no intended
-   side effects, but it is not a substitute for dependency, build, or runtime
-   validation.
-9. Startup entries, shortcuts, services, and firewall rules are changed only
-   when their current target is owned by this ZeitBoard installation. A
-   same-named foreign target is preserved.
-10. Entry points take one named lifecycle mutex. Concurrent lifecycle commands
-    in the same Windows session fail before mutation; update releases the mutex
-    before restarting under newly pulled installer code.
+## On Linux
 
-Failures inside an `Invoke-ZbStep` action print the failed step, log location
-when logging is active, and an exact resume command. Entry-script catch blocks
-print the underlying error. Success art is never printed on failure.
+People download one file, `ZeitBoard-x86_64.AppImage`, and open it. Most desktops ask once whether a
+downloaded file may run; otherwise that is a tick in the file's properties, or `chmod +x`.
 
-## 2. Shared library contract
+| On the computer | Opening the file offers |
+| --- | --- |
+| Nothing | To add it to the applications, or to open it as it is |
+| An older ZeitBoard | To update it, or to open the older one |
+| The same version | To add it again, or to open the one that is there |
+| A newer one | To open that one |
 
-`_zb.common.ps1` is dot-sourced by each entry script and does not perform work
-when loaded. Its main responsibilities are:
+| | Where |
+| --- | --- |
+| Program | `~/.local/bin/ZeitBoard.AppImage`, or wherever the file lies when it was not added |
+| Menu entry and icon | `~/.local/share/applications` and `~/.local/share/icons`, as `io.github.wellivea1.ZeitBoard` |
+| Records | `~/.local/share/zeitboard` |
+| What the web view keeps | `~/.cache/io.github.wellivea1.ZeitBoard` and `~/.local/share/io.github.wellivea1.ZeitBoard` |
+| Starting at sign-in | `~/.config/autostart/io.github.wellivea1.ZeitBoard.desktop`, if chosen in Settings |
+| Firewall | Unchanged. Where one may keep a phone out, the command for it is under the QR Code |
 
-- `Get-ZbPaths`: repo, tool, install, data, and temporary log locations.
-- `Start-ZbLog`, `Write-ZbLog`, and `Invoke-ZbStep`: transcript logging, step
-  boundaries, resume hints, check hooks, and dry-run behavior.
-- `Enter-ZbLifecycleLock` and `Exit-ZbLifecycleLock`: process serialization.
-- `Get-ZbPins`, `Test-ZbPins`, `Get-ZbExpectedHash`, and
-  `Install-ZbArchivePin`: runtime pin and path-containment validation, HTTPS
-  downloads, hash checks, staged extraction, wrapper-directory normalization,
-  and collision-safe quarantine of incomplete installs.
-- `Assert-ZbGo`, `Assert-ZbNode`, `Assert-ZbWails`, and `Assert-ZbWebView2`:
-  exact tool probes and process-local PATH changes. Nothing edits machine PATH.
-- `Assert-ZbRepoClean`, `Get-ZbVersionStamp`, and `Backup-ZbData`.
-- `Publish-ZbVerifiedFile`, `Publish-ZbDesktopBuild`,
-  `Restore-ZbPreviousBuild`, and `Test-ZbInstalledBuild`: staged publication,
-  SHA-256 metadata, post-publication verification, and restoration of the prior
-  destination on any failed publication.
-- Service, executable, firewall, shortcut, startup-entry, and server-root
-  ownership guards.
-- ASCII-only banners and finale output.
+An update asks the ZeitBoard that runs to end (`--quit`), moves the new file over the old one and opens it.
+The old file stays until the new one is whole. Removing is in Settings › This computer, and leaves the records
+unless told otherwise. The same without a window:
 
-The test runner uses plain PowerShell assertions instead of Pester so the same
-suite runs under stock Windows PowerShell and GitHub Actions.
+```
+~/.local/bin/ZeitBoard.AppImage --quit
+~/.local/bin/ZeitBoard.AppImage --forget [--delete-records]
+```
 
-## 3. Dependency matrix
+It runs on Ubuntu 24.04, Debian 13, Fedora 40 and later, on a 64-bit PC.
 
-| Dependency | Accepted or pinned version | Implemented behavior | Elevation |
-|---|---|---|---|
-| Git | system Git 2.40+ | Required preflight; never bootstrapped | No |
-| Go | system Go 1.26.12 or a later 1.26, or pinned Go 1.26.12 | SHA-pinned portable ZIP under `.tools` when needed | No |
-| Node | exactly v24.16.0 | Portable ZIP under `.tools` when needed | No |
-| Wails CLI | exactly v2.12.0 | `go install` into `.tools\bin`; installed version is checked | No |
-| WebView2 | installed Evergreen runtime | Detect registry; offer per-user `winget`; fail with the official manual-install URL if declined or unavailable | No |
-| npm dependencies | root lockfile | `npm ci` at workspace root | No |
-| JDK for Android | JDK 17 through 21 accepted; Temurin 17.0.12+7 fallback | Existing JDK/Android Studio JBR first, then pinned portable ZIP | No |
-| Android command tools | 15859902 | SHA-pinned portable bootstrap | No |
-| Android platform/build tools | API 36.1 / build-tools 36.1.0 | `sdkmanager` after explicit license consent | No |
+## The server on Linux
 
-The Android license flow first asks for consent. Only after consent does the
-script feed automated `y` responses to `sdkmanager --licenses`. This keeps the
-license decision explicit without requiring the user to answer repeated copies
-of the same accepted prompt.
+`zeitboardd` is one file. Run as root:
 
-## 4. Desktop install
+| Command | What it does |
+| --- | --- |
+| `zeitboardd setup` | Copies itself to `/usr/local/bin`, makes the account `zeitboard`, its keys and its folder `/var/lib/zeitboard`, and a systemd unit that starts with the computer |
+| `zeitboardd pair` | Shows a QR Code and a code in the terminal, until a device has used them |
+| `zeitboardd remove` | Stops it and takes the unit away. The records stay; `--delete-records` deletes them |
 
-`install.ps1` performs these phases:
+Running `setup` with a newer file updates the server.
 
-1. Check Windows 10 build 17763+, Git 2.40+, repository cleanliness, disk space,
-   and administrator status when `-WithServer` was selected.
-2. Resolve Go, Node, Wails, and WebView2.
-3. Run `npm ci` and `wails build`.
-4. Build the MCP connector when `-WithMcp` is selected or one is already
-   installed. An existing connector is always kept in sync with the desktop.
-5. Stage, publish, and hash-verify the desktop and optional MCP artifacts.
-6. Reconcile Start Menu, desktop shortcut, and HKCU startup choices.
-7. Delegate optional server and Android work.
-8. Reverify installed hashes, optionally launch, and print the success finale.
+## Making the files
 
-The desktop/MCP publication is one recovery unit. It handles an existing
-release, a legacy release without hash metadata, and an unusual pre-existing MCP
-connector without a desktop executable. Optional server and Android delegates
-are separate operations; failure in one does not pretend that earlier desktop
-publication never happened.
+| Command | Makes |
+| --- | --- |
+| `go -C tools run ./cmd/zb build setup` | `dist/ZeitBoard-Setup.exe`, on Windows |
+| `… build appimage` | `dist/ZeitBoard-x86_64.AppImage`, on Ubuntu 24.04 |
+| `… build server` | `apps/server/bin/zeitboardd` |
+| `… build android` | The phone app, for trying |
+| `… build notices` | `dist/Third-party notices.txt`, the licences of everything built in |
 
-Behavior flags are `-StartMenu`, `-DesktopShortcut`, `-Startup`, `-NoLaunch`,
-`-WithServer`, `-WithMcp`, `-WithAndroid`, `-AcceptAndroidLicenses`,
-`-NonInteractive`, `-AllowDirty`, and `-DryRun`. `-WithServer` requires the
-parent PowerShell process to already be elevated; the script does not relaunch
-itself with elevation midway through a transaction.
+- `installer/windows/zeitboard.iss` is the setup file, `server.iss` the part for only a server, and
+  `look.iss` what both show. Their logos are drawn by `scripts/make-icons.mjs`.
+- The compiler, Inno Setup 6.7.4, is fetched to `.tools/` by its SHA-256 and unpacked there. It is not
+  installed on the computer.
+- The AppImage is laid out by the window toolkit's own builder, with linuxdeploy and the AppImage starter
+  fetched by their SHA-256. The licences of the libraries inside come from the packages they were taken from.
+- The version is one number, in `core/version`. `zb version 0.2.0` changes it.
 
-## 5. Update and rollback
+### A release
 
-`update.ps1` uses this order:
+1. `zb version 0.2.0`, a commit, and the checks on `main`.
+2. A tag of the same name: `git tag v0.2.0`, then `git push origin v0.2.0`.
+3. `.github/workflows/release.yml` refuses a tag that is not the version. It runs every check again on that
+   commit, and puts the very files they made and tried into a draft, with the signed phone app, the checksums and
+   a proof of which commit they were made from.
+4. The owner goes through [`release-checks.md`](release-checks.md) with the draft's files, writes what is new, and
+   publishes it. Nothing is public before that. Every ZeitBoard that looks for a newer version finds it then, and
+   the QR Code of the setup leads to its phone app.
+5. After the first one, the note under **Get started** in the README goes, and the file names there become links, as a
+   comment beside them says.
 
-1. Verify the current installed hashes and repository state.
-2. Fetch the tracked upstream and pull only with `--ff-only` after consent.
-3. Restart under newly pulled installer code when a pull occurred.
-4. Resolve the installed commit to the fetched repository, compare the exact
-   declared component set, and exit when the verified release is already
-   current unless `-ForceRebuild` was selected. Dirty trees allowed with
-   `-AllowDirty` rebuild because commit metadata cannot describe local changes.
-5. Resolve toolchains and run `npm ci`.
-6. Run frontend and Go tests unless `-SkipTests` was selected.
-7. Build desktop and any installed/requested MCP connector while the current app
-   remains available.
-8. Require the desktop and MCP processes to be stopped, then create a quiesced
-   raw data backup.
-9. Publish and verify the new artifacts, restoring and verifying the previous
-   coherent install if publication fails.
+The keys are in the repository's environment `release` and its variables; `release-checks.md`, section 3, names
+them. The files' names are in the apps, and a test holds the release to them.
 
-A test or build failure happens before publication, so there is nothing to roll
-back in that case. `update.ps1 -Rollback` restores `previous\` and verifies it.
-Application data is never rolled back automatically.
+## How it is checked
 
-Dry-run does not fetch or claim that a cached upstream ref is current. It prints
-the conditional no-op decision and the full plan that would run if fetched
-`HEAD` or the requested component set requires rebuilding.
+`tools/internal/trysetup` installs, starts, updates and removes the real files, and looks at what is left: the
+setup file in all three choices, the AppImage by clicking in its window, and the Linux server. It changes the
+computer, so it runs only where `ZEITBOARD_TRY_SETUP` names the folder with the files: on the runners of the
+automatic checks, with every change, in a Windows Sandbox, or on a Linux to throw away.
 
-`-AllowDirty` prints `git status --porcelain` and proceeds with those local
-changes in place. It does not discard, reset, or stash them. Git may still
-refuse a fast-forward pull when local files conflict.
-
-## 6. Android builder
-
-`build-android.ps1` resolves JDK and SDK tools, reconciles one `sdk.dir` entry in
-`local.properties`, then runs `assembleDebug` by default.
-
-`-Release` requires an existing keystore and alias. Passwords come from a secure
-prompt or `ZEITBOARD_KEYSTORE_PASS` / `ZEITBOARD_KEY_PASS`; signing inputs are
-passed through process-only environment variables, not command-line arguments.
-The script does not create or choose a signing key. It verifies the resulting
-APK with pinned `apksigner` and optionally runs `adb install -r` only when
-exactly one authorized device is attached.
-
-## 7. Windows server installer
-
-`install-server.ps1` requires an elevated PowerShell process and defaults to the
-canonical `%PROGRAMDATA%\ZeitBoard` root. It:
-
-- stages the daemon build in a per-run temporary directory before service
-  downtime;
-- verifies ownership and stops an existing service before one fail-closed walk
-  that rejects personal-file subtrees, reparse points, unsafe roots, or
-  unrelated non-empty roots;
-- marks the managed root with a protected inheritable SYSTEM/Administrators
-  policy and writes a versioned completion marker only after existing
-  descendants are reset to inherit it; recursive `icacls` is skipped only when
-  both the exact root policy and marker are current, so a root-only match cannot
-  preserve stale explicit child permissions;
-- generates 32-byte data and enrollment secrets only when absent;
-- preserves an existing config except for explicitly supplied listen/TLS values;
-- validates the staged config with the staged daemon before publication or
-  service-registration changes;
-- normalizes explicitly supplied TLS paths to absolute paths and resolves paths
-  already stored in config relative to the config file directory;
-- atomically publishes daemon and config files;
-- registers a delayed-auto Windows service with `sc.exe`;
-- runs the daemon through the native Windows SCM handler, which reports Running
-  only after the listener is established and performs bounded graceful shutdown;
-- writes a 10 MiB rotating service log with one backup;
-- defaults to loopback and requires TLS files for a non-loopback bind; and
-- creates only an explicitly accepted Private-profile firewall rule tied to the
-  managed daemon path.
-
-Reruns refuse to modify a same-named service pointing to another executable.
-Service failure recovery restores prior registration, description, start mode,
-running/stopped state, daemon, and config. A failed first install removes newly
-published daemon/config files but deliberately retains generated secrets and the
-managed root so a rerun can recover safely. A failure after stopping an existing
-service but before publication revalidates ownership and restarts the unchanged
-service.
-
-Firewall reconciliation is a post-service commit step. If that later step
-fails, the script exits unsuccessfully but leaves the verified running service
-in place and tells the operator to rerun the same command.
-
-The tooling never enables the availability portal. `portal.enabled` defaults to
-false, the installer writes no portal keys into the generated config, and a
-daemon started by this tooling therefore serves no `/p/` route. Enabling it is
-a deliberate operator edit, gated by the exposure checklist in
-`docs/portal-design.md` section 12.
-
-## 8. Uninstall and erasure
-
-`uninstall.ps1` removes owned desktop binaries, MCP connector, shortcuts, and
-startup state. `-RemoveServer` additionally removes the owned service and owned
-firewall rules, but preserves the entire server root, including its data,
-config, secrets, logs, and binaries.
-
-`-PurgeData` applies only to `%APPDATA%\ZeitBoard`. It is rejected in
-non-interactive mode, requires the exact typed word `DELETE`, creates a raw ZIP
-under `%TEMP%\zeitboard-install`, warns that the backup is sensitive, and only
-then recursively erases the desktop data directory. This is real filesystem
-erasure and is distinct from append-only record suppression inside the app.
-
-## 9. Verification and acceptance status
-
-GitHub CI performs:
-
-- contract fixture drift checks and trusted-prototype network guards;
-- Go format, test, and vet on core, desktop service, Linux server, and Windows
-  server builds;
-- frontend and trusted-view tests/builds plus frontend lint;
-- Android JVM tests, lint, and debug assembly after installing API 36.1 and
-  build-tools 36.1.0 explicitly; and
-- installer library tests plus dry-run coverage of all entry points and major
-  optional branches.
-
-Local verification in the implementation pass covered the server suites, all
-PowerShell parsers, the installer regression suite, Android JVM tests/lint,
-debug APK assembly, APK signature verification, emulator install, launch, and
-screen-level accessibility/layout inspection.
-
-The following remain manual release checks and must not be described as already
-proven by CI:
-
-| Check | Status |
-|---|---|
-| Fresh Windows 11 VM from clone to launched tray app | Pending manual release check |
-| Update across two published commits and explicit rollback | Pending manual release check |
-| Android bootstrap on a machine with no usable JDK or SDK | Pending manual release check |
-| Release APK with the user's production keystore | Pending operator check |
-| Elevated native service install, reboot survival, and uninstall on a clean VM | Pending manual release check |
-| Interactive `-PurgeData` ceremony against disposable test data | Pending manual release check |
-
-These checks are release acceptance gates, not implementation claims.
+What that cannot show, and a person has to, is in [`release-checks.md`](release-checks.md).

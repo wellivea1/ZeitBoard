@@ -30,6 +30,7 @@
   "note": "Your last sleep began about 10 hours later than your rhythm. It is too soon to say whether your rhythm moved with it, so these times allow for both.",
   "provenance": "self_hosted_synced_sleep",
   "schema_version": "v2",
+  "server_version": "0.1.0",
   "sleep": [
     {
       "classification": "principal",

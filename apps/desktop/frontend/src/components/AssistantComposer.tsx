@@ -56,7 +56,7 @@ export function AssistantComposer({
       />
       <div>
         {needs ? (
-          asked && <a href="#/settings/sync">{needs}</a>
+          asked && <a href="#/settings/assistant">{needs}</a>
         ) : usesChatGPTPlan(status) && status ? (
           <AssistantMenu status={status} busy={busy} onHelp={onHelp} />
         ) : (

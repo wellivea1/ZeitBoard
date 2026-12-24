@@ -8,7 +8,7 @@ to do, what passing looks like, and where the result is recorded. None of it is 
 owner.
 
 The completion plan's "Where the completion goal stands" keeps the overall picture; this is the
-how.
+how. The real-life tests of setting ZeitBoard up are in [`setup-plan.md`](setup-plan.md#real-life-tests).
 
 ## 1. Sign-in, sleep and wake on the owner's computer (C1)
 
@@ -32,40 +32,52 @@ computer may be put to sleep.
 
 **Record:** a dated section in `verification.md`; C1's native evidence is then done.
 
-## 2. A clean Windows 11 machine (C8)
+## 2. The setup file on a computer that is not a developer's (C8)
 
-**Needs:** a fresh Windows 11 virtual machine with Git and nothing else for development. The
-scripts are in `scripts/installer`; what each does is in `install-update-design.md`. A fresh
-Windows does not run scripts, so each is run from the repository as
-`powershell -ExecutionPolicy Bypass -File scripts\installer\<script>.ps1`.
+**Needs:** a Windows 11 computer or account that has never seen ZeitBoard, and its owner.
 
-1. **Install.** Clone the repository and run `install.ps1`. **Passes** if the tray app launches and
-   the installer's closing hash check passes.
-2. **Update and roll back.** Install at one published commit; once the next is published, run
-   `update.ps1`, then `update.ps1 -Rollback`. **Passes** if each step verifies its hashes, the
-   rollback brings back the earlier build, and the data is untouched.
-3. **Android bootstrap.** On the same machine, with no JDK or Android SDK, run `build-android.ps1`;
-   it asks before accepting the Android SDK licences (`-AcceptAndroidLicenses` gives that consent
-   in advance). **Passes** if it installs both and builds the debug APK.
-4. **Server.** In an elevated PowerShell, run `install-server.ps1`, restart the machine, then run
-   `uninstall.ps1 -RemoveServer`. **Passes** if the service is running after the restart, and the
-   uninstall removes it while keeping the server's data root.
-5. **Erasure.** With disposable test data in the desktop app, run `uninstall.ps1 -PurgeData` and
-   type `DELETE`. **Passes** if a backup ZIP is written first and `%APPDATA%\ZeitBoard` is then
-   gone.
+Installing, updating, removing and the server as a service are tried on a clean Windows with every change
+(`tools/internal/trysetup`). What that cannot show is a person and a real network:
 
-**Record:** the date against each row of `install-update-design.md` section 9, and a dated section
-in `verification.md`.
+1. Take the file from where people will: the download page, in a browser. **Passes** if Windows lets it run.
+   Unsigned, it does not where Smart App Control is on, and warns where it is not.
+2. Go through tests 1 to 8 of [`setup-plan.md`](setup-plan.md#real-life-tests).
+3. Choose **Only the server** on a computer that stays on, and connect a computer and a phone to it. Restart it.
+   **Passes** if both catch up by themselves with nobody signed in there.
+4. Update from one release to the next. **Passes** if ZeitBoard closes, opens again, and nothing recorded is
+   missing.
 
-## 3. The release signing key (C8)
+**Linux.** The AppImage is offered for download only after this, on a real computer with GNOME and on one with
+KDE, one of them Ubuntu:
 
-**Needs:** the owner's production keystore and alias. ZeitBoard never creates or chooses one.
+1. Take the file from the download page and open it from the file manager. **Passes** if it opens and offers to
+   add itself. Note what the desktop asks first.
+2. Go through tests 1 to 8 of the same table.
+3. Close the window. **Passes** if the icon stands beside the clock, or if ZeitBoard says that it goes on and
+   opening it again brings the window back.
+4. Tick **Start when I sign in**, sign out and in again, then put the computer to sleep and wake it. **Passes** if
+   ZeitBoard is there without a window, and the phone reaches it.
+5. Update it and remove it. **Passes** if the menu entry follows and goes.
 
-Run `build-android.ps1 -Release -Keystore <path> -KeystoreAlias <alias>`, giving the passwords at
-its prompt or in `ZEITBOARD_KEYSTORE_PASS` and `ZEITBOARD_KEY_PASS`. **Passes** if `apksigner`
-verifies the APK.
+**Record:** a dated section in `verification.md`.
 
-**Record:** the "Release APK" row of `install-update-design.md` section 9.
+## 3. The signatures (C8)
+
+**Needs:** the owner. ZeitBoard never creates or chooses a key.
+
+- **The phone app.** A keystore and its alias, made once and kept for good: Android accepts an update only with
+  the same key. Keep two copies apart from each other. For the release build they go into the repository's
+  environment `release`, as the secrets `ZEITBOARD_KEYSTORE_BASE64` (the file, from `base64 -w0`),
+  `ZEITBOARD_KEYSTORE_PASS`, `ZEITBOARD_KEY_ALIAS` and `ZEITBOARD_KEY_PASS`; have the environment ask you each
+  time. **Passes** if the release job's `apksigner verify` accepts the APK. The app's permanent name is decided
+  before the first release, because it cannot change afterwards.
+- **The Windows programs.** A certificate from a provider Windows trusts, with an RSA key, which is the only kind
+  Smart App Control accepts. The build signs each of them, ZeitBoard, its helper, the server, both setup files and
+  the uninstallers, with whatever program `ZEITBOARD_SIGN` names: it is given one file and signs it. For the release
+  build that is a variable of the repository, and the steps the provider's program needs go before "Make it" in
+  `ci.yml`. **Passes** if the setup file runs in a new Windows Sandbox, where Smart App Control is on.
+
+**Record:** who holds the keys and where, but never a key or password, in `verification.md`.
 
 ## 4. An independent review of the portal (C5)
 
@@ -97,14 +109,13 @@ in for any of it.
 ## 6. The assistant on a real ChatGPT plan (ADR-0066)
 
 **Needs:**
-- the owner's ChatGPT Plus or Pro account;
-- the owner's server with `assistant.provider` set to `chatgpt` (`ZEITBOARD_LLM_PROVIDER=chatgpt`);
-- that server able to reach `auth.openai.com` and `api.openai.com`.
+- the owner's ChatGPT account, on a plan that includes it: OpenAI names Go, Plus, Pro and Business;
+- a computer that can reach `auth.openai.com` and `api.openai.com`.
 
 Every other part of the sign-in was checked against a stand-in; only a real account shows OpenAI's
 side.
 
-1. In Settings › Sync › Assistant, choose **Continue with ChatGPT**, sign in in the browser, and
+1. In the setup, or in Settings › Assistant, choose **Continue with ChatGPT**, sign in in the browser, and
    allow ZeitBoard to use the plan. **Passes** if:
    - the row shows the account, and the one under it a model;
    - "You're using your ChatGPT plan." is shown once.
@@ -112,7 +123,7 @@ side.
    - it answers;
    - the menu in its message box names the plan;
    - ChatGPT's usage settings show the use.
-3. Restart the server and ask again. **Passes** if it answers without signing in again, so the
+3. Start ZeitBoard again and ask again. **Passes** if it answers without signing in again, so the
    refresh token was kept and renewed.
 4. Choose **Disconnect**. **Passes** if:
    - the row offers **Continue with ChatGPT** again;

@@ -103,6 +103,11 @@
   --meter-muted: #e6e0d3;
   --meter-fill: #5c564c;
 
+  /* A QR Code is dark on light in every theme: not every camera reads one that
+     is light on dark. */
+  --qr-dark: #000;
+  --qr-light: #fff;
+
   /* Elevation: none. Paper does not float. */
   --shadow: none;
   --shadow-card: none;
@@ -607,6 +612,22 @@ textarea {
 }
 :where(textarea) {
   padding-block: 8px;
+}
+/* A choice draws its own arrow. Browsers that draw theirs put a frame of their
+   own around it too. */
+:where(select) {
+  padding-right: 28px;
+  appearance: none;
+  background-image: conic-gradient(from -45deg at 50% 100%, currentcolor 90deg, transparent 0);
+  background-position: right 10px center;
+  background-repeat: no-repeat;
+  background-size: 10px 5px;
+}
+@media (forced-colors: active) {
+  :where(select) {
+    appearance: auto;
+    background-image: none;
+  }
 }
 :where(input[type="checkbox"], input[type="radio"]) {
   width: 16px;

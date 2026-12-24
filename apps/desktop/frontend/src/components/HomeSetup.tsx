@@ -1,5 +1,6 @@
 import type { OverviewData } from "../data/overview";
 import { explainRefusal, type NextStep as Way } from "../data/estimateStatus";
+import { NightsTally } from "./NightsTally";
 
 // Home before the first forecast. The estimator needs a week of main sleep, so
 // this page counts the nights so far and lists the ways to add more, each
@@ -16,34 +17,16 @@ const ways: Way[] = [
     link: { href: "#/log/sleep/add", label: "Add a past night" },
   },
   {
-    title: "Import what you have",
-    body: "From a file, or from a paper chart copied into a template.",
-    link: { href: "#/data-sources", label: "Import a file" },
+    title: "Bring in what you have",
+    body: "From Google Health, Fitbit, a spreadsheet or paper.",
+    link: { href: "#/data-sources", label: "Bring in nights" },
   },
   {
-    title: "Sync from your phone",
+    title: "Read them from your phone",
     body: "The Android app can read nights from your watch.",
-    link: { href: "#/settings/sync", label: "Set up sync" },
+    link: { href: "#/settings/devices", label: "Connect your phone" },
   },
 ];
-
-function NightsTally({ nights, needed }: { nights: number; needed: number }) {
-  return (
-    <figure className="nights-tally">
-      <ol aria-hidden="true">
-        {Array.from({ length: needed }, (_, index) => (
-          <li key={index} data-recorded={index < nights || undefined} />
-        ))}
-      </ol>
-      <figcaption>
-        <strong>
-          {nights} of {needed} nights.
-        </strong>{" "}
-        Main sleeps of three hours or more count.
-      </figcaption>
-    </figure>
-  );
-}
 
 function WayEntry({ way, index }: { way: Way; index: number }) {
   return (
@@ -79,7 +62,11 @@ export function HomeSetup({ overview }: { overview: OverviewData }) {
           {blocked ? "Why there is no forecast" : "Nights so far"}
         </h2>
       </header>
-      {progress && !blocked && <NightsTally nights={progress.nights} needed={progress.needed} />}
+      {progress && !blocked && (
+        <NightsTally nights={progress.nights} needed={progress.needed}>
+          Main sleeps of three hours or more count.
+        </NightsTally>
+      )}
       {blocked && (
         <div className="home-setup-blocked sheet">
           <p>{blocked.sentence}</p>

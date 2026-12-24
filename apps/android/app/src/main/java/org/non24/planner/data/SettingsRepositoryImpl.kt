@@ -28,6 +28,7 @@ class SharedPreferencesSettingsRepository(
             require(transformed.clock in SharedChoices.CLOCKS) { "The clock is system, 12 or 24." }
             val updated = transformed.copy(use24HourTime = twentyFourHour(transformed.clock))
             check(preferences.commitDurably {
+                putBoolean(SET_UP_KEY, updated.setUp)
                 putString(DATA_MODE_KEY, updated.dataMode.name)
                 putString(CLOCK_KEY, updated.clock)
                 putBoolean(BACKGROUND_SYNC_KEY, updated.backgroundSyncEnabled)
@@ -52,6 +53,7 @@ class SharedPreferencesSettingsRepository(
                 ?.let { name to it }
         }.toMap()
         return AppSettings(
+            setUp = preferences.getBoolean(SET_UP_KEY, preferences.contains(DATA_MODE_KEY)),
             dataMode = mode,
             use24HourTime = twentyFourHour(clock),
             clock = clock,
@@ -71,6 +73,7 @@ class SharedPreferencesSettingsRepository(
     }
 
     private companion object {
+        const val SET_UP_KEY = "set_up"
         const val DATA_MODE_KEY = "data_mode"
         const val CLOCK_KEY = "clock"
         const val CHOICE_TIME_PREFIX = "choice_time:"

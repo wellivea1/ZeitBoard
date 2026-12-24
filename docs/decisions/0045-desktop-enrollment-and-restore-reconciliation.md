@@ -1,5 +1,8 @@
 # ADR 0045: Atomic desktop enrollment and restore reconciliation
 
+> [ADR-0090](0090-devices-join-with-a-code-used-once.md) replaces the enrolment secret below with a code used once. What is said here
+> about restored servers and reconciliation stands.
+
 - Status: accepted
 - Date: 2026-09-21
 - Continues completion-plan C1 after ADR-0044.

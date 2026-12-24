@@ -134,4 +134,15 @@ class CompanionContractTest {
             plansFrom(placements, tasks).map { it.title to it.start },
         )
     }
+
+    @Test
+    fun versionsAreComparedByNumber() {
+        assertEquals("0.1.0", parseCompanion(companionFixture()).computerVersion)
+        for ((one, other) in listOf("0.2.0" to "0.1.9", "0.10.0" to "0.9.0", "1.0.0" to "0.99.99")) {
+            assertTrue("$one after $other", newerVersion(one, other))
+            assertFalse("$other after $one", newerVersion(other, one))
+        }
+        for (none in listOf("", "0.2", "0.2.0-rc1", "nightly")) assertFalse(none, newerVersion(none, "0.1.0"))
+        assertFalse(newerVersion("0.1.0", "0.1.0"))
+    }
 }

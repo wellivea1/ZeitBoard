@@ -33,15 +33,17 @@
   text-align: right;
 }
 
+/* The rows' least height is the grid's to say. A row that says its own keeps the
+   height it had, in Linux' web view, when the page gets narrower. */
 .source-ledger {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(66px, auto);
   border-top: 1px solid var(--divider);
 }
 
 .source-ledger-row {
   min-width: 0;
-  min-height: 66px;
   padding: var(--space-3) var(--space-4);
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr) auto;
@@ -97,13 +99,16 @@
   color: var(--danger-text);
 }
 
-.sleep-import-panel {
+.nights-you-have {
   min-width: 0;
   padding: var(--space-5) 0;
+  display: grid;
+  gap: 14px;
+  border-top: 1px solid var(--divider);
 }
 
-.sleep-import-panel {
-  border-top: 1px solid var(--divider);
+.nights-you-have > .form-status:empty {
+  display: none;
 }
 
 .sleep-log-empty {
@@ -125,93 +130,6 @@
   font-size: 15.5px;
 }
 
-.sleep-import-controls {
-  display: flex;
-  align-items: end;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-top: var(--space-4);
-}
-
-.sleep-import-picker {
-  display: grid;
-  flex: 1 1 260px;
-  gap: var(--space-2);
-  min-width: min(100%, 260px);
-  color: var(--muted);
-  font-size: var(--type-label);
-  font-weight: 750;
-}
-
-.sleep-import-picker input {
-  min-height: 44px;
-  padding: var(--space-2);
-  color: var(--ink);
-  background: var(--paper);
-  border: 1px solid var(--line);
-}
-
-.sleep-import-results {
-  margin-top: var(--space-4);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--divider);
-}
-
-.sleep-import-counts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-5);
-  margin: 0;
-}
-
-.sleep-import-counts div {
-  min-width: 68px;
-}
-
-.sleep-import-counts dt {
-  color: var(--muted);
-  font-size: var(--type-label);
-  font-weight: 750;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-}
-
-.sleep-import-counts dd {
-  margin: var(--space-1) 0 0;
-  color: var(--ink);
-  font-family: var(--font-serif);
-  font-size: 30px;
-  font-variant-numeric: lining-nums tabular-nums;
-}
-
-.sleep-import-document-errors {
-  margin-top: var(--space-4);
-  padding: var(--space-3) 0;
-  color: var(--danger-text);
-  border-block: 1px solid var(--danger-border);
-}
-
-.sleep-import-document-errors ul,
-.sleep-import-table ul {
-  margin: var(--space-2) 0 0;
-  padding-left: var(--space-5);
-}
-
-.sleep-import-row-details {
-  margin-top: var(--space-4);
-}
-
-.sleep-import-row-details summary {
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  color: var(--ink);
-  cursor: pointer;
-  font-size: var(--type-body);
-  font-weight: 800;
-}
-
-.sleep-import-pagination,
 .sleep-history-pagination {
   display: flex;
   align-items: center;
@@ -229,76 +147,6 @@
 
 .sleep-history-pagination .button {
   min-height: 32px;
-}
-
-.sleep-import-pagination .button {
-  min-height: 44px;
-}
-
-.sleep-import-table-scroll {
-  max-height: 430px;
-  overflow: auto;
-  border-block: 1px solid var(--ink);
-}
-
-.sleep-import-table {
-  width: 100%;
-  min-width: 920px;
-  border-collapse: collapse;
-  font-size: var(--type-label);
-}
-
-.sleep-import-table th,
-.sleep-import-table td {
-  padding: var(--space-3);
-  text-align: left;
-  vertical-align: top;
-  border-bottom: 1px solid var(--divider);
-}
-
-.sleep-import-table th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  color: var(--muted);
-  background: var(--canvas);
-  font-size: var(--type-micro);
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-}
-
-.sleep-import-table tr:last-child td {
-  border-bottom: 0;
-}
-
-.sleep-import-table td strong,
-.sleep-import-table td small {
-  display: block;
-  overflow-wrap: anywhere;
-}
-
-.sleep-import-table td small {
-  margin-top: var(--space-1);
-  color: var(--muted);
-}
-
-.import-row-status {
-  display: inline-flex;
-  color: var(--muted);
-  font-size: var(--type-micro);
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-.import-row-status.ready,
-.import-row-status.imported {
-  color: var(--ink);
-}
-
-.import-row-status.invalid {
-  color: var(--danger-text);
 }
 
 @media (max-width: 980px) {
@@ -331,12 +179,6 @@
   .source-ledger-state {
     grid-column: 2;
     justify-self: start;
-  }
-
-  .sleep-import-controls,
-  .sleep-import-controls .button,
-  .sleep-import-picker {
-    width: 100%;
   }
 }
 

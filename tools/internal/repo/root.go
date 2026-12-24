@@ -8,15 +8,18 @@ import (
 	"path/filepath"
 )
 
-// Root walks up from the working directory until it finds the go.work file
-// that marks the repository root.
+// Root walks up from the working directory to the repository root: the folder
+// with a go.work beside the core module. The tools have a go.work of their own,
+// so the file alone does not mark it.
 func Root() (string, error) {
 	dir, err := os.Getwd()
 	if err != nil {
 		return "", err
 	}
 	for {
-		if _, err := os.Stat(filepath.Join(dir, "go.work")); err == nil {
+		_, work := os.Stat(filepath.Join(dir, "go.work"))
+		_, core := os.Stat(filepath.Join(dir, "core", "go.mod"))
+		if work == nil && core == nil {
 			return dir, nil
 		}
 		parent := filepath.Dir(dir)

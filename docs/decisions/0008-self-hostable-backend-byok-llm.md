@@ -1,5 +1,7 @@
 # ADR 0008: Self-hostable backend and bring-your-own multi-provider LLM
 
+> [ADR-0089](0089-zeitboard-brings-its-own-server.md): ZeitBoard now brings this server with it, and starts it when a device needs one.
+
 - Status: accepted
 - Date: 2026-06-17
 - Refines [ADR-0007](0007-connected-cloud-architecture.md) by resolving its open
