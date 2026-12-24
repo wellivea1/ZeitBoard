@@ -58,6 +58,12 @@ describe("owner event adapter", () => {
     });
   });
 
+  it("refuses a different event returned for the requested id", async () => {
+    await expect(
+      loadOwnerEvent("another_event", root({ GetOwnerEvent: async () => stored })),
+    ).rejects.toThrow(/could not be read/);
+  });
+
   it("deletes the event at the revision it was read at", async () => {
     const GetOwnerEvent = vi.fn(async () => stored);
     const DeleteOwnerEvent = vi.fn(async () => undefined);

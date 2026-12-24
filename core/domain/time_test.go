@@ -55,3 +55,27 @@ func TestResolveCivilTimeRejectsGapAndUsesFirstRepeatedInstant(t *testing.T) {
 		t.Fatalf("repeated wall time = %v, want first occurrence at 05:30Z", got)
 	}
 }
+
+func TestZonedInstantUsesTheRequestedZoneAndItsOffsetAtThatInstant(t *testing.T) {
+	for _, zone := range []string{"America/New_York", "Europe/London", "Asia/Kathmandu", "UTC"} {
+		t.Run(zone, func(t *testing.T) {
+			t.Parallel()
+			loc, err := time.LoadLocation(zone)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, month := range []time.Month{time.January, time.July, time.November} {
+				instant := time.Date(2026, month, 1, 5, 30, 0, 0, time.UTC)
+				got, err := (ZonedInstant{UTC: instant, ZoneID: zone}).InLocation()
+				if err != nil || got.Location().String() != zone || got.Format(time.RFC3339) != instant.In(loc).Format(time.RFC3339) {
+					t.Fatalf("in %s: %v, %v", zone, got, err)
+				}
+			}
+		})
+	}
+	for _, invalid := range []ZonedInstant{{ZoneID: "America/New_York"}, {UTC: time.Now()}, {UTC: time.Now(), ZoneID: "Unknown/Zone"}} {
+		if _, err := invalid.InLocation(); err == nil {
+			t.Errorf("accepted invalid instant %+v", invalid)
+		}
+	}
+}

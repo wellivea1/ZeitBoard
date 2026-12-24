@@ -237,6 +237,15 @@ describe("calendar data adapter", () => {
     ).rejects.toThrow(/valid start date/);
   });
 
+  it("never fills a missing desktop calendar with sample appointments", async () => {
+    await expect(
+      loadCalendar(
+        { startCivilDate: "2026-07-22", days: 1, zoneId: "UTC" },
+        { go: { main: { App: {} } } },
+      ),
+    ).rejects.toThrow(/calendar/i);
+  });
+
   it("normalizes preview and commit calls without weakening the report", async () => {
     const preview = vi.fn(async () => importResponse);
     const commit = vi.fn(async () => ({ ...importResponse, imported: true }));

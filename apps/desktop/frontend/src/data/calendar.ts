@@ -1,4 +1,10 @@
-import { findWailsMethod, needsApp, unreadableAnswer, type WailsRoot } from "./wailsBridge";
+import {
+  findWailsMethod,
+  hasDesktopBridge,
+  needsApp,
+  unreadableAnswer,
+  type WailsRoot,
+} from "./wailsBridge";
 import { timeOfDay } from "../utils/relativeTime";
 
 export const calendarDataChangedEvent = "zeitboard:calendar-data-changed";
@@ -688,7 +694,11 @@ export async function loadCalendar(
     throw new Error("calendar query requires a valid start date, 1 to 14 days, and a zone");
   }
   const method = findWailsMethod(root, ["GetCalendar"]);
-  if (!method) return { data: calendarFixture(query), source: "fixture" };
+  if (!method) {
+    if (hasDesktopBridge(root))
+      throw new Error("The calendar could not be read. Restart ZeitBoard and try again.");
+    return { data: calendarFixture(query), source: "fixture" };
+  }
   const normalized = normalizeCalendar(await method(query));
   if (!normalized) throw new Error(unreadableAnswer);
   return { data: normalized, source: normalized.fixtureMode ? "fixture" : "local" };

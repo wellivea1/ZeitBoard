@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	calendarcore "non24.app/core/calendar"
 	"non24.app/core/domain"
 	"non24.app/core/estimation"
 	"non24.app/core/outlook"
@@ -160,66 +161,102 @@ func weeksAheadSpan(estimate domain.PhaseEstimate, now time.Time) (today, end ti
 	return today, end
 }
 
-// daysAhead lays the forecast on civil days, from today to the last day it says
-// anything about, with the hours asked about, or nil for any time of day.
-func (a *App) daysAhead(ctx context.Context, estimate domain.PhaseEstimate, state localEstimateState, hours *domain.OpenHours, now time.Time) ([]WeeksAheadDayDTO, error) {
+// The chart and the list of bookings must use the same calendar snapshot.
+// An assistant figure needs only the chart.
+type aheadCalendar struct {
+	today, now, end time.Time
+	segments        []outlook.Segment
+	events          []calendarcore.Event
+}
+
+func (a *App) aheadCalendar(ctx context.Context, estimate domain.PhaseEstimate, state localEstimateState, now time.Time) (aheadCalendar, error) {
 	today, end := weeksAheadSpan(estimate, now)
-	segments := outlook.Timeline(estimate, recordedAfter(state.Sessions, now), now, end)
 	store, err := a.requireStore()
 	if err != nil {
-		return nil, err
+		return aheadCalendar{}, err
 	}
 	events, err := store.CalendarEvents(ctx, now, end)
 	if err != nil {
+		return aheadCalendar{}, err
+	}
+	return aheadCalendar{
+		today: today, now: now, end: end, events: events,
+		segments: outlook.Timeline(estimate, recordedAfter(state.Sessions, now), now, end),
+	}, nil
+}
+
+// days lays the forecast on complete civil days. Resolve opening hours once in
+// the contact's zone, then split them at midnight in the viewer's zone.
+func (c aheadCalendar) days(hours *domain.OpenHours) ([]WeeksAheadDayDTO, error) {
+	starts := []time.Time{c.today}
+	for i := 1; i <= weeksAheadDays; i++ {
+		next := c.today.AddDate(0, 0, i)
+		if next.After(c.end) {
+			break
+		}
+		starts = append(starts, next)
+	}
+	days := make([]WeeksAheadDayDTO, len(starts)-1)
+	open, err := openingHoursByDay(starts, hours)
+	if err != nil {
 		return nil, err
 	}
-	var days []WeeksAheadDayDTO
-	for offset := 0; ; offset++ {
-		from, to := today.AddDate(0, 0, offset), today.AddDate(0, 0, offset+1)
-		if to.UTC().After(end) {
-			break // A day it only half reaches is left out.
+	for i := range days {
+		days[i] = weeksAheadDay(starts[i], c.segments, open[i], hours == nil, c.now)
+	}
+	for _, event := range c.events {
+		if event.AllDay {
+			continue
 		}
-		open := []domain.TimeRange{{Start: domain.ZonedInstant{UTC: from.UTC()}, End: domain.ZonedInstant{UTC: to.UTC()}}}
-		if hours != nil {
-			if open, err = hours.Between(from.UTC(), to.UTC()); err != nil {
-				return nil, err
-			}
+		point := event.StartAt.Equal(event.EndAt)
+		first, last := calendarOverlappingDayIndexes(starts, event.StartAt, event.EndAt, point)
+		for i := first; i < last; i++ {
+			from, to := starts[i], starts[i+1]
+			days[i].Events = append(days[i].Events, hourSpans(from, to, event.StartAt, event.EndAt, event.Title)...)
 		}
-		day := weeksAheadDay(from, segments, open, hours == nil, now)
-		for _, event := range events {
-			if event.EndAt.After(from) && event.StartAt.Before(to) && !event.AllDay {
-				day.Events = append(day.Events, hourSpan(from, to, event.StartAt, event.EndAt, event.Title))
-			}
-		}
-		days = append(days, day)
 	}
 	return days, nil
 }
 
-// fillWeeksAhead adds the days, and what is already in the calendar past the
-// first week.
+func openingHoursByDay(starts []time.Time, hours *domain.OpenHours) ([][]domain.TimeRange, error) {
+	open := make([][]domain.TimeRange, len(starts)-1)
+	if hours == nil {
+		for i := range open {
+			open[i] = []domain.TimeRange{{Start: domain.ZonedInstant{UTC: starts[i].UTC()}, End: domain.ZonedInstant{UTC: starts[i+1].UTC()}}}
+		}
+		return open, nil
+	}
+	stretches, err := hours.Between(starts[0].UTC(), starts[len(open)].UTC())
+	if err != nil {
+		return nil, err
+	}
+	for _, stretch := range stretches {
+		first, last := calendarOverlappingDayIndexes(starts, stretch.Start.UTC, stretch.End.UTC, false)
+		for i := first; i < last; i++ {
+			part := stretch
+			part.Start.UTC = later(stretch.Start.UTC, starts[i].UTC())
+			part.End.UTC = earlier(stretch.End.UTC, starts[i+1].UTC())
+			open[i] = append(open[i], part)
+		}
+	}
+	return open, nil
+}
+
 func (a *App) fillWeeksAhead(ctx context.Context, view *WeeksAheadDTO, estimate domain.PhaseEstimate, state localEstimateState, hours *domain.OpenHours, now time.Time) error {
-	days, err := a.daysAhead(ctx, estimate, state, hours, now)
+	calendar, err := a.aheadCalendar(ctx, estimate, state, now)
 	if err != nil {
 		return err
 	}
-	view.Days = append(view.Days, days...)
-	today, end := weeksAheadSpan(estimate, now)
-	segments := outlook.Timeline(estimate, recordedAfter(state.Sessions, now), now, end)
-	store, err := a.requireStore()
+	view.Days, err = calendar.days(hours)
 	if err != nil {
 		return err
 	}
-	events, err := store.CalendarEvents(ctx, now, end)
-	if err != nil {
-		return err
-	}
-	for _, event := range events {
-		// The first week is Home's and the Week's to show.
-		if event.AllDay || !event.Busy || event.StartAt.Before(today.AddDate(0, 0, 7)) {
+	secondWeek := calendar.today.AddDate(0, 0, 7)
+	for _, event := range calendar.events {
+		if event.AllDay || !event.Busy || event.StartAt.Before(secondWeek) {
 			continue
 		}
-		fit := fitOf(segments, []domain.TimeRange{{Start: domain.ZonedInstant{UTC: event.StartAt.UTC()}, End: domain.ZonedInstant{UTC: event.EndAt.UTC()}}})
+		fit := fitOf(calendar.segments, []domain.TimeRange{{Start: domain.ZonedInstant{UTC: event.StartAt.UTC()}, End: domain.ZonedInstant{UTC: event.EndAt.UTC()}}})
 		view.Booked = append(view.Booked, WeeksAheadBookDTO{
 			Title: event.Title, StartAt: event.StartAt.UTC().Format(time.RFC3339), EndAt: event.EndAt.UTC().Format(time.RFC3339), Fit: fit.kindFor(event.EndAt.Sub(event.StartAt)),
 		})
@@ -257,12 +294,13 @@ func weeksAheadDay(from time.Time, segments []outlook.Segment, open []domain.Tim
 		if segment.Presence == outlook.PresenceAsleep {
 			kind = "asleep"
 		}
-		span := hourSpan(from, to, segment.Interval.Start.UTC, segment.Interval.End.UTC, "")
-		day.Bands = append(day.Bands, WeeksAheadBandDTO{FromHour: span.FromHour, ToHour: span.ToHour, Kind: kind})
+		for _, span := range hourSpans(from, to, segment.Interval.Start.UTC, segment.Interval.End.UTC, "") {
+			day.Bands = append(day.Bands, WeeksAheadBandDTO{FromHour: span.FromHour, ToHour: span.ToHour, Kind: kind})
+		}
 	}
 	if !anyTime {
 		for _, stretch := range open {
-			day.Open = append(day.Open, hourSpan(from, to, stretch.Start.UTC, stretch.End.UTC, ""))
+			day.Open = append(day.Open, hourSpans(from, to, stretch.Start.UTC, stretch.End.UTC, "")...)
 		}
 	}
 	// What is left of today is what counts today.
@@ -298,20 +336,31 @@ func weeksAheadDay(from time.Time, segments []outlook.Segment, open []domain.Tim
 	return day
 }
 
-// hourSpan places a stretch on a civil day's clock, clipped to it. The clock is
-// the wall's, so a day of 23 or 25 hours still runs from midnight to midnight.
-func hourSpan(from, to, start, end time.Time, title string) WeeksAheadSpanDTO {
-	hour := func(value time.Time) float64 {
-		if !value.After(from) {
-			return 0
+// hourSpans uses the same civil clock and point markers as Plan's week.
+// When the clock goes back, an interval can paint two disjoint pieces of
+// the same hour. Keep both, or their union if the two pieces overlap.
+func hourSpans(from, to, start, end time.Time, title string) []WeeksAheadSpanDTO {
+	point := start.Equal(end)
+	left, right, _, _ := calendarSegmentMinutes(start, end, from, to, from.Location(), point)
+	span := WeeksAheadSpanDTO{FromHour: left / 60, ToHour: right / 60, Title: title}
+	first := later(start, from).In(from.Location())
+	_, change := first.ZoneBounds()
+	if !point && !change.IsZero() && change.Before(to) && !change.After(end) {
+		_, before := first.Zone()
+		_, after := change.Zone()
+		if before > after {
+			resume := civilMinute(change) / 60
+			stop := resume + float64(before-after)/3600
+			if change.Equal(end) {
+				span.ToHour = stop
+			} else if span.ToHour < span.FromHour {
+				return []WeeksAheadSpanDTO{{FromHour: span.FromHour, ToHour: stop, Title: title}, {FromHour: resume, ToHour: span.ToHour, Title: title}}
+			} else {
+				span.FromHour, span.ToHour = min(span.FromHour, resume), max(span.ToHour, stop)
+			}
 		}
-		if !value.Before(to) {
-			return 24
-		}
-		local := value.In(from.Location())
-		return float64(local.Hour()) + float64(local.Minute())/60
 	}
-	return WeeksAheadSpanDTO{FromHour: hour(start), ToHour: hour(end), Title: title}
+	return []WeeksAheadSpanDTO{span}
 }
 
 // fit is how a set of hours sits on the forecast.

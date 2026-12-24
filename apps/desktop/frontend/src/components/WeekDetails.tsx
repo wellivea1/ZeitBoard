@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import type { CalendarData, CalendarEventSegment } from "../data/calendar";
+import {
+  notifyCalendarDataChanged,
+  type CalendarData,
+  type CalendarEventSegment,
+} from "../data/calendar";
 import { deleteOwnerEvent, loadOwnerEvent, type OwnerEvent } from "../data/ownerEvents";
 import type { ProposalRecord } from "../data/proposals";
 import type { ProposalDecision } from "../state/approvals";
@@ -29,7 +33,8 @@ const kickers: Record<CalendarEventSegment["ownership"], string> = {
 
 /**
  * Change and delete, for an event the owner added (ADR-0068). The event is
- * read again first, so the change or deletion names it as it now stands.
+ * read before asking for confirmation. Keep that revision until the decision
+ * so the store can reject a concurrent edit from another device.
  */
 function OwnerEventActions({
   event,
@@ -42,21 +47,42 @@ function OwnerEventActions({
   onDeleted: (message: string) => void;
   onClose: () => void;
 }) {
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState<OwnerEvent | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const run = (action: (current: OwnerEvent) => Promise<void> | void) => {
+  const active = useRef(false);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
+  const run = async (action: () => Promise<void>) => {
     setBusy(true);
     setError("");
-    void loadOwnerEvent(event.eventId)
-      .then(action)
-      .then(
-        () => setBusy(false),
-        (reason: unknown) => {
-          setBusy(false);
-          setError(reason instanceof Error ? reason.message : "That did not work.");
-        },
-      );
+    try {
+      await action();
+    } catch (reason) {
+      setConfirming(null);
+      setError(reason instanceof Error ? reason.message : "That did not work. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const askToDelete = async () => {
+    const current = await loadOwnerEvent(event.eventId);
+    if (!active.current) return;
+    // The calendar sends whole seconds, the editor preserves fractions.
+    const seconds = (value: string) => Math.floor(Date.parse(value) / 1000);
+    if (
+      current.title !== event.title ||
+      seconds(current.startLocal) !== seconds(event.startAt) ||
+      seconds(current.endLocal) !== seconds(event.endAt)
+    ) {
+      notifyCalendarDataChanged();
+      throw new Error("That event changed. Review it again before deleting it.");
+    }
+    setConfirming(current);
   };
   if (confirming) {
     return (
@@ -70,9 +96,9 @@ function OwnerEventActions({
             type="button"
             disabled={busy}
             onClick={() =>
-              run(async (current) => {
-                await deleteOwnerEvent(current);
-                onDeleted(`Deleted ${event.title}.`);
+              run(async () => {
+                await deleteOwnerEvent(confirming);
+                if (active.current) onDeleted(`Deleted ${event.title}.`);
               })
             }
           >
@@ -83,7 +109,7 @@ function OwnerEventActions({
             type="button"
             disabled={busy}
             onClick={() => {
-              setConfirming(false);
+              setConfirming(null);
               setError("");
             }}
           >
@@ -105,7 +131,12 @@ function OwnerEventActions({
           className="button compact"
           type="button"
           disabled={busy}
-          onClick={() => run(onChange)}
+          onClick={() =>
+            run(async () => {
+              const current = await loadOwnerEvent(event.eventId);
+              if (active.current) onChange(current);
+            })
+          }
         >
           Change
         </button>
@@ -113,7 +144,7 @@ function OwnerEventActions({
           className="button compact"
           type="button"
           disabled={busy}
-          onClick={() => setConfirming(true)}
+          onClick={() => run(askToDelete)}
         >
           Delete
         </button>
@@ -187,6 +218,7 @@ export function EventInspector({
       )}
       {editable ? (
         <OwnerEventActions
+          key={JSON.stringify([event.eventId, event.startAt, event.endAt, event.title])}
           event={event}
           onChange={onChange}
           onDeleted={onDeleted}

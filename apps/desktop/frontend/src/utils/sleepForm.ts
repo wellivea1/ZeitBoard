@@ -2,7 +2,7 @@ import type { SleepClassification, SleepEntry, SleepEntryInput } from "../data/s
 import {
   civilCandidates,
   offsetTimestamp,
-  selectedCivilInstant,
+  chooseCivilInstant,
   zoneWords,
   zonedWall,
 } from "./civilTime";
@@ -80,10 +80,11 @@ export type FieldValue = { value: string; instant: string } | { problem: string 
 export function fieldValue(field: SleepTimeField, zone: string, what: string): FieldValue {
   if (!field.wall) return { problem: `Enter ${what}.` };
   if (field.exact && field.at) return { value: field.exact, instant: field.at };
-  if (civilCandidates(field.wall, zone).length === 0) {
+  const candidates = civilCandidates(field.wall, zone);
+  if (candidates.length === 0) {
     return { problem: skippedTime(field.wall, zone) };
   }
-  const instant = selectedCivilInstant(field.wall, field.at, zone);
+  const instant = chooseCivilInstant(candidates, field.at);
   if (!instant) return { problem: `Choose which ${wallClock(field.wall)} you mean.` };
   return { value: offsetTimestamp(field.wall, instant), instant };
 }

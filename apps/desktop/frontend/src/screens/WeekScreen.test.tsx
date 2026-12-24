@@ -57,6 +57,21 @@ describe("Plan › Week", () => {
     expect(screen.getByRole("table")).toBeVisible();
   });
 
+  it("clears the previous dates while a different range loads and if it fails", async () => {
+    render(<WeekScreen />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Sample fixed event,/ }));
+    let fail!: (reason: Error) => void;
+    const GetCalendar = () => new Promise((_resolve, reject) => (fail = reject));
+    (globalThis as { go?: unknown }).go = { main: { App: { GetCalendar } } };
+    fireEvent.click(screen.getByRole("button", { name: "The 4 days after" }));
+    expect(screen.queryByRole("region", { name: "Days with sleep and plans" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Selected event" })).toBeNull();
+    expect(screen.getByText(/Reading the calendar/)).toBeVisible();
+    fail(new Error("Calendar unavailable."));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Calendar unavailable.");
+    expect(screen.queryByText(/Sample fixed event/)).toBeNull();
+  });
+
   it("offers no way to add an event in the read-only preview", async () => {
     const { container } = render(<WeekScreen />);
     await screen.findByRole("region", { name: "Days with sleep and plans" });

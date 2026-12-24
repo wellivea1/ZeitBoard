@@ -26,16 +26,26 @@ export function localZone(): string {
   return checkedZone.zone;
 }
 
+// A single time field checks many instants in the same zone to detect clock
+// changes. Keep just the most recent formatter, never the formatted values.
+let lastFormat: { zone: string; format: Intl.DateTimeFormat } | undefined;
+
 export function civilMinute(instant: string | number, zone = localZone()): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: zone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(new Date(instant));
+  if (lastFormat?.zone !== zone) {
+    lastFormat = {
+      zone,
+      format: new Intl.DateTimeFormat("en-CA", {
+        timeZone: zone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+      }),
+    };
+  }
+  const parts = lastFormat.format.formatToParts(new Date(instant));
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
   return `${get("year").padStart(4, "0")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
 }
@@ -72,7 +82,13 @@ export function selectedCivilInstant(
   selected: string | undefined,
   zone = localZone(),
 ): string {
-  const candidates = civilCandidates(wall, zone);
+  return chooseCivilInstant(civilCandidates(wall, zone), selected);
+}
+
+export function chooseCivilInstant(
+  candidates: ReturnType<typeof civilCandidates>,
+  selected: string | undefined,
+): string {
   return (
     candidates.find((c) => c.instant === selected)?.instant ??
     (candidates.length === 1 ? candidates[0]!.instant : "")

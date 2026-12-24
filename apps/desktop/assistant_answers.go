@@ -145,7 +145,11 @@ func (a *App) assistantDays(ctx context.Context, asked assistantFigure, reaching
 	}
 	var hours *domain.OpenHours
 	hours, figure.HoursLabel = figureHours(asked, reaching, estimate.AsOf.ZoneID)
-	days, err := a.daysAhead(ctx, estimate, state, hours, now)
+	calendar, err := a.aheadCalendar(ctx, estimate, state, now)
+	if err != nil {
+		return figure, false, err
+	}
+	days, err := calendar.days(hours)
 	if err != nil {
 		return figure, false, err
 	}

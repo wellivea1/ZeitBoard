@@ -14,7 +14,7 @@ import (
 // seedDrift records nights of a rhythm of 25 hours 24 minutes, the newest
 // ending three hours ago. moved says how much later than the rhythm each
 // began, by how many nights before the newest it was.
-func seedDrift(t *testing.T, app *App, nights int, moved func(nightsAgo int) time.Duration) {
+func seedDrift(t testing.TB, app *App, nights int, moved func(nightsAgo int) time.Duration) {
 	t.Helper()
 	location, err := time.LoadLocation(defaultZoneID)
 	if err != nil {
