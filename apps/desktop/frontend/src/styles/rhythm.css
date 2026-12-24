@@ -38,6 +38,13 @@
   overflow-x: clip;
 }
 
+/* A control at either edge has room for its focus ring there, which the clip
+ * would otherwise cut off. */
+:is(.rhythm-screen, .screen-tabbed) {
+  margin-inline: -6px;
+  padding-inline: 6px;
+}
+
 /* The count on the Plan tab, set like every count: an italic numeral in the
  * accent. Absent when nothing is pending — a badge that is always there is a
  * badge nobody reads. */

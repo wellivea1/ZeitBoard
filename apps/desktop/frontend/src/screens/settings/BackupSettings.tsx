@@ -36,6 +36,7 @@ function SaveForm({ onSaved, onClose }: { onSaved: (words: string) => void; onCl
 
   return (
     <form
+      className="setting-open"
       aria-label="Save a backup"
       onSubmit={(event) => {
         event.preventDefault();
@@ -75,14 +76,14 @@ function SaveForm({ onSaved, onClose }: { onSaved: (words: string) => void; onCl
           {error}
         </p>
       )}
-      <div className="setting-submit">
+      <p className="setting-open-actions">
         <button className="button primary" type="submit" disabled={busy || !password || !again}>
           {busy ? "Saving…" : "Choose where, and save"}
         </button>
         <button className="button ghost" type="button" disabled={busy} onClick={onClose}>
           Cancel
         </button>
-      </div>
+      </p>
     </form>
   );
 }

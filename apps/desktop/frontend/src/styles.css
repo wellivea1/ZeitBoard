@@ -618,14 +618,10 @@ textarea {
 :where(select) {
   padding-right: 28px;
   appearance: none;
-  background-image:
-    linear-gradient(45deg, transparent 50%, currentcolor 50%),
-    linear-gradient(135deg, currentcolor 50%, transparent 50%);
-  background-position:
-    right 15px center,
-    right 10px center;
+  background-image: conic-gradient(from -45deg at 50% 100%, currentcolor 90deg, transparent 0);
+  background-position: right 10px center;
   background-repeat: no-repeat;
-  background-size: 5px 5px;
+  background-size: 10px 5px;
 }
 @media (forced-colors: active) {
   :where(select) {
