@@ -91,46 +91,35 @@ const noSleep: SleepEntry[] = [];
 const loadFreshness = () => loadOverview().then((result) => result.data);
 
 function useCalendarRange(start: string, days: number, zoneId: string) {
-  const [state, setState] = useState<{
+  // Keep a same-range refresh visible, but never show one week's appointments
+  // under another week's heading, even if the new read fails.
+  const key = `${start} ${days} ${zoneId}`;
+  const { data } = useLoaded<{
+    key: string;
     data: CalendarData | null;
-    source: "local" | "fixture";
+    source: "fixture" | "local" | null;
     error: string;
-    loading: boolean;
-  }>({ data: null, source: "local", error: "", loading: true });
-  const [revision, setRevision] = useState(0);
-
-  useEffect(() => {
-    const onChanged = () => setRevision((value) => value + 1);
-    window.addEventListener(calendarDataChangedEvent, onChanged);
-    window.addEventListener(sleepDataChangedEvent, onChanged);
-    return () => {
-      window.removeEventListener(calendarDataChangedEvent, onChanged);
-      window.removeEventListener(sleepDataChangedEvent, onChanged);
-    };
-  }, []);
-
-  useEffect(() => {
-    let current = true;
-    void loadCalendar({ startCivilDate: start, days, zoneId }).then(
-      (result) => {
-        if (current)
-          setState({ data: result.data, source: result.source, error: "", loading: false });
-      },
-      (reason: unknown) => {
-        if (current)
-          setState((previous) => ({
-            ...previous,
-            loading: false,
-            error: reason instanceof Error ? reason.message : "The calendar could not be read.",
-          }));
-      },
-    );
-    return () => {
-      current = false;
-    };
-  }, [start, days, zoneId, revision]);
-
-  return state;
+  }>(
+    async () => ({
+      key,
+      ...(await loadCalendar({ startCivilDate: start, days, zoneId })),
+      error: "",
+    }),
+    {
+      key,
+      events: [calendarDataChangedEvent, sleepDataChangedEvent],
+      fallback: (reason) => ({
+        key,
+        data: null,
+        source: null,
+        error:
+          reason instanceof Error ? reason.message : "The calendar could not be read. Try again.",
+      }),
+    },
+  );
+  return data?.key === key
+    ? { ...data, loading: false }
+    : { data: null, source: null, error: "", loading: true };
 }
 
 /** Plan › Week with "Add an event" already open, as Home's diary links it. */
