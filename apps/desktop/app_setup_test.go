@@ -213,7 +213,7 @@ func TestTheSetupOpensOnlyItsOwnPages(t *testing.T) {
 		}
 	}
 	phone, err := app.GetPhoneApp()
-	if err != nil || phone.Address != setupPages["phone-app"] || phone.QRCode.Size < 21 || phone.QRCode.Path == "" {
+	if err != nil || phone.Address != version.PhoneApp || phone.QRCode.Size < 21 || phone.QRCode.Path == "" {
 		t.Fatalf("the phone's app: %+v, %v", phone, err)
 	}
 }

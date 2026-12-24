@@ -124,6 +124,20 @@ Running `setup` with a newer file updates the server.
   fetched by their SHA-256. The licences of the libraries inside come from the packages they were taken from.
 - The version is one number, in `core/version`. `zb version 0.2.0` changes it.
 
+### A release
+
+1. `zb version 0.2.0`, a commit, and the checks on `main`.
+2. A tag of the same name: `git tag v0.2.0`, then `git push origin v0.2.0`.
+3. `.github/workflows/release.yml` refuses a tag that is not the version. It runs every check again on that
+   commit, and puts the very files they made and tried into a draft, with the signed phone app, the checksums and
+   a proof of which commit they were made from.
+4. The owner goes through [`release-checks.md`](release-checks.md) with the draft's files, writes what is new, and
+   publishes it. Nothing is public before that. Every ZeitBoard that looks for a newer version finds it then, and
+   the QR Code of the setup leads to its phone app.
+
+The keys are in the repository's environment `release` and its variables; `release-checks.md`, section 3, names
+them. The files' names are in the apps, and a test holds the release to them.
+
 ## How it is checked
 
 `tools/internal/trysetup` installs, starts, updates and removes the real files, and looks at what is left: the

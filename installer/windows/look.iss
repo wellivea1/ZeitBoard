@@ -32,6 +32,11 @@ DisableFinishedPage=yes
 CloseApplications=no
 RestartApplications=no
 UninstallFilesDir={app}\uninstall
+#ifdef Signed
+; By the program that ZEITBOARD_SIGN names, see tools/cmd/zb/signing.go.
+SignTool=zeitboard
+SignedUninstaller=yes
+#endif
 SetupIconFile=..\..\apps\desktop\build\windows\icon.ico
 WizardStyle=modern dynamic
 WizardBackColor=#F2EEE5

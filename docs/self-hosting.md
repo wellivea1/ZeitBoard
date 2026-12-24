@@ -18,8 +18,8 @@ showing a QR Code and a code; the Start menu shows a new one any time, under **Z
 With systemd, as on Debian, Ubuntu and Fedora:
 
 ```sh
-chmod +x zeitboardd
-sudo ./zeitboardd setup
+chmod +x zeitboardd-linux-*
+sudo ./zeitboardd-linux-x86_64 setup    # on a Raspberry Pi, zeitboardd-linux-arm64
 sudo zeitboardd pair
 ```
 

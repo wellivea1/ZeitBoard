@@ -16,7 +16,10 @@ import (
 const (
 	// ReleasesPage is where every version is downloaded.
 	ReleasesPage = "https://github.com/wellivea1/ZeitBoard/releases"
-	latestURL    = "https://api.github.com/repos/wellivea1/ZeitBoard/releases/latest"
+	// PhoneApp is the newest version's file for the phone. A phone that opens
+	// this address downloads it, without a page in between.
+	PhoneApp  = ReleasesPage + "/latest/download/ZeitBoard.apk"
+	latestURL = "https://api.github.com/repos/wellivea1/ZeitBoard/releases/latest"
 
 	lookTimeout     = 20 * time.Second
 	maxReleaseBytes = 1 << 20

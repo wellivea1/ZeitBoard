@@ -366,7 +366,7 @@ func ownCalendarCount(sources []storage.CalendarSourceRecord) int {
 // GetPhoneApp is where the phone's app is downloaded, as an address and as a QR
 // Code for the phone's camera.
 func (a *App) GetPhoneApp() (PhoneAppDTO, error) {
-	address := setupPages["phone-app"]
+	address := version.PhoneApp
 	drawing, err := qrcode.Draw(address)
 	if err != nil {
 		return PhoneAppDTO{}, err

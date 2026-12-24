@@ -66,12 +66,16 @@ KDE, one of them Ubuntu:
 **Needs:** the owner. ZeitBoard never creates or chooses a key.
 
 - **The phone app.** A keystore and its alias, made once and kept for good: Android accepts an update only with
-  the same key. The release build reads them from `ZEITBOARD_KEYSTORE`, `ZEITBOARD_KEYSTORE_PASS`,
-  `ZEITBOARD_KEY_ALIAS` and `ZEITBOARD_KEY_PASS`. **Passes** if `apksigner verify` accepts the APK. The app's
-  permanent name is decided before the first release, because it cannot change afterwards.
+  the same key. Keep two copies apart from each other. For the release build they go into the repository's
+  environment `release`, as the secrets `ZEITBOARD_KEYSTORE_BASE64` (the file, from `base64 -w0`),
+  `ZEITBOARD_KEYSTORE_PASS`, `ZEITBOARD_KEY_ALIAS` and `ZEITBOARD_KEY_PASS`; have the environment ask you each
+  time. **Passes** if the release job's `apksigner verify` accepts the APK. The app's permanent name is decided
+  before the first release, because it cannot change afterwards.
 - **The Windows programs.** A certificate from a provider Windows trusts, with an RSA key, which is the only kind
-  Smart App Control accepts. Every program is signed: ZeitBoard, its helper, the server, the setup file and the
-  uninstaller. **Passes** if the setup file runs in a new Windows Sandbox, where Smart App Control is on.
+  Smart App Control accepts. The build signs each of them, ZeitBoard, its helper, the server, both setup files and
+  the uninstallers, with whatever program `ZEITBOARD_SIGN` names: it is given one file and signs it. For the release
+  build that is a variable of the repository, and the steps the provider's program needs go before "Make it" in
+  `ci.yml`. **Passes** if the setup file runs in a new Windows Sandbox, where Smart App Control is on.
 
 **Record:** who holds the keys and where, but never a key or password, in `verification.md`.
 

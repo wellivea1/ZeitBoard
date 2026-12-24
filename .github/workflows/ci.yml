@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # A release is made of the files these jobs made and tried. See release.yml.
+  workflow_call:
 
 permissions:
   contents: read
@@ -222,6 +224,21 @@ jobs:
           ZEITBOARD_TRY_SETUP: ${{ github.workspace }}/apps/server/bin
         run: go test -count=1 -v ./internal/trysetup
 
+      - name: Make the same for a computer with an ARM processor
+        run: |
+          mkdir -p dist
+          mv apps/server/bin/zeitboardd dist/zeitboardd-linux-x86_64
+          go -C tools build -o "$RUNNER_TEMP/zb" ./cmd/zb
+          GOARCH=arm64 "$RUNNER_TEMP/zb" build server
+          mv apps/server/bin/zeitboardd dist/zeitboardd-linux-arm64
+
+      - name: Keep them for trying by hand
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ZeitBoard-Server
+          path: dist/zeitboardd-linux-*
+          retention-days: 14
+
   linux-desktop:
     name: Linux desktop, tried on a clean computer
     # The oldest system it is for: it runs on the one it is made on, and later ones.
@@ -305,6 +322,10 @@ jobs:
 
       - name: Make it, and a later one to update with
         working-directory: tools
+        env:
+          # Only a release is signed. The variable names a program on this
+          # runner that signs the file it is given; without it, nothing is.
+          ZEITBOARD_SIGN: ${{ github.ref_type == 'tag' && vars.ZEITBOARD_SIGN || '' }}
         run: go run ./cmd/zb build setup later
 
       # The runner is thrown away afterwards. On any other computer this does nothing.

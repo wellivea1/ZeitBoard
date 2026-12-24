@@ -17,6 +17,13 @@ func (t *tool) buildSetup() error {
 	if err := each(func() error { return t.buildDesktop(true) }, t.buildServer, t.buildNotices); err != nil {
 		return err
 	}
+	programs := []string{"apps/desktop/build/bin/ZeitBoard.exe", "apps/desktop/build/bin/zeitboard-local-mcp.exe", "apps/server/bin/zeitboardd.exe"}
+	for i, program := range programs {
+		programs[i] = filepath.Join(t.root, filepath.FromSlash(program))
+	}
+	if err := t.sign(programs...); err != nil {
+		return err
+	}
 	version, err := t.version()
 	if err != nil {
 		return err
@@ -36,11 +43,12 @@ func (t *tool) compileSetup(version, folder string) error {
 		return err
 	}
 	place := t.in("installer/windows")
+	options := append([]string{"/Q", "/DVersion=" + version}, signedBy(signer())...)
 	// The second carries what the first makes.
-	if err := place.run(compiler, "/Q", "/DVersion="+version, "server.iss"); err != nil {
+	if err := place.run(compiler, append(options, "server.iss")...); err != nil {
 		return err
 	}
-	if err := place.run(compiler, "/Q", "/DVersion="+version, "/O"+filepath.Join(t.root, folder), "zeitboard.iss"); err != nil {
+	if err := place.run(compiler, append(options, "/O"+filepath.Join(t.root, folder), "zeitboard.iss")...); err != nil {
 		return err
 	}
 	fmt.Println("Made", filepath.Join(folder, "ZeitBoard-Setup.exe"))

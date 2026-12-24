@@ -38,7 +38,7 @@ internal fun NewerVersionRow(computerVersion: String) {
     ) {
         Text("It is installed over this one, and everything here stays.", style = MaterialTheme.typography.bodyMedium)
         PrimaryButton("Open the download", {
-            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, "$RELEASES/tag/v$computerVersion".toUri())) }
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, "$RELEASES/download/v$computerVersion/ZeitBoard.apk".toUri())) }
         })
     }
 }
