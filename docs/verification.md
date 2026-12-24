@@ -4580,7 +4580,7 @@ systems made for it and thrown away afterwards, with made-up nights.
   The release's steps were run by hand once, with made-up keys: a signed phone app, and signed Windows programs, setup
   files and uninstallers.
 - **Tests:** the core, the server and the tools; 352 of the desktop, on Windows and on Linux; 860 of its window; 177 of
-  the phone, and 24 on the emulator.
+  the phone, and 30 on the emulator.
 - **What only these trials found**, each fixed:
   - the assistant pane read "Your server sent something ZeitBoard could not read" with every connected server, since the
     server said its version. Both sides' own tests passed; `TestTheWindowUnderstandsItsServer` now asks the real one;
