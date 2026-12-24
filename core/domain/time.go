@@ -3,6 +3,7 @@ package domain
 import (
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"time"
 	_ "time/tzdata"
 )
@@ -43,17 +44,38 @@ func sameCivilTime(value time.Time, year int, month time.Month, day, hour, minut
 	return y == year && m == month && d == day && h == hour && min == minute && sec == second
 }
 
+// A calendar or forecast often validates hundreds of instants in one zone.
+// Keep the last named zone, not a fixed offset: the offset can change within
+// the range. Local and UTC already have fast paths in time.LoadLocation.
+var lastZone atomic.Pointer[time.Location]
+
+func (z ZonedInstant) location() (*time.Location, error) {
+	if z.UTC.IsZero() {
+		return nil, errors.New("instant must not be zero")
+	}
+	if z.ZoneID == "" {
+		return nil, errors.New("IANA time-zone identifier is required")
+	}
+	if z.ZoneID == "Local" || z.ZoneID == "UTC" {
+		return time.LoadLocation(z.ZoneID)
+	}
+	if loc := lastZone.Load(); loc != nil && loc.String() == z.ZoneID {
+		return loc, nil
+	}
+	loc, err := time.LoadLocation(z.ZoneID)
+	if err != nil {
+		return nil, fmt.Errorf("load time zone %q: %w", z.ZoneID, err)
+	}
+	lastZone.Store(loc)
+	return loc, nil
+}
+
 func NewZonedInstant(value time.Time, zoneID string) (ZonedInstant, error) {
-	if value.IsZero() {
-		return ZonedInstant{}, errors.New("instant must not be zero")
+	instant := ZonedInstant{UTC: value.UTC(), ZoneID: zoneID}
+	if err := instant.Validate(); err != nil {
+		return ZonedInstant{}, err
 	}
-	if zoneID == "" {
-		return ZonedInstant{}, errors.New("IANA time-zone identifier is required")
-	}
-	if _, err := time.LoadLocation(zoneID); err != nil {
-		return ZonedInstant{}, fmt.Errorf("load time zone %q: %w", zoneID, err)
-	}
-	return ZonedInstant{UTC: value.UTC(), ZoneID: zoneID}, nil
+	return instant, nil
 }
 
 func MustZonedInstant(value time.Time, zoneID string) ZonedInstant {
@@ -65,15 +87,16 @@ func MustZonedInstant(value time.Time, zoneID string) ZonedInstant {
 }
 
 func (z ZonedInstant) Validate() error {
-	_, err := NewZonedInstant(z.UTC, z.ZoneID)
+	_, err := z.location()
 	return err
 }
 
 func (z ZonedInstant) InLocation() (time.Time, error) {
-	if err := z.Validate(); err != nil {
+	location, err := z.location()
+	if err != nil {
 		return time.Time{}, err
 	}
-	location, _ := time.LoadLocation(z.ZoneID)
+
 	return z.UTC.In(location), nil
 }
 
