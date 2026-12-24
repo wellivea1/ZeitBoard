@@ -12,6 +12,12 @@ val releaseKeyPassword = providers.environmentVariable("ZEITBOARD_KEY_PASS").orN
 val releaseSigningConfigured = listOf(releaseKeystore, releaseKeystorePassword, releaseKeyAlias, releaseKeyPassword)
     .all { !it.isNullOrBlank() }
 
+// The one version number of everything ZeitBoard ships, kept in core/version. The code Android compares
+// follows from it: 0.2.1 is 201.
+val zeitboardVersion = Regex("const Number = \"(\\d+)\\.(\\d+)\\.(\\d+)\"")
+    .find(providers.fileContents(rootProject.layout.projectDirectory.file("../../core/version/version.go")).asText.get())
+    .let(::requireNotNull).destructured.toList().map(String::toInt)
+
 android {
     namespace = "org.non24.planner"
     compileSdk {
@@ -35,8 +41,8 @@ android {
         applicationId = "org.non24.planner"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = zeitboardVersion.let { (major, minor, patch) -> major * 10_000 + minor * 100 + patch }
+        versionName = zeitboardVersion.joinToString(".")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
