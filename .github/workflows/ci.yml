@@ -197,6 +197,31 @@ jobs:
         working-directory: apps/android
         run: bash ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
 
+  linux-server:
+    name: Linux server, set up on a clean computer
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+
+      - name: Set up Go
+        uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6.4.0
+        with:
+          go-version: "1.26.12"
+          cache: true
+          cache-dependency-path: "**/go.sum"
+
+      - name: Build it
+        working-directory: tools
+        run: go run ./cmd/zb build server
+
+      # The runner is thrown away afterwards. On any other computer this does nothing.
+      - name: Set it up, update and remove it for real
+        working-directory: tools
+        env:
+          ZEITBOARD_TRY_SETUP: ${{ github.workspace }}/apps/server/bin
+        run: go test -count=1 -v ./internal/trysetup
+
   windows-setup:
     name: Windows setup file, tried on a clean computer
     runs-on: windows-latest

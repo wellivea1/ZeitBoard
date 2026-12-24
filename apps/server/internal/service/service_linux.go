@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -151,14 +152,36 @@ func makeAccount(ctx context.Context) error {
 	return nil
 }
 
-func giveTo(name, folder string) error {
-	owner, err := user.Lookup(name)
+func numbers(name string) (uid, gid int, err error) {
+	found, err := user.Lookup(name)
+	if err != nil {
+		return 0, 0, err
+	}
+	uid, uidErr := strconv.Atoi(found.Uid)
+	gid, gidErr := strconv.Atoi(found.Gid)
+	return uid, gid, errors.Join(uidErr, gidErr)
+}
+
+func actAsServer() error {
+	if os.Geteuid() != 0 {
+		return nil
+	}
+	uid, gid, err := numbers(account)
 	if err != nil {
 		return err
 	}
-	uid, uidErr := strconv.Atoi(owner.Uid)
-	gid, gidErr := strconv.Atoi(owner.Gid)
-	if err := errors.Join(uidErr, gidErr); err != nil {
+	if err := syscall.Setgroups(nil); err != nil {
+		return err
+	}
+	if err := syscall.Setgid(gid); err != nil {
+		return err
+	}
+	return syscall.Setuid(uid)
+}
+
+func giveTo(name, folder string) error {
+	uid, gid, err := numbers(name)
+	if err != nil {
 		return err
 	}
 	return filepath.WalkDir(folder, func(path string, _ os.DirEntry, err error) error {

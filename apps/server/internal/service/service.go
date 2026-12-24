@@ -55,6 +55,11 @@ func Setup(ctx context.Context) error { return setup(ctx) }
 // stay unless they are to go too.
 func Remove(ctx context.Context, records bool) error { return remove(ctx, records) }
 
+// ActAsServer gives up an administrator's rights for those of the server, to work
+// on its records beside it: files made on the way are then the server's own.
+// Windows gives what is made in the folder to the server by itself.
+func ActAsServer() error { return actAsServer() }
+
 // makeFiles writes what a server needs to start, and leaves what is there.
 func makeFiles(root string) error {
 	for _, folder := range []string{dataName, filepath.Dir(keyName), "logs"} {

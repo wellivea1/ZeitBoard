@@ -285,3 +285,5 @@ func remove(ctx context.Context, records bool) error {
 	}
 	return nil
 }
+
+func actAsServer() error { return nil }

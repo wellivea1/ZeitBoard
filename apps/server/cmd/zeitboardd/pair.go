@@ -27,7 +27,11 @@ func pair(ctx context.Context, options *flag.FlagSet, config *string, args []str
 		return err
 	}
 	if *config == "" {
-		*config = service.ConfigPath()
+		if *config = service.ConfigPath(); *config != "" {
+			if err := service.ActAsServer(); err != nil {
+				return err
+			}
+		}
 	}
 	if *into != "" {
 		// Whoever reads the folder is told there what went wrong.
