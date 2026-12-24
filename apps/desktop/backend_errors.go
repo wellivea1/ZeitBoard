@@ -9,6 +9,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"non24.app/core/tlstrust"
 )
 
 // What a failed exchange with the owner's server means, in words for the owner.
@@ -16,20 +18,19 @@ import (
 // The screen used to show the exchange itself: "backend returned HTTP 403:
 // {"error":"invalid enrollment secret"}".
 
-// errServerCertificate is a server this computer cannot verify, which is what
-// a server that made its own certificate looks like until it is chosen.
-var errServerCertificate = errors.New("This computer does not trust your server's certificate. If your server made its own, choose it under Settings › Sync.")
+// errServerCertificate is a server that is not the one this computer joined:
+// another one at its address, or the same one set up anew.
+var errServerCertificate = errors.New("Another server answers where yours did. If you set yours up again, connect this computer to it again under Settings › Devices.")
 
 // errServerUnreadable is an answer in a shape this version does not know.
 var errServerUnreadable = errors.New("Your server sent something ZeitBoard could not read. Check that both run the same version.")
 
 // errServerRestored is a server whose history is behind what was read from it.
-var errServerRestored = errors.New("Your server was set back to an earlier state. Connect to it again under Settings › Sync.")
+var errServerRestored = errors.New("Your server was set back to an earlier state. Connect to it again under Settings › Devices.")
 
 // serverRefusals are the refusals whose reason the owner can act on.
 var serverRefusals = map[string]string{
-	"invalid enrollment secret":            "That is not the enrollment secret your server has.",
-	"authentication required":              "Your server no longer knows this computer. Connect it again under Settings › Sync.",
+	"authentication required":              "Your server no longer knows this computer. Connect it again under Settings › Devices.",
 	"proposal already decided":             "You already answered this.",
 	"request already decided":              "You already answered this.",
 	"approval token expired":               "This is no longer waiting for an answer.",
@@ -68,7 +69,7 @@ func refusalWords(refused backendHTTPError) string {
 	}
 	switch status := refused.StatusCode; {
 	case status == http.StatusUnauthorized || status == http.StatusForbidden:
-		return "Your server did not accept this computer. Connect it again under Settings › Sync."
+		return "Your server did not accept this computer. Connect it again under Settings › Devices."
 	case status == http.StatusNotFound && body.Error == "":
 		// No such address on that server, rather than no such record.
 		return "Your server runs an older ZeitBoard. Update it."
@@ -90,7 +91,7 @@ func refusalWords(refused backendHTTPError) string {
 func unanswered(err error) error {
 	var untrusted *tls.CertificateVerificationError
 	var unknown x509.UnknownAuthorityError
-	if errors.As(err, &untrusted) || errors.As(err, &unknown) {
+	if errors.Is(err, tlstrust.ErrOtherCertificate) || errors.As(err, &untrusted) || errors.As(err, &unknown) {
 		return errServerCertificate
 	}
 	return errBackendUnreachable

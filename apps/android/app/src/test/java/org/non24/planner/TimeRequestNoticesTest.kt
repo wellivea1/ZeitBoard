@@ -177,7 +177,7 @@ class TimeRequestNoticesTest {
             return Result.success(pages.removeFirst())
         }
 
-        override suspend fun enroll(server: SyncServer, enrollmentSecret: String, label: String): Result<String> = error("unused")
+        override suspend fun join(server: SyncServer, code: org.non24.planner.data.PairingCode, label: String): Result<org.non24.planner.data.JoinedServer> = error("unused")
         override suspend fun push(server: SyncServer, token: String, records: List<OutboxRecord>): Result<List<String>> = error("unused")
         override suspend fun pull(server: SyncServer, token: String, since: Long): Result<PullPage> = error("unused")
         override suspend fun companion(server: SyncServer, token: String): Result<JsonObject> = error("unused")

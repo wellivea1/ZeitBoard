@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"non24.app/core/pairing"
 	"non24.app/server/internal/api"
 	"non24.app/server/internal/auth"
 	"non24.app/server/internal/store"
@@ -139,13 +141,12 @@ func TestCallBudgetsFailClosed(t *testing.T) {
 
 func TestUnconfiguredBackendExposesNoToolsAndDoesNotLeakToken(t *testing.T) {
 	cfg := Config{
-		BackendURL:        "https://127.0.0.1:1",
-		DeviceToken:       "secret-token-value",
+		Connection:        pairing.Connection{URL: "https://127.0.0.1:1", Token: "secret-token-value"},
 		TotalCallBudget:   1,
 		Configured:        false,
-		UnavailableReason: "backend URL is not configured",
+		UnavailableReason: "not connected yet",
 	}
-	if strings.Contains(cfg.StartupMessage(), cfg.DeviceToken) {
+	if strings.Contains(cfg.StartupMessage(), cfg.Connection.Token) {
 		t.Fatalf("startup message leaked device token")
 	}
 	srv := NewServer(cfg)
@@ -156,7 +157,7 @@ func TestUnconfiguredBackendExposesNoToolsAndDoesNotLeakToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !result.IsError || strings.Contains(result.Content[0].Text, cfg.DeviceToken) {
+	if !result.IsError || strings.Contains(result.Content[0].Text, cfg.Connection.Token) {
 		t.Fatalf("unconfigured call result = %+v", result)
 	}
 }
@@ -212,7 +213,7 @@ func newMCPIntegrationServer(t *testing.T) (*Server, func()) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.RegisterDevice(ctx, "dev_mcp_01", "mcp", auth.HashToken(testDeviceToken), time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)); err != nil {
+	if err := st.AddDevice(ctx, store.NewDevice{ID: "dev_mcp_01", Label: "mcp", TokenHash: auth.HashToken(testDeviceToken)}, time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatal(err)
 	}
 	records := driftingSleepPushRecords(10, time.Date(2026, 2, 23, 1, 0, 0, 0, time.UTC), 24*time.Hour+50*time.Minute, 8*time.Hour)
@@ -223,7 +224,7 @@ func newMCPIntegrationServer(t *testing.T) (*Server, func()) {
 	if _, _, err := st.Append(ctx, "dev_mcp_01", req.Records); err != nil {
 		t.Fatal(err)
 	}
-	apiServer := api.New(st, "enrollment-secret-123")
+	apiServer := api.New(st, silentHost{})
 	apiServerTest := httptest.NewTLSServer(apiServer.Handler())
 	srv := &Server{
 		Backend:          &BackendClient{BaseURL: apiServerTest.URL, Token: testDeviceToken, Client: apiServerTest.Client()},
@@ -236,6 +237,15 @@ func newMCPIntegrationServer(t *testing.T) (*Server, func()) {
 		_ = st.Close()
 	}
 }
+
+// silentHost is a server that nobody joins.
+type silentHost struct{}
+
+func (silentHost) Self() pairing.ServerSelf                      { return pairing.ServerSelf{Name: "SHELF"} }
+func (silentHost) Certificate() []byte                           { return nil }
+func (silentHost) Expect(context.Context) (int, []string, error) { return 0, nil, nil }
+func (silentHost) Joined(netip.Addr)                             {}
+func (silentHost) Changed()                                      {}
 
 func okBackend(t *testing.T) *BackendClient {
 	t.Helper()

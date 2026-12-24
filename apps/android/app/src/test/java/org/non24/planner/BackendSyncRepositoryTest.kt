@@ -3,8 +3,11 @@ package org.non24.planner
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -12,25 +15,28 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.non24.planner.data.BackendSyncClient
-import org.non24.planner.data.ServerCertificate
-import org.non24.planner.data.SyncServer
 import org.non24.planner.data.BackendSyncRepository
 import org.non24.planner.data.CompanionStatus
-import org.non24.planner.data.OutboxRecord
-import org.non24.planner.data.SYNC_BATCH_LIMIT
+import org.non24.planner.data.FoundServer
+import org.non24.planner.data.JoinedServer
 import org.non24.planner.data.MAX_SYNC_BATCHES
+import org.non24.planner.data.OutboxRecord
+import org.non24.planner.data.PairingCode
+import org.non24.planner.data.PairingException
+import org.non24.planner.data.PairingLink
+import org.non24.planner.data.SYNC_BATCH_LIMIT
+import org.non24.planner.data.ServerPlace
+import org.non24.planner.data.ServerSearch
+import org.non24.planner.data.SourceSyncRevision
 import org.non24.planner.data.StatusReporting
-import org.non24.planner.data.SyncContract
 import org.non24.planner.data.SyncConfig
 import org.non24.planner.data.SyncConfigStore
+import org.non24.planner.data.SyncContract
 import org.non24.planner.data.SyncOutboxStore
+import org.non24.planner.data.SyncServer
 import org.non24.planner.data.SyncState
-import org.non24.planner.data.SourceSyncRevision
 import org.non24.planner.data.parseSyncedStatus
 import org.non24.planner.data.sourceRevisionFromPayload
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import org.non24.planner.domain.AcquisitionMethod
 import org.non24.planner.domain.EvidenceStatus
 import org.non24.planner.domain.Provenance
@@ -110,8 +116,8 @@ internal class FakeConfigStore(private var config: SyncConfig? = null) : SyncCon
 
 internal class FakeClient(
     var failPush: Exception? = null,
-    var enrollToken: String = "device-token",
-    var failEnroll: Exception? = null,
+    var failJoin: Exception? = null,
+    var homeZone: String? = null,
     var acknowledgedIds: List<String>? = null,
 ) : BackendSyncClient {
     val pushedBatches = mutableListOf<List<OutboxRecord>>()
@@ -121,10 +127,18 @@ internal class FakeClient(
     override suspend fun companion(server: SyncServer, token: String) = Result.success(emptyServerProjection())
 
     val servers = mutableListOf<SyncServer>()
+    val left = mutableListOf<String>()
 
-    override suspend fun enroll(server: SyncServer, enrollmentSecret: String, label: String): Result<String> {
+    /** A server that calls itself after its address, so that a test can tell two apart. */
+    override suspend fun join(server: SyncServer, code: PairingCode, label: String): Result<JoinedServer> {
         servers += server
-        return failEnroll?.let { Result.failure(it) } ?: Result.success(enrollToken)
+        return failJoin?.let { Result.failure(it) }
+            ?: Result.success(JoinedServer("device_phone", "device-token", server.baseUrl.substringAfter("://"), "SHELF", homeZone))
+    }
+
+    override suspend fun leave(server: SyncServer, token: String, deviceId: String): Result<Unit> {
+        left += deviceId
+        return Result.success(Unit)
     }
 
     override suspend fun push(
@@ -138,55 +152,87 @@ internal class FakeClient(
     }
 }
 
+/** Finds a server wherever a code says one is, and nothing for a code alone. */
+internal class FakeSearch(var movedTo: String? = null) : ServerSearch {
+    var looked = 0
+
+    override suspend fun forCode(link: PairingLink): FoundServer? =
+        link.hosts.firstOrNull()?.let { FoundServer(ServerPlace(it, link.port), certificate = "kept certificate", shown = "kept certificate") }
+
+    override suspend fun again(serverId: String, certificate: String): String? {
+        looked++
+        return movedTo
+    }
+}
+
+/** A made-up code for a server at a made-up address. */
+internal fun codeAt(host: String) = PairingLink.parse("ZEITBOARD:1/000G40R49SRMEEWC/47115/$host")
+
 class BackendSyncRepositoryTest {
 
     @Test
-    fun `failed enrollment preserves the previous server and its queue`() = runTest {
+    fun `a code that does not work leaves the earlier computer and its queue`() = runTest {
         val config = FakeConfigStore(SyncConfig("https://first.test", "old-token", zone, "synthetic-scope"))
-        val client = FakeClient(failEnroll = IllegalStateException("unreachable"))
+        val client = FakeClient(failJoin = PairingException("That code no longer works."))
         val (repository, outbox, _) = repository(config = config, client = client)
         repository.enqueue(listOf(episode(0)))
-        assertTrue(repository.enroll("https://second.test", "secret", zone, "phone").isFailure)
+        assertEquals("That code no longer works.", repository.connect(codeAt("second.test"), "phone").exceptionOrNull()?.message)
+        // A typed code finds nothing here, because nothing answers.
+        assertTrue(repository.connect(PairingLink.parse("000G 40R4 9SRM EEWC"), "phone").exceptionOrNull() is PairingException)
         assertEquals("https://first.test", config.load()?.baseUrl)
         assertEquals(1, outbox.pendingCount())
-        client.failEnroll = null
         assertEquals(1, repository.synchronize().getOrNull())
     }
 
     @Test
-    fun `a server is enrolled with and kept trusting its own certificate`() = runTest {
-        val certificate = ServerCertificate.parse(
-            requireNotNull(javaClass.classLoader?.getResourceAsStream("certificates/owner.pem")).use { it.readBytes() },
-        )
+    fun `joining keeps what the computer is known by, and its home zone`() = runTest {
         val config = FakeConfigStore()
-        val client = FakeClient()
+        val client = FakeClient(homeZone = "Europe/Berlin")
         val (repository, _, _) = repository(config = config, client = client)
-        assertTrue(repository.enroll("https://zeitboard.home.test", "secret", zone, "phone", certificate.pem).isSuccess)
-        // Enrollment itself already trusts it (ADR-0055).
-        assertEquals(SyncServer("https://zeitboard.home.test", certificate.pem), client.servers.single())
-        assertEquals(certificate.pem, config.load()?.serverCertificate)
-        assertEquals(SyncServer("https://zeitboard.home.test", certificate.pem), config.load()?.server())
-        assertEquals(certificate.fingerprint, repository.status.value.serverCertificate?.fingerprint)
-        // Enrolling again without one stops trusting it.
-        assertTrue(repository.enroll("https://zeitboard.home.test", "secret", zone, "phone").isSuccess)
-        assertEquals(null, config.load()?.serverCertificate)
-        assertEquals(null, repository.status.value.serverCertificate)
+        assertTrue(repository.connect(codeAt("192.168.1.24"), " Pixel 10 ").isSuccess)
+        val kept = requireNotNull(config.load())
+        assertEquals(SyncServer("https://192.168.1.24:47115", "kept certificate"), client.servers.single())
+        assertEquals(SyncServer("https://192.168.1.24:47115", "kept certificate"), kept.server())
+        assertEquals("Europe/Berlin", kept.homeZoneId)
+        assertEquals("SHELF", kept.serverName)
+        assertEquals("device_phone", kept.deviceId)
+        assertEquals("SHELF", repository.status.value.serverName)
+        // Without one, and with one this phone does not know, it uses its own.
+        for (unsaid in listOf(null, "Invalid/Zone")) {
+            client.homeZone = unsaid
+            assertTrue(repository.connect(codeAt("192.168.1.24"), "phone").isSuccess)
+            assertEquals(java.time.ZoneId.systemDefault().id, config.load()?.homeZoneId)
+        }
     }
 
     @Test
-    fun `canonical reenrollment retains pending revisions and upload history`() = runTest {
-        val (repository, outbox, _) = repository()
+    fun `joining the same computer again keeps what waits to be sent`() = runTest {
+        val (repository, outbox, _) = repository(config = FakeConfigStore(
+            SyncConfig("https://192.168.1.7:47115", "token", zone, "synthetic-scope", serverId = "192.168.1.24:47115"),
+        ))
         repository.enqueue(listOf(episode(0)))
-        assertTrue(repository.enroll("https://HOST.test:443/", "secret", zone, "phone").isSuccess)
+        assertTrue(repository.connect(codeAt("192.168.1.24"), "phone").isSuccess)
         assertEquals(1, outbox.pendingCount())
     }
 
     @Test
-    fun `invalid home zone cannot replace enrollment`() = runTest {
-        val (repository, outbox, _) = repository()
+    fun `a computer with a new address is looked for once and followed`() = runTest {
+        val config = FakeConfigStore(SyncConfig("https://192.168.1.7:47115", "token", zone, "synthetic-scope", "kept certificate", "0011223344556677", "SHELF"))
+        val client = FakeClient(failPush = java.net.ConnectException("synthetic"))
+        val search = FakeSearch(movedTo = "https://192.168.1.24:47115")
+        val outbox = FakeOutbox()
+        val repository = BackendSyncRepository(outbox, config, client, replica = FakeReplica(), search = search)
         repository.enqueue(listOf(episode(0)))
-        assertTrue(repository.enroll("https://second.test", "secret", "invalid/zone", "phone").isFailure)
-        assertEquals(1, outbox.pendingCount())
+        assertTrue(repository.synchronize().isFailure)
+        assertEquals("https://192.168.1.24:47115", config.load()?.baseUrl)
+        assertEquals(1, search.looked)
+        assertTrue(repository.status.value.unanswered)
+        assertEquals("SHELF did not answer. What you record here is safe, and goes over by itself later.", repository.status.value.lastError)
+        // Found where it already was, it is not asked twice in one go.
+        client.failPush = null
+        assertEquals(1, repository.synchronize().getOrNull())
+        assertEquals(1, search.looked)
+        assertFalse(repository.status.value.unanswered)
     }
 
     @Test
@@ -298,7 +344,7 @@ class BackendSyncRepositoryTest {
         outbox: FakeOutbox = FakeOutbox(),
         config: SyncConfigStore = FakeConfigStore(SyncConfig("https://host.test", "token", zone, "synthetic-scope")),
         client: FakeClient = FakeClient(),
-    ) = Triple(BackendSyncRepository(outbox, config, client, replica = FakeReplica()), outbox, client)
+    ) = Triple(BackendSyncRepository(outbox, config, client, replica = FakeReplica(), search = FakeSearch()), outbox, client)
 
     /** The switch changed only the next status, and links went on showing the one that stood. */
     @Test
@@ -412,13 +458,13 @@ class BackendSyncRepositoryTest {
     @Test
     fun `changing server clears the queue`() = runTest {
         val outbox = FakeOutbox()
-        val config = FakeConfigStore(SyncConfig("https://first.test", "token", zone, "synthetic-scope"))
-        val repository = BackendSyncRepository(outbox, config, FakeClient(), replica = FakeReplica())
+        val config = FakeConfigStore(SyncConfig("https://first.test", "token", zone, "synthetic-scope", serverId = "first.test"))
+        val repository = BackendSyncRepository(outbox, config, FakeClient(), replica = FakeReplica(), search = FakeSearch())
 
         repository.enqueue(List(2) { episode(it) })
         assertEquals(2, outbox.pendingCount())
 
-        repository.enroll("https://second.test", "secret", zone, "phone")
+        repository.connect(codeAt("second.test"), "phone").getOrThrow()
         assertEquals(0, outbox.pendingCount())
         assertEquals(0, outbox.total())
     }

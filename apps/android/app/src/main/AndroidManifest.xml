@@ -2,12 +2,33 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.health.READ_SLEEP" />
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
+    <!-- Nights from more than a month ago. Asked for once, and read once. -->
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- To say "It is on mobile data now" when the computer does not answer. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Time-request notices (C6); asked for only when the user turns them on. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Used only while the QR Code on the computer is being scanned. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
+        <!-- The apps that put nights into Health Connect, to say which of them
+             are here when it holds none (WatchApps.kt). -->
+        <package android:name="com.fitbit.FitbitMobile" />
+        <package android:name="com.garmin.android.apps.connectmobile" />
+        <package android:name="com.sec.android.app.shealth" />
+        <package android:name="com.ouraring.oura" />
+        <package android:name="com.withings.wiscale2" />
+        <package android:name="com.whoop.android" />
+        <package android:name="com.huami.watch.hmwatchmanager" />
+        <package android:name="com.xiaomi.wearable" />
+        <package android:name="com.polar.polarflow" />
+        <package android:name="com.urbandroid.sleep" />
+        <package android:name="com.google.android.apps.fitness" />
     </queries>
 
     <application

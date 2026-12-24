@@ -62,9 +62,10 @@ data class SyncStatus(
     val heldLocalCorrectionCount: Int = 0,
     val lastSyncedAt: Instant? = null,
     val lastError: String? = null,
-    val serverUrl: String? = null,
-    /** The certificate the server is trusted by beside the system's roots (ADR-0055). */
-    val serverCertificate: ServerCertificate? = null,
+    /** What the owner's computer calls itself. */
+    val serverName: String = "",
+    /** The last sync got no answer at all, as when the computer is off or away. */
+    val unanswered: Boolean = false,
 ) {
     /**
      * Queue bookkeeping only. This is never evidence of estimate freshness

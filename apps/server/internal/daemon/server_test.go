@@ -63,8 +63,7 @@ func writeDaemonTestConfig(t *testing.T) string {
 		config.EnvDataDir,
 		config.EnvDataKey,
 		config.EnvDataKeyFile,
-		config.EnvEnrollmentSecret,
-		config.EnvEnrollmentSecretFile,
+		config.EnvPublicAddress,
 		config.EnvLLMProvider,
 		config.EnvLLMModel,
 		config.EnvLLMAPIKey,
@@ -82,16 +81,11 @@ func writeDaemonTestConfig(t *testing.T) string {
 	if err := os.WriteFile(keyPath, []byte(key), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	secretPath := filepath.Join(dir, "enrollment-secret.txt")
-	if err := os.WriteFile(secretPath, []byte("enrollment-secret-123"), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	payload := map[string]any{
-		"listenAddress":        "127.0.0.1:0",
-		"dataDir":              filepath.Join(dir, "data"),
-		"dataKeyFile":          keyPath,
-		"enrollmentSecretFile": secretPath,
-		"assistant":            map[string]any{"provider": "disabled"},
+		"listenAddress": "127.0.0.1:0",
+		"dataDir":       filepath.Join(dir, "data"),
+		"dataKeyFile":   keyPath,
+		"assistant":     map[string]any{"provider": "disabled"},
 	}
 	raw, err := json.Marshal(payload)
 	if err != nil {

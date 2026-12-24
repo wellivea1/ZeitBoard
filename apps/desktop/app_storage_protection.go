@@ -72,6 +72,9 @@ func (a *App) GetStorageProtection() (StorageProtectionDTO, error) {
 		{"Data folder", dir},
 		{"Your records, and the key to your server", filepath.Join(dir, desktopDatabaseFile)},
 		{"Latest changes to your records", filepath.Join(dir, desktopDatabaseFile+"-wal")},
+		// ZeitBoard's own server, once a device needed one (ADR-0089).
+		{"The copy your devices share", filepath.Join(dir, "server", "zeitboardd.db")},
+		{"The key to that copy", filepath.Join(dir, "server", "data-key.txt")},
 	}, settingsFilePaths(dir)...)
 
 	report := StorageProtectionDTO{

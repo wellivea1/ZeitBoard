@@ -28,27 +28,16 @@ const (
 	maxSyncPushRequestBytes = 1024 * 1024
 )
 
-// backendTrust is how the desktop verifies the owner's server (ADR-0055):
-// the system's roots plus a certificate the owner chose, or, for localhost
-// development only, no verification at all.
-type backendTrust struct {
-	insecureSkipVerify bool
-	certificatePEM     string
-}
-
-func trustOf(cfg backendSyncConfig) backendTrust {
-	return backendTrust{insecureSkipVerify: cfg.InsecureSkipVerify, certificatePEM: cfg.ServerCertificate}
-}
-
-var newBackendHTTPClient = func(trust backendTrust) *http.Client {
+// newBackendHTTPClient speaks to the owner's server, known by its one
+// certificate or, without one, by its public name (ADR-0090).
+var newBackendHTTPClient = func(certificatePEM string) *http.Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
-	tlsConfig, err := tlstrust.Config(trust.certificatePEM)
+	tlsConfig, err := tlstrust.Config(certificatePEM)
 	if err != nil {
-		// Checked when it was chosen; a certificate that no longer reads
-		// trusts nothing beyond the system's roots.
+		// Checked when it was kept; one that no longer reads trusts nothing
+		// beyond the system's roots.
 		tlsConfig, _ = tlstrust.Config("")
 	}
-	tlsConfig.InsecureSkipVerify = trust.insecureSkipVerify //nolint:gosec // Localhost development only; validateBackendTLS refuses it elsewhere.
 	transport.TLSClientConfig = tlsConfig
 	return &http.Client{Timeout: backendRequestTimeout, Transport: transport,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
@@ -57,52 +46,29 @@ var newBackendHTTPClient = func(trust backendTrust) *http.Client {
 	}
 }
 
-type BackendSyncInput struct {
-	Enabled            bool   `json:"enabled"`
-	BackendURL         string `json:"backendUrl"`
-	EnrollmentSecret   string `json:"enrollmentSecret"`
-	DeviceLabel        string `json:"deviceLabel"`
-	InsecureSkipVerify bool   `json:"insecureSkipVerify"`
-	// ServerCertificate is the PEM of the certificate the owner chose for
-	// their server, from ChooseServerCertificate; empty for none.
-	ServerCertificate string `json:"serverCertificate"`
-}
-
+// BackendSyncStatusDTO is how keeping the devices in step stands.
 type BackendSyncStatusDTO struct {
-	TaskConflictCount  int    `json:"taskConflictCount"`
-	Enabled            bool   `json:"enabled"`
-	Status             string `json:"status"`
-	BackendURL         string `json:"backendUrl"`
-	DeviceID           string `json:"deviceId"`
-	InsecureSkipVerify bool   `json:"insecureSkipVerify"`
-	// ServerCertificate describes the certificate trusted for the server,
-	// when the owner chose one.
-	ServerCertificate   *ServerCertificateDTO `json:"serverCertificate,omitempty"`
-	LastSyncAt          string                `json:"lastSyncAt,omitempty"`
-	LastError           string                `json:"lastError"`
-	PendingPushCount    int                   `json:"pendingPushCount"`
-	PendingErasureCount int                   `json:"pendingErasureCount"`
-	WaitingRecordCount  int                   `json:"waitingRecordCount"`
-	PushedCount         int                   `json:"pushedCount"`
-	PulledCount         int                   `json:"pulledCount"`
-	SkippedCount        int                   `json:"skippedCount"`
-	ErasuresPushed      int                   `json:"erasuresPushed"`
-	TombstonesApplied   int                   `json:"tombstonesApplied"`
-	Cursor              int64                 `json:"cursor"`
+	Enabled bool `json:"enabled"`
+	// Here is ZeitBoard's own server on this computer (ADR-0089).
+	Here                bool   `json:"here"`
+	Status              string `json:"status"`
+	ServerName          string `json:"serverName"`
+	DeviceID            string `json:"deviceId"`
+	LastSyncAt          string `json:"lastSyncAt,omitempty"`
+	LastError           string `json:"lastError"`
+	TaskConflictCount   int    `json:"taskConflictCount"`
+	PendingPushCount    int    `json:"pendingPushCount"`
+	PendingErasureCount int    `json:"pendingErasureCount"`
+	WaitingRecordCount  int    `json:"waitingRecordCount"`
+	PushedCount         int    `json:"pushedCount"`
+	PulledCount         int    `json:"pulledCount"`
+	SkippedCount        int    `json:"skippedCount"`
+	ErasuresPushed      int    `json:"erasuresPushed"`
+	TombstonesApplied   int    `json:"tombstonesApplied"`
+	Cursor              int64  `json:"cursor"`
 }
 
 type backendSyncConfig = storage.SyncConnection
-
-type registerDeviceRequest struct {
-	EnrollmentSecret string `json:"enrollmentSecret"`
-	Label            string `json:"label"`
-}
-
-type registerDeviceResponse struct {
-	SchemaVersion string `json:"schema_version"`
-	DeviceID      string `json:"deviceId"`
-	Token         string `json:"token"`
-}
 
 type syncPushRequest struct {
 	SchemaVersion string           `json:"schema_version"`
@@ -226,86 +192,6 @@ func (a *App) GetBackendSyncStatus() (BackendSyncStatusDTO, error) {
 	return a.backendSyncStatusCounts(cfg, syncCounts{}), nil
 }
 
-func (a *App) ConfigureBackendSync(input BackendSyncInput) (BackendSyncStatusDTO, error) {
-	if !input.Enabled {
-		return a.DisableBackendSync()
-	}
-	a.cancelBackendRun()
-	a.backendSyncMu.Lock()
-	configured := false
-	defer func() {
-		a.backendSyncMu.Unlock()
-		if configured {
-			a.wakeDesktopBackground()
-		}
-	}()
-	if a.closing.Load() {
-		return BackendSyncStatusDTO{}, errors.New("ZeitBoard is closing. Open it again to change this.")
-	}
-	a.backendConfigMu.Lock()
-	defer a.backendConfigMu.Unlock()
-	baseURL, err := normalizeBackendURL(input.BackendURL)
-	if err != nil {
-		return BackendSyncStatusDTO{}, err
-	}
-	if err := validateBackendTLS(baseURL, input.InsecureSkipVerify); err != nil {
-		return BackendSyncStatusDTO{}, err
-	}
-	store, err := a.requireStore()
-	if err != nil {
-		return BackendSyncStatusDTO{}, err
-	}
-	previous, _, err := store.LoadSyncConnection(a.applicationContext())
-	if err != nil {
-		return BackendSyncStatusDTO{}, errors.New("The connection to your server could not be read.")
-	}
-	certificate := strings.TrimSpace(input.ServerCertificate)
-	if certificate != "" {
-		if _, err := tlstrust.Certificates([]byte(certificate)); err != nil {
-			return BackendSyncStatusDTO{}, fmt.Errorf("The server certificate cannot be used: %w", err)
-		}
-		certificate = input.ServerCertificate
-	}
-	cfg := backendSyncConfig{Enabled: true, BackendURL: baseURL, InsecureSkipVerify: input.InsecureSkipVerify, ServerCertificate: certificate}
-	label := strings.TrimSpace(input.DeviceLabel)
-	if label == "" {
-		label = "ZeitBoard desktop"
-	}
-	client := a.newDesktopBackendClient(cfg, "")
-	var response registerDeviceResponse
-	err = client.postJSON(a.applicationContext(), "/v1/devices", registerDeviceRequest{
-		EnrollmentSecret: input.EnrollmentSecret,
-		Label:            label,
-	}, &response)
-	if err != nil {
-		return a.backendSyncStatusCounts(previous, syncCounts{}), errors.New(serverErrorWords(err))
-	}
-	if response.SchemaVersion != "v1" || response.DeviceID == "" || response.Token == "" {
-		return a.backendSyncStatusCounts(previous, syncCounts{}), errors.New("Your server's answer could not be used. The earlier connection is unchanged.")
-	}
-	cfg.DeviceID = response.DeviceID
-	if err := store.SaveSyncEnrollment(a.applicationContext(), cfg, response.Token); err != nil {
-		return a.backendSyncStatusCounts(previous, syncCounts{}), errors.New("The new connection could not be saved. The earlier one is unchanged.")
-	}
-	configured = true
-	return a.backendSyncStatusCounts(cfg, syncCounts{}), nil
-}
-
-func (a *App) DisableBackendSync() (BackendSyncStatusDTO, error) {
-	a.cancelBackendRun()
-	a.backendSyncMu.Lock()
-	defer a.backendSyncMu.Unlock()
-	a.backendConfigMu.Lock()
-	defer a.backendConfigMu.Unlock()
-	cfg, _ := a.loadBackendSyncConfig()
-	cfg.Enabled = false
-	cfg.LastError = ""
-	if err := a.saveBackendSyncConfig(cfg); err != nil {
-		return BackendSyncStatusDTO{}, err
-	}
-	return a.backendSyncStatusCounts(cfg, syncCounts{}), nil
-}
-
 func (a *App) SyncNow() (BackendSyncStatusDTO, error) {
 	a.backendSyncMu.Lock()
 	defer a.backendSyncMu.Unlock()
@@ -333,6 +219,11 @@ func (a *App) syncNowLocked(parent context.Context) (BackendSyncStatusDTO, error
 		return a.backendSyncStatusCounts(cfg, syncCounts{}), nil
 	}
 	counts, syncErr := a.syncRecords(ctx, cfg, token)
+	if syncErr != nil && a.mendConnection(ctx, cfg, syncErr) {
+		if cfg, token, err = a.requireBackendSync(); err == nil {
+			counts, syncErr = a.syncRecords(ctx, cfg, token)
+		}
+	}
 	if counts.pulled > 0 || counts.tombstonesApplied > 0 {
 		// A choice made on another device is followed here (ADR-0074).
 		_, _ = a.followSharedSettings(ctx)
@@ -677,7 +568,7 @@ func decodePulledRecord(record syncEnvelope) (storage.SyncPullRecord, error) {
 }
 
 func (a *App) serverOverview(ctx context.Context, now time.Time) (OverviewDTO, bool) {
-	cfg, token, err := a.requireBackendSync()
+	cfg, token, err := a.requireStandingServer()
 	if err != nil {
 		return OverviewDTO{}, false
 	}
@@ -690,7 +581,7 @@ func (a *App) serverOverview(ctx context.Context, now time.Time) (OverviewDTO, b
 }
 
 func (a *App) serverRhythm(ctx context.Context, now time.Time) (estimation.RhythmProjection, bool) {
-	cfg, token, err := a.requireBackendSync()
+	cfg, token, err := a.requireStandingServer()
 	if err != nil {
 		return estimation.RhythmProjection{}, false
 	}
@@ -1128,20 +1019,27 @@ func (a *App) requireBackendSync() (backendSyncConfig, string, error) {
 	if !cfg.Enabled {
 		return cfg, "", errBackendSyncOff
 	}
-	if cfg.DeviceID == "" {
-		return cfg, "", errors.New("This computer is not connected to your server. Connect it under Settings › Sync.")
+	if cfg.DeviceID == "" || token == "" || (!cfg.Here && cfg.BackendURL == "") {
+		return cfg, "", errors.New("This computer is not connected to your server. Connect it under Settings › Devices.")
 	}
-	baseURL, err := normalizeBackendURL(cfg.BackendURL)
-	if err != nil {
-		return cfg, "", err
-	}
-	if err := validateBackendTLS(baseURL, cfg.InsecureSkipVerify); err != nil {
-		return cfg, "", err
-	}
-	if token == "" {
-		return cfg, "", errors.New("This computer is not connected to your server. Connect it under Settings › Sync.")
+	if cfg.Here {
+		// Its port and certificate are its own affair, and asking starts it.
+		server, err := a.ownServer()
+		if err != nil {
+			return cfg, "", err
+		}
+		cfg.BackendURL, cfg.ServerCertificate = server.URL(), tlstrust.Encode(server.Certificate())
 	}
 	return cfg, token, nil
+}
+
+// requireStandingServer is a server elsewhere. ZeitBoard's own holds nothing
+// that is not here already, and offers no pages to other people.
+func (a *App) requireStandingServer() (backendSyncConfig, string, error) {
+	if cfg, err := a.loadBackendSyncConfig(); err == nil && cfg.Here {
+		return backendSyncConfig{}, "", errBackendSyncOff
+	}
+	return a.requireBackendSync()
 }
 
 func (a *App) backendSyncStatusCounts(cfg backendSyncConfig, counts syncCounts) BackendSyncStatusDTO {
@@ -1174,17 +1072,16 @@ func (a *App) backendSyncStatusCounts(cfg backendSyncConfig, counts syncCounts) 
 	}
 	return BackendSyncStatusDTO{
 		Enabled:             cfg.Enabled,
+		Here:                cfg.Here,
 		Status:              status,
-		BackendURL:          cfg.BackendURL,
+		ServerName:          cfg.ServerName,
 		DeviceID:            cfg.DeviceID,
-		InsecureSkipVerify:  cfg.InsecureSkipVerify,
-		ServerCertificate:   describedServerCertificate(cfg.ServerCertificate),
 		LastSyncAt:          lastSyncAt(cfg.LastSyncAt),
 		LastError:           cfg.LastError,
+		TaskConflictCount:   taskConflicts,
 		PendingPushCount:    pending,
 		PendingErasureCount: pendingErasures,
 		WaitingRecordCount:  waitingRecords,
-		TaskConflictCount:   taskConflicts,
 		PushedCount:         counts.pushed,
 		PulledCount:         counts.pulled,
 		SkippedCount:        counts.skipped,
@@ -1235,16 +1132,16 @@ func ensurePrivateDir(dir string) error {
 	return privatefile.RestrictDir(dir)
 }
 
-func (a *App) backendHTTPClient(trust backendTrust) *http.Client {
+func (a *App) backendHTTPClient(certificatePEM string) *http.Client {
 	a.backendHTTPMu.Lock()
 	defer a.backendHTTPMu.Unlock()
 	if a.backendHTTPClients == nil {
-		a.backendHTTPClients = make(map[backendTrust]*http.Client, 2)
+		a.backendHTTPClients = make(map[string]*http.Client, 2)
 	}
-	client := a.backendHTTPClients[trust]
+	client := a.backendHTTPClients[certificatePEM]
 	if client == nil {
-		client = newBackendHTTPClient(trust)
-		a.backendHTTPClients[trust] = client
+		client = newBackendHTTPClient(certificatePEM)
+		a.backendHTTPClients[certificatePEM] = client
 	}
 	return client
 }
@@ -1266,7 +1163,7 @@ func (a *App) newDesktopBackendClient(cfg backendSyncConfig, token string) deskt
 	return desktopBackendClient{
 		baseURL: strings.TrimRight(cfg.BackendURL, "/"),
 		token:   token,
-		client:  a.backendHTTPClient(trustOf(cfg)),
+		client:  a.backendHTTPClient(cfg.ServerCertificate),
 		outage:  &a.backendOutage,
 		now:     a.currentTime,
 	}
@@ -1297,16 +1194,24 @@ func (c desktopBackendClient) getJSON(ctx context.Context, path string, target a
 }
 
 func (c desktopBackendClient) postJSON(ctx context.Context, path string, payload any, target any) error {
-	data, err := json.Marshal(payload)
-	if err != nil {
-		return err
+	return c.sendJSON(ctx, http.MethodPost, path, payload, target)
+}
+
+// sendJSON asks with a body, or without one when payload is nil.
+func (c desktopBackendClient) sendJSON(ctx context.Context, method, path string, payload any, target any) error {
+	var data []byte
+	if payload != nil {
+		var err error
+		if data, err = json.Marshal(payload); err != nil {
+			return err
+		}
 	}
-	return c.doJSON(ctx, http.MethodPost, path, data, target)
+	return c.doJSON(ctx, method, path, data, target)
 }
 
 func (c desktopBackendClient) doJSON(ctx context.Context, method, path string, payload []byte, target any) error {
 	if c.baseURL == "" {
-		return errors.New("This computer is not connected to your server. Connect it under Settings › Sync.")
+		return errors.New("This computer is not connected to your server. Connect it under Settings › Devices.")
 	}
 	if c.passive && c.outage.active(c.now()) {
 		return errBackendUnreachable
@@ -1363,41 +1268,11 @@ func (c desktopBackendClient) doJSON(ctx context.Context, method, path string, p
 	return nil
 }
 
-func normalizeBackendURL(raw string) (string, error) {
-	value := strings.TrimRight(strings.TrimSpace(raw), "/")
-	parsed, err := url.Parse(value)
-	if err != nil || parsed.Scheme != "https" || parsed.Host == "" {
-		return "", errors.New("Your server's address has to start with https://.")
-	}
-	if parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
-		return "", errors.New("Enter only your server's address, with no user name and nothing after a ? or #.")
-	}
-	parsed.Host = strings.ToLower(parsed.Host)
-	value = parsed.String()
-	return value, nil
-}
-
-func validateBackendTLS(baseURL string, insecureSkipVerify bool) error {
-	if !insecureSkipVerify {
-		return nil
-	}
-	parsed, err := url.Parse(baseURL)
-	if err != nil {
-		return err
-	}
-	switch parsed.Hostname() {
-	case "localhost", "127.0.0.1", "::1":
-		return nil
-	default:
-		return errors.New("Only a server on this computer can go without a checked certificate. Choose your server's certificate instead.")
-	}
-}
-
 func (a *App) recordBackendSyncError(cfg backendSyncConfig, err error) {
 	a.backendConfigMu.Lock()
 	defer a.backendConfigMu.Unlock()
 	current, loadErr := a.loadBackendSyncConfig()
-	if loadErr != nil || !current.Enabled || current.DeviceID != cfg.DeviceID || current.BackendURL != cfg.BackendURL {
+	if loadErr != nil || !current.Enabled || current.DeviceID != cfg.DeviceID {
 		return
 	}
 	current.LastError = serverErrorWords(err)

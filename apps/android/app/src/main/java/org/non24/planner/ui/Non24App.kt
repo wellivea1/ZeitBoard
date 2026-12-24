@@ -1,7 +1,8 @@
 package org.non24.planner.ui
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -89,8 +90,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -110,8 +109,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import org.non24.planner.R
 import org.non24.planner.data.DurableLocalDataState
-import org.non24.planner.data.ServerCertificate
 import org.non24.planner.data.SyncState
+import org.non24.planner.data.SyncStatus
 import org.non24.planner.data.CompanionMedication
 import org.non24.planner.data.CompanionState
 import org.non24.planner.data.fixturePlans
@@ -152,7 +151,6 @@ internal enum class Destination(
 @Composable
 fun Non24App(
     viewModel: AppViewModel,
-    requiredHealthPermissions: Set<String>,
     onRequestHealthPermissions: (Set<String>) -> Unit,
     onOpenHealthConnectListing: () -> Unit,
     onRequestBackgroundPermission: () -> Unit,
@@ -169,6 +167,8 @@ fun Non24App(
     val sleepMark by viewModel.sleepMark.collectAsStateWithLifecycle()
     val wakeQuestion by viewModel.wakeQuestion.collectAsStateWithLifecycle()
     val medicationSaveState by viewModel.medicationSaveState.collectAsStateWithLifecycle()
+    val setup by viewModel.setup.collectAsStateWithLifecycle()
+    val syncError by viewModel.syncError.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: Destination.STATUS.route
@@ -196,13 +196,40 @@ fun Non24App(
         }
     }
 
+    val setupScreen: @Composable (SetupStep) -> Unit = { step ->
+        SetupScreen(
+            step = step,
+            state = uiState,
+            companion = companion,
+            computer = syncStatus.serverName,
+            busy = syncBusy,
+            error = syncError,
+            actions = SetupActions(
+                at = viewModel::setUpAt,
+                back = viewModel::setUpBack,
+                done = viewModel::setUpDone,
+                connect = viewModel::connect,
+                withoutComputer = viewModel::useWithoutComputer,
+                lookAround = viewModel::lookAround,
+                openHealthConnect = { onRequestHealthPermissions(uiState.healthWanted) },
+                getHealthConnect = onOpenHealthConnectListing,
+                lookAgain = viewModel::lookForNightsAgain,
+            ),
+        )
+    }
+
     Non24Theme {
+        // The camera has the whole screen.
+        if (setup == SetupStep.SCAN) {
+            setupScreen(SetupStep.SCAN)
+            return@Non24Theme
+        }
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 Column {
                     BrandBar(now)
-                    if (uiState.settings.dataMode == DataMode.FIXTURE) {
+                    if (setup == null && uiState.settings.dataMode == DataMode.FIXTURE) {
                         FixtureBanner()
                     }
                 }
@@ -218,12 +245,16 @@ fun Non24App(
                 }
             },
             bottomBar = {
-                DestinationBar(
+                if (setup == null) DestinationBar(
                     currentRoute = currentRoute,
                     onDestinationSelected = goTo,
                 )
             },
         ) { padding ->
+            setup?.let { step ->
+                Box(Modifier.padding(padding)) { setupScreen(step) }
+                return@Scaffold
+            }
             NavHost(
                 navController = navController,
                 startDestination = Destination.STATUS.route,
@@ -235,10 +266,14 @@ fun Non24App(
                             uiState.copy(estimate = companion.projection?.estimate(now)),
                         companion = companion,
                         connected = syncStatus.state != SyncState.OFF,
+                        sync = syncStatus,
+                        syncBusy = syncBusy,
+                        onSync = viewModel::uploadNow,
+                        onConnect = { viewModel.setUpAt(SetupStep.SCAN) },
                         now = now,
                         onRetryLocalData = viewModel::retryLocalData,
                         onUseHealthConnect = { viewModel.setDataMode(DataMode.HEALTH_CONNECT) },
-                        onRequestPermission = { onRequestHealthPermissions(requiredHealthPermissions) },
+                        onRequestPermission = { onRequestHealthPermissions(uiState.healthWanted) },
                         onRefreshHealth = viewModel::refreshHealthConnect,
                         onOpenHealthConnectListing = onOpenHealthConnectListing,
                         onReportStatus = viewModel::reportStatus,
@@ -310,6 +345,10 @@ private fun StatusScreen(
     state: AppUiState,
     companion: CompanionState,
     connected: Boolean,
+    sync: SyncStatus,
+    syncBusy: Boolean,
+    onSync: () -> Unit,
+    onConnect: () -> Unit,
     now: Instant,
     onRetryLocalData: () -> Unit,
     onUseHealthConnect: () -> Unit,
@@ -326,9 +365,10 @@ private fun StatusScreen(
         DurableLocalDataNotice(state.localDataState, onRetryLocalData)
 
         if (state.settings.dataMode != DataMode.FIXTURE) {
-            companion.error?.let { InfoStrip(it) }
+            if (connected && sync.unanswered) ComputerAwayRow(sync, companion, state.settings.use24HourTime, now, syncBusy, onSync, onConnect)
+            else companion.error?.let { InfoStrip(it) }
             companion.projection?.let { projection ->
-                if (projection.containsSyntheticData) InfoStrip("Some of the sleep on your server is made up for testing, so this forecast is only a sample.")
+                if (projection.containsSyntheticData) InfoStrip("Some of the sleep on your computer is made up for testing, so this forecast is only a sample.")
             }
         }
 
@@ -372,6 +412,41 @@ private fun StatusScreen(
     }
 }
 
+/** The computer has not answered, on a line that opens what is waiting and what to look at. */
+@Composable
+private fun ComputerAwayRow(
+    sync: SyncStatus, companion: CompanionState, use24HourTime: Boolean, now: Instant, busy: Boolean, onSync: () -> Unit, onConnect: () -> Unit,
+) {
+    val zone = ZoneId.systemDefault()
+    var open by rememberSaveable { mutableStateOf(false) }
+    val since = companion.downloadedAt?.let { sinceWords(it, now, zone, use24HourTime) }
+    DetailRow(
+        title = sync.serverName.ifBlank { "Your computer" },
+        value = if (since == null) "Has not answered" else "No answer since $since",
+        open = open,
+        onClick = { open = !open },
+    ) {
+        Text("What you record waits here, and goes over by itself when the computer is back.", style = MaterialTheme.typography.bodyMedium)
+        if (sync.queuedCount > 0) DataRow("Waiting", countWords(sync.queuedCount, "record"))
+        if (since != null) DataRow("Forecast", "From $since")
+        Text("Is the computer on, with ZeitBoard running? Settings there can start it when you sign in.", style = MaterialTheme.typography.bodySmall, color = Muted)
+        Text(
+            "Is this phone on the same network?" + if (onMobileData(LocalContext.current)) " It is on mobile data now." else "",
+            style = MaterialTheme.typography.bodySmall,
+            color = Muted,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrimaryButton(if (busy) "Trying…" else "Try now", onSync, enabled = !busy)
+            SecondaryButton("Connect to another", onConnect, enabled = !busy)
+        }
+    }
+}
+
+private fun onMobileData(context: Context): Boolean {
+    val networks = context.getSystemService(ConnectivityManager::class.java) ?: return false
+    return networks.getNetworkCapabilities(networks.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+}
+
 /**
  * What the owner says about now (ADR-0070), on one line that opens the three
  * things they can say. It stands until the time shown or until cleared, and it
@@ -407,7 +482,7 @@ private fun ReportedStatusRow(
         note = status?.let {
             listOfNotNull(
                 "Your share links may show it.".takeIf { _ -> it.shared },
-                "It has not reached your server yet.".takeIf { _ -> it.pending },
+                "It has not reached your computer yet.".takeIf { _ -> it.pending },
             ).joinToString(" ").ifBlank { null }
         },
         open = open,
@@ -553,7 +628,7 @@ private fun NowDial(state: AppUiState, companion: CompanionState, connected: Boo
         val qualification = when {
             projection == null && forecasts.isEmpty() ->
                 if (connected) "There is no forecast here yet. It arrives with the next sync."
-                else "The forecast is worked out on your own server. Connect this phone to it in Settings to see it here."
+                else "The forecast is worked out on your computer. Connect this phone to it in Settings to see it here."
             projection?.status == "refused" -> projection.refusal ?: "There is no forecast just now."
             projection != null && !projection.isCurrentSnapshot(now) ->
                 "This forecast is from " + dayClock(projection.generatedAt.atZone(zone), use24) + " and may be out of date. Sync to get the latest."
@@ -1151,7 +1226,7 @@ private fun SettingsScreen(
 
         SectionHeading("Privacy")
         RuledSection {
-            PrivacyLine("What you record stays on this phone, and goes to your own server if you connect one.")
+            PrivacyLine("What you record stays on this phone, and goes to your own computer if you connect one.")
             PrivacyLine("No ads, no analytics and no tracking")
             PrivacyLine("ZeitBoard is not a medical device, and does not measure your body clock.")
         }
@@ -1176,112 +1251,51 @@ private fun BackendConnectionSection(
     val busy by viewModel.syncBusy.collectAsStateWithLifecycle()
     val error by viewModel.syncError.collectAsStateWithLifecycle()
     val backgroundAccess by viewModel.backgroundReadState.collectAsStateWithLifecycle()
-    val enrollmentRevision by viewModel.enrollmentRevision.collectAsStateWithLifecycle()
     val connected = status.state != SyncState.OFF
-    var editing by remember { mutableStateOf(false) }
     var disconnecting by remember { mutableStateOf(false) }
-    var address by remember { mutableStateOf("") }
-    // Secrets deliberately use remember, never rememberSaveable or persistent UI state.
-    var secret by remember { mutableStateOf("") }
-    var homeZone by remember { mutableStateOf(ZoneId.systemDefault().id) }
-    // The server's own certificate (ADR-0055): the kept one until the owner
-    // chooses another or removes it.
-    var certificate by remember { mutableStateOf<ServerCertificate?>(null) }
-    var certificateChanged by remember { mutableStateOf(false) }
-    var certificateError by remember { mutableStateOf<String?>(null) }
-    val context = LocalContext.current
-    val chooseCertificate = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        certificateError = null
-        try {
-            certificate = context.contentResolver.openInputStream(uri)?.use(ServerCertificate::read)
-                ?: error("That file could not be opened.")
-            certificateChanged = true
-        } catch (error: Exception) {
-            certificateError = error.message ?: "That file is not a certificate."
-        }
-    }
 
-    LaunchedEffect(status.serverUrl) {
-        if (address.isBlank()) address = status.serverUrl.orEmpty()
-    }
-    LaunchedEffect(status.serverCertificate) {
-        if (!certificateChanged) certificate = status.serverCertificate
-    }
-    LaunchedEffect(enrollmentRevision) {
-        if (enrollmentRevision > 0) {
-            secret = ""
-            editing = false
-        }
-    }
-
-    SectionHeading("Your server")
+    SectionHeading("Your computer")
     RuledSection {
+        if (!connected) {
+            Text("Not connected", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "What you record here then goes to it, with the sleep on this phone. Your forecast, tasks and medications come back.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            PrimaryButton("Connect to my computer", { viewModel.setUpAt(SetupStep.SCAN) }, Modifier.fillMaxWidth(), enabled = !busy)
+            return@RuledSection
+        }
+        Text(status.serverName.ifBlank { "Your computer" }, style = MaterialTheme.typography.titleMedium)
         Text(
             when (status.state) {
-                SyncState.OFF -> "Not connected"
-                SyncState.READY -> "Connected"
+                SyncState.OFF, SyncState.READY -> "Connected"
                 SyncState.QUEUED -> "Waiting to sync"
                 SyncState.SYNCING -> "Syncing…"
                 SyncState.SYNCED -> "Up to date"
                 SyncState.ERROR -> "The last sync did not finish"
-            },
-            style = MaterialTheme.typography.titleMedium,
+            } + (status.lastSyncedAt?.let {
+                ". Last sent " + dayAgo(it, Instant.now(), ZoneId.systemDefault()) + " at " + clock(it.atZone(ZoneId.systemDefault()), state.settings.use24HourTime) + "."
+            } ?: ". This phone has sent nothing yet."),
+            style = MaterialTheme.typography.bodySmall,
         )
-        status.serverUrl?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-        if (connected) {
-            if (status.queuedCount > 0) DataRow("To send", status.queuedCount.toString())
-            Text(
-                status.lastSyncedAt?.let {
-                    "Last sent to your server on " + dayClock(it.atZone(ZoneId.systemDefault()), state.settings.use24HourTime) + "."
-                } ?: "This phone has sent nothing to your server yet.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            val held = status.heldCount + status.heldLocalCorrectionCount
-            if (held > 0) InfoStrip(
-                (if (held == 1) "1 night stays" else "$held nights stay") + " on this phone, because Health Connect did not say which time zone " +
-                    (if (held == 1) "it was" else "they were") + " in.",
-            )
-        }
+        if (status.queuedCount > 0) DataRow("To send", status.queuedCount.toString())
+        val held = status.heldCount + status.heldLocalCorrectionCount
+        if (held > 0) InfoStrip(
+            (if (held == 1) "1 night stays" else "$held nights stay") + " on this phone, because Health Connect did not say which time zone " +
+                (if (held == 1) "it was" else "they were") + " in.",
+        )
         (error ?: status.lastError)?.let { InfoStrip(it) }
-        if (!connected || editing) {
-            Text(
-                "What you record here goes to your server, with the sleep already on this phone. Your forecast, tasks and medications come back.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            if (connected) InfoStrip(
-                "The new server gets the sleep Health Connect has. " + unsentWords(status.queuedCount, "are not passed on"),
-            )
-            DenseTextField(address, { address = it }, "Server address", placeholder = "https://zeitboard.example", imeAction = ImeAction.Next)
-            DenseTextField(secret, { secret = it }, "Enrollment secret", helper = "Made when you set up the server", imeAction = ImeAction.Next, secret = true)
-            DenseTextField(homeZone, { homeZone = it }, "Home time zone", helper = "For example America/New_York", imeAction = ImeAction.Done)
-            CertificateRow(
-                certificate = certificate,
-                error = certificateError,
-                enabled = !busy,
-                onChoose = { chooseCertificate.launch(arrayOf("*/*")) },
-                onRemove = { certificate = null; certificateChanged = true },
-            )
-            PrimaryButton(
-                text = if (busy) "Connecting…" else "Connect and sync",
-                onClick = { viewModel.enrollBackend(address, secret, homeZone, certificate) },
-                enabled = !busy && address.isNotBlank() && secret.isNotBlank() && homeZone.isNotBlank(),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if (connected) SecondaryButton("Cancel", { editing = false; secret = "" }, enabled = !busy)
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PrimaryButton("Sync now", viewModel::uploadNow, enabled = !busy && state.settings.dataMode == DataMode.HEALTH_CONNECT)
-                SecondaryButton("Change server", { editing = true }, enabled = !busy)
-            }
-            if (disconnecting) {
-                InfoStrip("The forecast, tasks and medications go from this phone, and it stops syncing. Your server keeps everything it has. " + unsentWords(status.queuedCount, "are lost"))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SecondaryButton("Disconnect", { viewModel.disableBackend(); disconnecting = false }, enabled = !busy)
-                    SecondaryButton("Stay connected", { disconnecting = false }, enabled = !busy)
-                }
-            } else SecondaryButton("Disconnect…", { disconnecting = true }, enabled = !busy)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrimaryButton("Sync now", viewModel::uploadNow, enabled = !busy && state.settings.dataMode == DataMode.HEALTH_CONNECT)
+            SecondaryButton("Connect to another", { viewModel.setUpAt(SetupStep.SCAN) }, enabled = !busy)
         }
+        if (disconnecting) {
+            InfoStrip("The forecast, tasks and medications go from this phone, and it stops syncing. Your computer keeps everything it has. " + unsentWords(status.queuedCount, "are lost"))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SecondaryButton("Disconnect", { viewModel.disableBackend(); disconnecting = false }, enabled = !busy)
+                SecondaryButton("Stay connected", { disconnecting = false }, enabled = !busy)
+            }
+        } else SecondaryButton("Disconnect…", { disconnecting = true }, enabled = !busy)
     }
 
     if (connected) {
@@ -1487,7 +1501,7 @@ private fun DataModeOption(
 }
 
 @Composable
-private fun DenseTextField(
+internal fun DenseTextField(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
@@ -1495,7 +1509,8 @@ private fun DenseTextField(
     helper: String? = null,
     placeholder: String = "",
     imeAction: ImeAction,
-    secret: Boolean = false,
+    /** A code or an address: letters that no dictionary should touch. */
+    code: Boolean = false,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
@@ -1519,15 +1534,14 @@ private fun DenseTextField(
             modifier = Modifier
                 .fillMaxWidth()
                 .semantics { contentDescription = label },
-            textStyle = MaterialTheme.typography.bodyMedium.copy(color = Ink),
+            textStyle = if (code) MaterialTheme.typography.bodyLarge.copy(color = Ink, fontFamily = FontFamily.Monospace) else MaterialTheme.typography.bodyMedium.copy(color = Ink),
             singleLine = true,
             interactionSource = interactionSource,
             keyboardOptions = KeyboardOptions(
                 imeAction = imeAction,
-                keyboardType = if (secret) KeyboardType.Password else KeyboardType.Text,
-                autoCorrectEnabled = !secret,
+                keyboardType = KeyboardType.Text,
+                autoCorrectEnabled = !code,
             ),
-            visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
             cursorBrush = SolidColor(SageDark),
             decorationBox = { innerTextField ->
                 Row(
@@ -1731,45 +1745,6 @@ private fun DurableLocalDataNotice(
                 )
             }
         }
-    }
-}
-
-/**
- * The server's own certificate, trusted beside the system's roots with
- * verification on (ADR-0055). The fingerprint is shown whole: it is how the
- * owner checks it against what the server prints.
- */
-@Composable
-private fun CertificateRow(
-    certificate: ServerCertificate?,
-    error: String?,
-    enabled: Boolean,
-    onChoose: () -> Unit,
-    onRemove: () -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Server certificate", style = MaterialTheme.typography.labelLarge)
-        if (certificate == null) {
-            Text(
-                "Only if your server made its own",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            SecondaryButton("Choose certificate", onChoose, enabled = enabled)
-        } else {
-            val until = DateTimeFormatter.ofPattern("MMM d, yyyy", LocalConfiguration.current.locales[0])
-                .withZone(ZoneId.systemDefault()).format(certificate.expiresAt)
-            Text("${certificate.subject}, until $until", style = MaterialTheme.typography.bodySmall)
-            // Two lines of sixteen bytes, so a line never breaks inside one.
-            val bytes = certificate.fingerprint.split(':')
-            Text("SHA-256 fingerprint", style = MaterialTheme.typography.labelSmall)
-            Text(
-                bytes.chunked(16).joinToString("\n") { it.joinToString(":") },
-                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                modifier = Modifier.semantics { contentDescription = "SHA-256 fingerprint ${certificate.fingerprint}" },
-            )
-            SecondaryButton("Remove", onRemove, enabled = enabled)
-        }
-        error?.let { InfoStrip(it) }
     }
 }
 

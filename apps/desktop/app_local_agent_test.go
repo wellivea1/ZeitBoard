@@ -16,6 +16,7 @@ import (
 	"non24.app/core/agentpolicy"
 	calendarcore "non24.app/core/calendar"
 	"non24.app/core/domain"
+	"non24.app/core/pairing"
 	storage "non24.app/core/storage/sqlite"
 	"non24.app/desktop/internal/localagent"
 )
@@ -303,7 +304,7 @@ func TestLocalAgentOverviewDoesNotWaitForBackendAndHonorsCancellation(t *testing
 		switch r.URL.Path {
 		case "/v1/devices":
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(registerDeviceResponse{
+			_ = json.NewEncoder(w).Encode(pairing.JoinResponse{
 				SchemaVersion: "v1", DeviceID: "device_desktop", Token: "local-only-token",
 			})
 		default:
@@ -412,7 +413,7 @@ func TestLocalAgentProposalSendsOnlyRedactedPlanningContext(t *testing.T) {
 		switch r.URL.Path {
 		case "/v1/devices":
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(registerDeviceResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "proposal-token"})
+			_ = json.NewEncoder(w).Encode(pairing.JoinResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "proposal-token"})
 		case "/v1/proposals":
 			proposalBody, _ = io.ReadAll(r.Body)
 			w.Header().Set("Content-Type", "application/json")

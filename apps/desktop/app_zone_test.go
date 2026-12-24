@@ -11,5 +11,6 @@ const defaultZoneID = "America/New_York"
 
 func TestMain(m *testing.M) {
 	systemZone = func() string { return defaultZoneID }
+	containOwnServer = true // The firewall is not asked about a test.
 	os.Exit(m.Run())
 }

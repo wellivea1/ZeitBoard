@@ -19,7 +19,8 @@ const routes = [
   "#/data-sources",
   "#/settings/display",
   "#/settings/reaching",
-  "#/settings/sync",
+  "#/settings/devices",
+  "#/settings/assistant",
   "#/settings/computer",
   "#/settings/data",
 ];

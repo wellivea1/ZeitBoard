@@ -22,11 +22,10 @@ import (
 	syncmodel "non24.app/server/internal/sync"
 )
 
-const enrollmentSecret = "enrollment-secret-123"
-
 type testHarness struct {
 	dir       string
 	st        *store.Store
+	host      *testHost
 	server    *httptest.Server
 	client    *http.Client
 	closeOnce stdsync.Once
@@ -39,10 +38,11 @@ func newTestHarness(t *testing.T, opts ...Option) *testHarness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := New(st, enrollmentSecret, opts...)
+	host := &testHost{}
+	srv := New(st, host, opts...)
 	srv.now = func() time.Time { return time.Date(2026, 3, 5, 12, 0, 0, 0, time.UTC) }
 	httpServer := httptest.NewTLSServer(srv.Handler())
-	h := &testHarness{dir: dir, st: st, server: httpServer, client: httpServer.Client()}
+	h := &testHarness{dir: dir, st: st, host: host, server: httpServer, client: httpServer.Client()}
 	t.Cleanup(h.Close)
 	return h
 }
@@ -229,28 +229,6 @@ func TestMalformedAndOversizedBatchesDoNotMutateLog(t *testing.T) {
 	}
 	if len(pullResp.Records) != 0 || pullResp.Cursor != 1 {
 		t.Fatalf("pull after rejected batches = %+v, want no new records and cursor 1", pullResp)
-	}
-}
-
-func TestDeviceListAndRevokeRejectsRevokedToken(t *testing.T) {
-	h := newTestHarness(t)
-	first := h.registerDeviceFull(t, "desktop")
-	second := h.registerDeviceFull(t, "phone")
-
-	status, body := h.request(t, http.MethodGet, "/v1/devices", first.Token, "")
-	if status != http.StatusOK {
-		t.Fatalf("list status = %d body = %s", status, body)
-	}
-	if !bytes.Contains(body, []byte(first.DeviceID)) || !bytes.Contains(body, []byte(second.DeviceID)) {
-		t.Fatalf("device list missing registered devices: %s", body)
-	}
-	status, body = h.request(t, http.MethodPost, "/v1/devices/"+second.DeviceID+"/revoke", first.Token, "")
-	if status != http.StatusOK {
-		t.Fatalf("revoke status = %d body = %s", status, body)
-	}
-	status, _ = h.request(t, http.MethodGet, "/v1/status", second.Token, "")
-	if status != http.StatusUnauthorized {
-		t.Fatalf("revoked token status = %d, want %d", status, http.StatusUnauthorized)
 	}
 }
 
@@ -918,36 +896,6 @@ func TestProjectionEndpointsRequireAuthAndRejectRevokedTokens(t *testing.T) {
 	if status != http.StatusUnauthorized {
 		t.Fatalf("revoked rhythm status = %d, want %d", status, http.StatusUnauthorized)
 	}
-}
-
-func (h *testHarness) registerDevice(t *testing.T, label string) string {
-	t.Helper()
-	return h.registerDeviceFull(t, label).Token
-}
-
-type registeredDevice struct {
-	DeviceID string
-	Token    string
-}
-
-func (h *testHarness) registerDeviceFull(t *testing.T, label string) registeredDevice {
-	t.Helper()
-	body := fmt.Sprintf(`{"enrollmentSecret":%q,"label":%q}`, enrollmentSecret, label)
-	status, data := h.request(t, http.MethodPost, "/v1/devices", "", body)
-	if status != http.StatusCreated {
-		t.Fatalf("register status = %d body = %s", status, data)
-	}
-	var resp struct {
-		DeviceID string `json:"deviceId"`
-		Token    string `json:"token"`
-	}
-	if err := json.Unmarshal(data, &resp); err != nil {
-		t.Fatal(err)
-	}
-	if resp.DeviceID == "" || resp.Token == "" {
-		t.Fatalf("register response missing credentials: %+v", resp)
-	}
-	return registeredDevice{DeviceID: resp.DeviceID, Token: resp.Token}
 }
 
 func (h *testHarness) request(t *testing.T, method, path, token, body string) (int, []byte) {

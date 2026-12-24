@@ -23,7 +23,7 @@ func TestEffectiveSleepSessionsAppliesSupersedingCorrections(t *testing.T) {
 	}
 	defer st.Close()
 
-	if err := st.RegisterDevice(ctx, "dev_test", "desktop", auth.HashToken("token"), time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)); err != nil {
+	if err := st.AddDevice(ctx, store.NewDevice{ID: "dev_test", Label: "desktop", TokenHash: auth.HashToken("token")}, time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatal(err)
 	}
 	originalStart := time.Date(2026, 3, 1, 4, 0, 0, 0, time.UTC)
@@ -71,7 +71,7 @@ func TestEffectiveSleepSessionsMatchesSharedZoneClassificationAndSuppressionSema
 		t.Fatal(err)
 	}
 	defer st.Close()
-	if err := st.RegisterDevice(ctx, "dev_parity", "desktop", auth.HashToken("token"), time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)); err != nil {
+	if err := st.AddDevice(ctx, store.NewDevice{ID: "dev_parity", Label: "desktop", TokenHash: auth.HashToken("token")}, time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatal(err)
 	}
 	start := time.Date(2026, 3, 1, 5, 0, 0, 0, time.UTC)

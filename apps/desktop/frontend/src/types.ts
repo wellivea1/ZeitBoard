@@ -5,5 +5,5 @@ export type ScreenId = "home" | "plan" | "rhythm" | "log" | "sharing" | "data-so
 
 export type PlanTab = "tasks" | "week" | "ahead";
 export type LogTab = "sleep" | "medications" | "context";
-export type SettingsTab = "display" | "reaching" | "sync" | "computer" | "data";
+export type SettingsTab = "display" | "reaching" | "devices" | "assistant" | "computer" | "data";
 export type RhythmTab = "actogram" | "drift" | "sources";

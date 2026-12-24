@@ -32,7 +32,7 @@ describe("HomeSetupGuide", () => {
         .getAllByRole("link")
         .map((link) => [link.textContent, link.getAttribute("href")]),
     ).toEqual([
-      ["Nights from your phone", "#/settings/sync"],
+      ["Nights from your phone", "#/settings/devices"],
       ["Your calendar", "#/data-sources"],
       ["Start with Windows", "#/settings/computer"],
     ]);

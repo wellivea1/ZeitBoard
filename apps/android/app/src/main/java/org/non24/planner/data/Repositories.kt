@@ -41,6 +41,9 @@ interface HealthConnectRepository : SleepRepository {
     val availability: StateFlow<HealthConnectAvailability>
     val permissionState: StateFlow<HealthPermissionState>
     val requiredPermissions: Set<String>
+
+    /** What the setup asks for at once: sleep, and where this phone has them, past data and reading while closed. */
+    val wantedPermissions: Set<String> get() = requiredPermissions
     val lastRefreshError: StateFlow<String?>
 
     /** What the newest check of Health Connect found, for the source report (ADR-0054). */

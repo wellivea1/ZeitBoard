@@ -91,11 +91,15 @@ func connectionDTO(response chatGPTStatusResponse) AssistantConnectionDTO {
 }
 
 // GetAssistantConnection reads where the sign-in stands. It makes no call to
-// OpenAI, and none at all while sync is off.
+// OpenAI, and none at all while nothing needed a server yet: ZeitBoard's own
+// offers the sign-in, and starts when it is taken up.
 func (a *App) GetAssistantConnection() (AssistantConnectionDTO, error) {
 	cfg, token, err := a.requireBackendSync()
 	if errors.Is(err, errBackendSyncOff) {
-		return AssistantConnectionDTO{Message: "Connect your server above to set up the assistant."}, nil
+		if a.appOnly(cfg) {
+			return AssistantConnectionDTO{Message: errAppOnly.Error()}, nil
+		}
+		return AssistantConnectionDTO{Reachable: true, Offered: true, State: "disconnected"}, nil
 	}
 	if err != nil {
 		return AssistantConnectionDTO{Message: serverErrorWords(err)}, nil
@@ -118,6 +122,9 @@ func (a *App) GetAssistantConnection() (AssistantConnectionDTO, error) {
 // the server's sign-in in the browser, waits for the browser to come back, and
 // passes the answer to the server.
 func (a *App) ConnectChatGPT() (AssistantConnectionDTO, error) {
+	if err := a.ensureServer(); err != nil {
+		return AssistantConnectionDTO{}, errors.New(serverErrorWords(err))
+	}
 	client, err := a.chatGPTClient()
 	if err != nil {
 		return AssistantConnectionDTO{}, err
@@ -259,7 +266,7 @@ func (a *App) chatGPTChange(method, path string, payload any) (AssistantConnecti
 func (a *App) chatGPTClient() (desktopBackendClient, error) {
 	cfg, token, err := a.requireBackendSync()
 	if err != nil {
-		return desktopBackendClient{}, errors.New("Connect your server under Settings › Sync first.")
+		return desktopBackendClient{}, errors.New(serverErrorWords(err))
 	}
 	return a.newDesktopBackendClient(cfg, token).patient(chatGPTServerTimeout), nil
 }
@@ -305,7 +312,7 @@ var chatGPTProblems = map[string]string{
 	"busy":              "ChatGPT is not answering right now. Try again in a few minutes.",
 	"sign_in_ended":     "ChatGPT did not accept the sign-in. Sign in again.",
 	"plan_not_shared":   "ChatGPT did not share your plan with ZeitBoard, so it was not connected. Sign in again and allow ZeitBoard to use your plan.",
-	"not_eligible":      "This ChatGPT account cannot share its plan with apps. It needs Plus or Pro.",
+	"not_eligible":      "This ChatGPT account has no plan the assistant can use. Go, Plus, Pro and Business have one.",
 	"not_enabled":       "OpenAI has not turned on plan usage for this sign-in. Your server can use an API key instead.",
 	"model_unavailable": "Your plan does not offer that model. Choose another.",
 	"account_mismatch":  "That is a different ChatGPT account from the one the assistant used. Sign in to that one, or disconnect first to switch.",

@@ -30,9 +30,10 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.non24.planner.AppDependencies
 import org.non24.planner.data.DurableLocalDataState
-import org.non24.planner.data.ServerCertificate
+import org.non24.planner.data.HealthConnectPermissions
+import org.non24.planner.data.PairingException
+import org.non24.planner.data.PairingLink
 import org.non24.planner.data.safeSyncError
-import org.non24.planner.data.normalizeSyncUrl
 import org.non24.planner.data.SleepRepository
 import org.non24.planner.data.SleepReview
 import org.non24.planner.data.SharedChoices
@@ -68,6 +69,8 @@ data class AppUiState(
     val healthAvailability: HealthConnectAvailability = HealthConnectAvailability.UNAVAILABLE,
     val healthPermissionState: HealthPermissionState = HealthPermissionState.UNKNOWN,
     val healthRefreshError: String? = null,
+    /** What Android will be asked for: sleep, and what else this phone's Health Connect has. */
+    val healthWanted: Set<String> = emptySet(),
     val localDataState: DurableLocalDataState = DurableLocalDataState.Loading,
     val correctionReviews: List<SleepCorrectionReview> = emptyList(),
 ) {
@@ -99,7 +102,10 @@ sealed interface MedicationSaveState {
     data class Failed(val requestId: Long, val message: String) : MedicationSaveState
 }
 
-private const val NOT_SAVED = "That could not be saved. Connect this phone to your server in Settings first."
+private const val NOT_SAVED = "That could not be saved. Connect this phone to your computer in Settings first."
+
+/** Where setting the phone up stands (ADR-0090). Every step can be left, and taken later from Settings. */
+enum class SetupStep { WELCOME, SCAN, CODE, SLEEP, NIGHTS, NO_NIGHTS }
 
 class AppViewModel(
     private val container: AppDependencies,
@@ -131,8 +137,12 @@ class AppViewModel(
     val syncBusy = mutableSyncBusy.asStateFlow()
     private val mutableSyncError = MutableStateFlow<String?>(null)
     val syncError = mutableSyncError.asStateFlow()
-    private val mutableEnrollmentRevision = MutableStateFlow(0L)
-    val enrollmentRevision = mutableEnrollmentRevision.asStateFlow()
+    private val mutableSetup = MutableStateFlow(
+        SetupStep.WELCOME.takeUnless { container.settingsRepository.settings.value.setUp },
+    )
+
+    /** The step of the setup being shown, or nothing once there is none to show. */
+    val setup: StateFlow<SetupStep?> = mutableSetup.asStateFlow()
     private var foregroundJob: Job? = null
 
     fun onForeground() {
@@ -164,7 +174,7 @@ class AppViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                mutableSyncError.value = safeSyncError(error)
+                mutableSyncError.value = safeSyncError(error, syncStatus.value.serverName)
             } finally {
                 mutableSyncBusy.value = false
                 syncGuard.set(false)
@@ -172,30 +182,77 @@ class AppViewModel(
         }
     }
 
-    fun enrollBackend(address: String, secret: String, homeZone: String, certificate: ServerCertificate? = null) {
-        try {
-            normalizeSyncUrl(address)
-            ZoneId.of(homeZone.trim())
-            require(secret.isNotBlank())
-        } catch (_: Exception) {
-            mutableSyncError.value = "Fill in all three: your server's address, starting with https://, its enrollment secret, and your home time zone, such as America/New_York."
-            return
-        }
-        syncOperation {
-            container.backendSyncRepository.enroll(address, secret, homeZone, "ZeitBoard Android", certificate?.pem).getOrThrow()
-            container.settingsRepository.update { it.copy(dataMode = DataMode.HEALTH_CONNECT) }
-            mutableEnrollmentRevision.value += 1
-            mutableMessage.value = "Connected to your server."
-            container.evidenceSync.refreshForeground()
+    fun setUpAt(step: SetupStep) {
+        mutableSyncError.value = null
+        mutableSetup.value = step
+    }
+
+    /** Back from a step: to the one before it, or to the app when it is already set up. */
+    fun setUpBack() {
+        mutableSyncError.value = null
+        mutableSetup.value = when {
+            mutableSetup.value == SetupStep.CODE -> SetupStep.SCAN
+            container.settingsRepository.settings.value.setUp -> null
+            mutableSetup.value == SetupStep.SCAN -> SetupStep.WELCOME
+            else -> mutableSetup.value
         }
     }
+
+    /** Ends the setup, wherever it stands. */
+    fun setUpDone() {
+        mutableSyncError.value = null
+        viewModelScope.launch {
+            container.settingsRepository.update { it.copy(setUp = true) }
+            mutableSetup.value = null
+        }
+    }
+
+    /** Keeps nights and doses on this phone, with no forecast. */
+    fun useWithoutComputer() {
+        viewModelScope.launch {
+            container.settingsRepository.update { it.copy(dataMode = DataMode.HEALTH_CONNECT) }
+            setUpAt(SetupStep.SLEEP)
+        }
+    }
+
+    fun lookAround() {
+        viewModelScope.launch {
+            container.settingsRepository.update { it.copy(dataMode = DataMode.FIXTURE) }
+            setUpDone()
+        }
+    }
+
+    /** A QR Code the camera saw, or a code someone typed, with an address for a server on another network. */
+    fun connect(code: String, address: String = "") = syncOperation {
+        val link = PairingLink.parse(code)
+        container.backendSyncRepository.connect(link, container.phoneName, address).getOrThrow()
+        container.settingsRepository.update { it.copy(dataMode = DataMode.HEALTH_CONNECT) }
+        container.healthConnectRepository.refreshPermissionState()
+        if (container.healthConnectRepository.permissionState.value == HealthPermissionState.GRANTED) {
+            readNights()
+        } else {
+            mutableSetup.value = SetupStep.SLEEP
+        }
+        container.evidenceSync.reconcileSchedule()
+    }
+
+    /** Reads what Health Connect holds and says how it went, sending it on where there is a computer. */
+    private suspend fun readNights() {
+        container.evidenceSync.refreshForeground()
+        val found = container.healthConnectRepository.sourceEpisodes.value.isNotEmpty()
+        mutableSetup.value = if (found) SetupStep.NIGHTS else SetupStep.NO_NIGHTS
+        // The computer then has them, and its forecast is here with the next answer.
+        if (container.backendSyncRepository.isConfigured()) container.backendSyncRepository.synchronize()
+    }
+
+    fun lookForNightsAgain() = syncOperation { readNights() }
 
     fun disableBackend() = syncOperation {
         container.backgroundScheduler.cancelAll()
         container.backendSyncRepository.disable()
         container.settingsRepository.update { it.copy(backgroundSyncEnabled = false, timeRequestNotices = false) }
         container.timeRequestNotifier.reset()
-        mutableMessage.value = "Disconnected. Your server keeps everything it has."
+        mutableMessage.value = "Disconnected. Your computer keeps everything it has."
     }
 
     fun setBackgroundSyncEnabled(enabled: Boolean) = syncOperation {
@@ -306,6 +363,7 @@ class AppViewModel(
             healthAvailability = health.availability,
             healthPermissionState = health.permissionState,
             healthRefreshError = health.refreshError,
+            healthWanted = container.healthConnectRepository.wantedPermissions,
             localDataState = localDataState,
             correctionReviews = correctionReviews,
         )
@@ -392,7 +450,7 @@ class AppViewModel(
      * then asks for an upload. It is saved on the phone first, so an upload
      * that cannot run yet loses nothing.
      */
-    fun reportStatus(status: String, minutes: Int = 0) = saveThenSend(statusGuard, "Your status could not be saved. Connect this phone to your server in Settings first.") {
+    fun reportStatus(status: String, minutes: Int = 0) = saveThenSend(statusGuard, "Your status could not be saved. Connect this phone to your computer in Settings first.") {
         // What stands says for itself whether links may show it, on whichever
         // device that was chosen; otherwise it is the owner's usual choice.
         val standing = companion.value.reportedStatus?.takeIf { it.standsAt(Instant.now()) }
@@ -496,17 +554,22 @@ class AppViewModel(
 
     fun onHealthPermissionResult(grantedPermissions: Set<String>) {
         syncOperation {
+            val reads = grantedPermissions.containsAll(container.healthConnectRepository.requiredPermissions)
             container.healthConnectRepository.onPermissionResult(grantedPermissions)
-            if (grantedPermissions.containsAll(container.healthConnectRepository.requiredPermissions)) {
-                container.evidenceSync.refreshForeground()
+            // Allowing it to read while closed is asking for it.
+            if (HealthConnectPermissions.READ_BACKGROUND in grantedPermissions && container.backendSyncRepository.isConfigured()) {
+                container.settingsRepository.update { it.copy(backgroundSyncEnabled = true) }
             }
-            mutableMessage.value = if (
-                grantedPermissions.containsAll(container.healthConnectRepository.requiredPermissions)
-            ) {
-                "ZeitBoard can now read your sleep."
-            } else {
-                "Not allowed, so no sleep was read."
+            when {
+                mutableSetup.value != null && reads -> readNights()
+                mutableSetup.value != null -> throw PairingException("Android was told No, so no sleep was read. Open Health Connect again, and allow Sleep.")
+                reads -> {
+                    container.evidenceSync.refreshForeground()
+                    mutableMessage.value = "ZeitBoard can now read your sleep."
+                }
+                else -> mutableMessage.value = "Not allowed, so no sleep was read."
             }
+            container.evidenceSync.reconcileSchedule()
         }
     }
 
@@ -569,7 +632,7 @@ class AppViewModel(
         if (!end.isAfter(start)) { mutableMessage.value = "Waking has to come after falling asleep."; return }
         syncOperation {
             container.backendSyncRepository.saveSleepReview(review, start, end, classification, excluded).getOrThrow()
-            mutableMessage.value = "Saved. It goes to your server with the next sync."
+            mutableMessage.value = "Saved. It goes to your computer with the next sync."
             container.evidenceSync.refreshForeground()
         }
     }

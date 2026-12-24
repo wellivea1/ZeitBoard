@@ -19,9 +19,9 @@ import { levelName, reasoningOptions } from "../../data/assistantReasoning";
 import { useLoaded } from "../../state/useLoaded";
 import { SettingRow, SettingsGroup, SettingSwitch } from "./SettingRow";
 
-// The assistant on the owner's ChatGPT plan (ADR-0066), in Settings › Sync
-// because the assistant runs on the server. Signing in opens ChatGPT in the
-// browser; these rows only ever learn where the sign-in stands.
+// Settings › Assistant: the assistant on the owner's ChatGPT plan (ADR-0066).
+// Signing in opens ChatGPT in the browser; these rows only ever learn where the
+// sign-in stands.
 
 const unreadable: AssistantConnection = {
   reachable: false,
@@ -189,7 +189,7 @@ function Plan({
         about={
           ended
             ? `The sign-in to ${connection.email ?? "ChatGPT"} has ended. Sign in again to keep using the assistant.`
-            : "Use your ChatGPT Plus or Pro plan for the assistant, with no API key."
+            : "Works with ChatGPT Go, Plus, Pro and Business. No API key is needed."
         }
       >
         <span className="row-words">

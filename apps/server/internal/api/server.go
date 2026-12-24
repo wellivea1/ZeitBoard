@@ -11,12 +11,12 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"non24.app/core/domain"
 	"non24.app/core/recompute"
 	"non24.app/server/internal/assistant"
-	"non24.app/server/internal/auth"
 	"non24.app/server/internal/chatgpt"
 	"non24.app/server/internal/projection"
 	"non24.app/server/internal/provider"
@@ -25,21 +25,18 @@ import (
 	syncmodel "non24.app/server/internal/sync"
 )
 
-const (
-	maxDeviceBodyBytes    = 16 * 1024
-	proposalCursorVersion = byte(2)
-)
+const proposalCursorVersion = byte(2)
 
 type Server struct {
-	store            *store.Store
-	enrollmentSecret string
-	assistant        *assistant.Service
-	chatgpt          *chatgpt.Account
-	portal           *portalAdmin
-	now              func() time.Time
+	store     *store.Store
+	host      Host
+	wrong     wrongTries
+	seen      sync.Map // device id to when its last request was kept
+	assistant *assistant.Service
+	chatgpt   *chatgpt.Account
+	portal    *portalAdmin
+	now       func() time.Time
 }
-
-type deviceContextKey struct{}
 
 type Option func(*Server)
 
@@ -58,11 +55,11 @@ func WithChatGPT(account *chatgpt.Account) Option {
 	}
 }
 
-func New(st *store.Store, enrollmentSecret string, opts ...Option) *Server {
+func New(st *store.Store, host Host, opts ...Option) *Server {
 	server := &Server{
-		store:            st,
-		enrollmentSecret: enrollmentSecret,
-		now:              func() time.Time { return time.Now().UTC() },
+		store: st,
+		host:  host,
+		now:   func() time.Time { return time.Now().UTC() },
 	}
 	server.assistant = assistant.New(provider.DisabledClient{}, st)
 	for _, opt := range opts {
@@ -74,8 +71,12 @@ func New(st *store.Store, enrollmentSecret string, opts ...Option) *Server {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.handleHealth)
-	mux.HandleFunc("POST /v1/devices", s.handleDevices)
+	mux.HandleFunc("POST /v1/devices", s.handleJoin)
+	mux.Handle("POST /v1/pairings", s.requireDevice(http.HandlerFunc(s.handleOpenPairing)))
+	mux.Handle("GET /v1/pairings/{id}", s.requireDevice(http.HandlerFunc(s.handlePairing)))
+	mux.Handle("DELETE /v1/pairings/{id}", s.requireDevice(http.HandlerFunc(s.handleClosePairing)))
 	mux.Handle("GET /v1/devices", s.requireDevice(http.HandlerFunc(s.handleListDevices)))
+	mux.Handle("PUT /v1/devices/{id}", s.requireDevice(http.HandlerFunc(s.handleRenameDevice)))
 	mux.Handle("POST /v1/devices/{id}/revoke", s.requireDevice(http.HandlerFunc(s.handleRevokeDevice)))
 	mux.Handle("GET /v1/status", s.requireDevice(http.HandlerFunc(s.handleStatus)))
 	mux.Handle("POST /v1/assistant/message", s.requireDevice(http.HandlerFunc(s.handleAssistantMessage)))
@@ -120,38 +121,10 @@ func (s *Server) Handler() http.Handler {
 	return mux
 }
 
-func (s *Server) handleListDevices(w http.ResponseWriter, r *http.Request) {
-	devices, err := s.store.ListDevices(r.Context())
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "device list failed")
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"schema_version": syncmodel.SchemaVersion,
-		"devices":        devices,
-	})
-}
-
-func (s *Server) handleRevokeDevice(w http.ResponseWriter, r *http.Request) {
-	id := strings.TrimSpace(r.PathValue("id"))
-	if id == "" {
-		writeError(w, http.StatusBadRequest, "device id is required")
-		return
-	}
-	if err := s.store.RevokeDevice(r.Context(), id, s.now()); err != nil {
-		if errors.Is(err, store.ErrDeviceNotFound) {
-			writeError(w, http.StatusNotFound, "device not found")
-			return
-		}
-		writeError(w, http.StatusInternalServerError, "device revoke failed")
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]string{"schema_version": syncmodel.SchemaVersion, "status": "revoked"})
-}
-
 func (s *Server) handleStatus(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"schema_version": syncmodel.SchemaVersion,
+		"server":         s.host.Self(),
 		"assistant":      s.assistant.Status(),
 	})
 }
@@ -444,69 +417,6 @@ func (s *Server) projectionService() projection.Service {
 	return projection.Service{Now: s.now}
 }
 
-type registerDeviceRequest struct {
-	EnrollmentSecret string `json:"enrollmentSecret"`
-	Label            string `json:"label"`
-}
-
-type registerDeviceResponse struct {
-	SchemaVersion string `json:"schema_version"`
-	DeviceID      string `json:"deviceId"`
-	Token         string `json:"token"`
-}
-
-func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
-	var req registerDeviceRequest
-	if err := decodeBody(w, r, maxDeviceBodyBytes, &req); err != nil {
-		writeDecodeError(w, err)
-		return
-	}
-	if !auth.SecretMatches(req.EnrollmentSecret, s.enrollmentSecret) {
-		writeError(w, http.StatusForbidden, "invalid enrollment secret")
-		return
-	}
-	if len(req.Label) > 80 {
-		writeError(w, http.StatusBadRequest, "device label is too long")
-		return
-	}
-	deviceID, err := auth.NewDeviceID()
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "device registration failed")
-		return
-	}
-	token, err := auth.NewToken()
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "device registration failed")
-		return
-	}
-	if err := s.store.RegisterDevice(r.Context(), deviceID, req.Label, auth.HashToken(token), s.now()); err != nil {
-		writeError(w, http.StatusInternalServerError, "device registration failed")
-		return
-	}
-	writeJSON(w, http.StatusCreated, registerDeviceResponse{
-		SchemaVersion: syncmodel.SchemaVersion,
-		DeviceID:      deviceID,
-		Token:         token,
-	})
-}
-
-func (s *Server) requireDevice(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		token, ok := auth.BearerToken(r.Header.Get("Authorization"))
-		if !ok {
-			writeError(w, http.StatusUnauthorized, "authentication required")
-			return
-		}
-		device, err := s.store.FindDeviceByTokenHash(r.Context(), auth.HashToken(token))
-		if err != nil {
-			writeError(w, http.StatusUnauthorized, "authentication required")
-			return
-		}
-		ctx := context.WithValue(r.Context(), deviceContextKey{}, device)
-		next.ServeHTTP(w, r.WithContext(ctx))
-	})
-}
-
 func (s *Server) handlePush(w http.ResponseWriter, r *http.Request) {
 	device := deviceFromContext(r.Context())
 	var req syncmodel.PushRequest
@@ -602,11 +512,6 @@ func (s *Server) handlePull(w http.ResponseWriter, r *http.Request) {
 		Cursor:        cursor,
 		Records:       records,
 	})
-}
-
-func deviceFromContext(ctx context.Context) store.Device {
-	device, _ := ctx.Value(deviceContextKey{}).(store.Device)
-	return device
 }
 
 func decodeBody(w http.ResponseWriter, r *http.Request, maxBytes int64, target any) error {

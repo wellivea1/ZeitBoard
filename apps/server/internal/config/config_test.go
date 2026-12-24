@@ -2,13 +2,15 @@ package config
 
 import (
 	"bytes"
+	"crypto/x509"
 	"encoding/base64"
-	"encoding/pem"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"non24.app/core/platform/privatefile"
 )
 
 func TestLoadResolvesFilePathsRelativeToConfig(t *testing.T) {
@@ -20,7 +22,6 @@ func TestLoadResolvesFilePathsRelativeToConfig(t *testing.T) {
 	}
 	dataKey := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32))
 	writeConfigTestFile(t, filepath.Join(secretsDir, "data-key.txt"), dataKey)
-	writeConfigTestFile(t, filepath.Join(secretsDir, "enrollment.txt"), "enrollment-secret-123")
 	writeConfigTestFile(t, filepath.Join(secretsDir, "provider.txt"), "provider-secret")
 
 	configPath := filepath.Join(dir, "config.json")
@@ -30,7 +31,6 @@ func TestLoadResolvesFilePathsRelativeToConfig(t *testing.T) {
   "tlsKeyPath": "tls/server.key",
   "dataDir": "state",
   "dataKeyFile": "secrets/data-key.txt",
-  "enrollmentSecretFile": "secrets/enrollment.txt",
   "assistant": {
     "provider": "disabled",
     "model": "",
@@ -48,7 +48,6 @@ func TestLoadResolvesFilePathsRelativeToConfig(t *testing.T) {
 		"TLSKeyPath":           cfg.TLSKeyPath,
 		"DataDir":              cfg.DataDir,
 		"DataKeyFile":          cfg.DataKeyFile,
-		"EnrollmentSecretFile": cfg.EnrollmentSecretFile,
 		"Assistant.APIKeyFile": cfg.Assistant.APIKeyFile,
 	}
 	wants := map[string]string{
@@ -56,7 +55,6 @@ func TestLoadResolvesFilePathsRelativeToConfig(t *testing.T) {
 		"TLSKeyPath":           filepath.Join(dir, "tls", "server.key"),
 		"DataDir":              filepath.Join(dir, "state"),
 		"DataKeyFile":          filepath.Join(dir, "secrets", "data-key.txt"),
-		"EnrollmentSecretFile": filepath.Join(dir, "secrets", "enrollment.txt"),
 		"Assistant.APIKeyFile": filepath.Join(dir, "secrets", "provider.txt"),
 	}
 	for name, got := range checks {
@@ -80,8 +78,7 @@ func clearConfigEnvironment(t *testing.T) {
 	t.Helper()
 	for _, name := range []string{
 		EnvConfig, EnvListenAddress, EnvTLSCert, EnvTLSKey, EnvDataDir,
-		EnvDataKey, EnvDataKeyFile, EnvEnrollmentSecret,
-		EnvEnrollmentSecretFile, EnvLLMProvider, EnvLLMModel,
+		EnvDataKey, EnvDataKeyFile, EnvPublicAddress, EnvLLMProvider, EnvLLMModel,
 		EnvLLMAPIKey, EnvLLMAPIKeyFile, EnvLLMEndpoint,
 	} {
 		t.Setenv(name, "")
@@ -95,48 +92,34 @@ func writeConfigTestFile(t *testing.T, path, content string) {
 	}
 }
 
-// The daemon keeps the certificate it makes for localhost, so a client that
-// trusts the file keeps trusting the daemon across restarts (ADR-0055).
-func TestTheLocalhostCertificateIsKeptAndRenewedBeforeItExpires(t *testing.T) {
-	dir := t.TempDir()
-	cfg := Config{DataDir: dir}
-	now := time.Date(2026, 10, 11, 12, 0, 0, 0, time.UTC)
-	first, err := keptLocalhostCertificate(cfg.LocalhostCertificatePath(), cfg.localhostKeyPath(), now)
-	if err != nil {
+// The devices that joined know the server's own certificate again, so it stays
+// the same however often the server starts, and a damaged one is replaced.
+func TestTheServersOwnCertificateIsKept(t *testing.T) {
+	cfg := Config{DataDir: t.TempDir()}
+	leaf := func() *x509.Certificate {
+		t.Helper()
+		config, err := cfg.TLSConfig()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return config.Certificates[0].Leaf
+	}
+	first := leaf()
+	if first.NotAfter.Before(time.Now().AddDate(99, 0, 0)) || len(first.DNSNames)+len(first.IPAddresses) != 0 {
+		t.Fatalf("the certificate ends %v and names %v %v", first.NotAfter, first.DNSNames, first.IPAddresses)
+	}
+	if !leaf().Equal(first) {
+		t.Fatal("starting again made another certificate")
+	}
+	for _, path := range []string{cfg.OwnCertificatePath(), cfg.ownKeyPath()} {
+		if access, err := privatefile.Describe(path); err != nil || !access.OwnerOnly {
+			t.Fatalf("%s is open to others: %+v, %v", filepath.Base(path), access, err)
+		}
+	}
+	if err := os.WriteFile(cfg.OwnCertificatePath(), []byte("damaged"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := first.Leaf.VerifyHostname("localhost"); err != nil {
-		t.Fatalf("the kept certificate is not for localhost: %v", err)
-	}
-	// Reused while it is good for more than a month.
-	again, err := keptLocalhostCertificate(cfg.LocalhostCertificatePath(), cfg.localhostKeyPath(), now.Add(300*24*time.Hour))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !again.Leaf.Equal(first.Leaf) {
-		t.Fatal("a valid kept certificate was replaced")
-	}
-	// Replaced within a month of its end, and the new one is kept.
-	renewed, err := keptLocalhostCertificate(cfg.LocalhostCertificatePath(), cfg.localhostKeyPath(), now.Add(340*24*time.Hour))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if renewed.Leaf.Equal(first.Leaf) {
-		t.Fatal("a certificate a month from its end was kept")
-	}
-	kept, err := os.ReadFile(cfg.LocalhostCertificatePath())
-	if err != nil {
-		t.Fatal(err)
-	}
-	block, _ := pem.Decode(kept)
-	if block == nil || !bytes.Equal(block.Bytes, renewed.Leaf.Raw) {
-		t.Fatal("the file does not hold the certificate in use")
-	}
-	// A damaged file is replaced rather than served.
-	if err := os.WriteFile(cfg.LocalhostCertificatePath(), []byte("damaged"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := keptLocalhostCertificate(cfg.LocalhostCertificatePath(), cfg.localhostKeyPath(), now); err != nil {
-		t.Fatalf("a damaged certificate was not replaced: %v", err)
+	if replaced := leaf(); replaced.Equal(first) || !leaf().Equal(replaced) {
+		t.Fatal("a damaged certificate was not replaced for good")
 	}
 }

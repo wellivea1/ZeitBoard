@@ -1,6 +1,6 @@
 # ADR 0055: Clients trust the owner's server by its certificate
 
-- Status: accepted
+- Status: superseded by [ADR-0090](0090-devices-join-with-a-code-used-once.md) on 2026-12-23
 - Date: 2026-10-11
 - Implements the roadmap's small debt "prefer a CA-cert path over localhost skip-verify for the
   MCP client". Builds on [ADR-0009](0009-backend-sync-design.md) and

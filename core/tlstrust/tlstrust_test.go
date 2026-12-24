@@ -4,14 +4,11 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
-	"encoding/pem"
-	"fmt"
+	"errors"
 	"math/big"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -19,125 +16,75 @@ import (
 	"time"
 )
 
-// newServer serves over a self-signed certificate of its own: every
-// httptest server shares one built-in certificate, which would let any of
-// them pass for another.
-func newServer(t *testing.T, handler http.Handler) *httptest.Server {
+// newServer serves over a certificate of its own. Every httptest server shares
+// one built-in certificate, which would let any of them pass for another. This
+// one names no address and has run out, as a home server's may.
+func newServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
 	template := x509.Certificate{
-		SerialNumber: big.NewInt(time.Now().UnixNano()),
-		Subject:      pkix.Name{CommonName: "synthetic owner server"},
-		NotBefore:    time.Now().Add(-time.Hour),
-		NotAfter:     time.Now().Add(time.Hour),
-		KeyUsage:     x509.KeyUsageDigitalSignature,
-		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-		IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
+		SerialNumber: big.NewInt(time.Now().UnixNano()), Subject: pkix.Name{CommonName: "synthetic server"},
+		NotBefore: time.Now().Add(-2 * time.Hour), NotAfter: time.Now().Add(-time.Hour),
 	}
 	der, err := x509.CreateCertificate(rand.Reader, &template, &template, &key.PublicKey, key)
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewUnstartedServer(handler)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
 	server.TLS = &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}
 	server.StartTLS()
 	t.Cleanup(server.Close)
 	return server
 }
 
-func certificatePEM(server *httptest.Server) string {
-	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}))
-}
-
-func get(t *testing.T, server *httptest.Server, trusted string) error {
+func get(t *testing.T, server *httptest.Server, kept string) error {
 	t.Helper()
-	config, err := Config(trusted)
+	config, err := Config(kept)
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: config}}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: config}, Timeout: 10 * time.Second}
 	defer client.CloseIdleConnections()
 	response, err := client.Get(server.URL)
-	if err == nil {
-		response.Body.Close()
-	}
-	return err
-}
-
-func TestTheOwnersCertificateIsTrustedAndNothingElseIs(t *testing.T) {
-	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
-	owners := newServer(t, ok)
-	another := newServer(t, ok)
-
-	// The system's roots alone do not know a self-signed server.
-	if err := get(t, owners, ""); err == nil {
-		t.Fatal("a self-signed server was trusted without its certificate")
-	}
-	if err := get(t, owners, certificatePEM(owners)); err != nil {
-		t.Fatalf("the owner's certificate was not trusted: %v", err)
-	}
-	// Trusting one server's certificate trusts no other.
-	if err := get(t, another, certificatePEM(owners)); err == nil {
-		t.Fatal("another server was trusted on the owner's certificate")
-	}
-}
-
-func TestOnlyCertificatesAreAccepted(t *testing.T) {
-	server := httptest.NewTLSServer(http.NotFoundHandler())
-	defer server.Close()
-	good := certificatePEM(server)
-	if certificates, err := Certificates([]byte(good)); err != nil || len(certificates) != 1 {
-		t.Fatalf("a certificate was refused: %v", err)
-	}
-	key := string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: []byte("synthetic")}))
-	for name, bad := range map[string]string{
-		"empty":                 "",
-		"not PEM":               "not a certificate",
-		"a private key":         good + key,
-		"text after the chain":  good + "trailing words",
-		"an unreadable payload": string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte("synthetic")})),
-		"far too large":         strings.Repeat(good, 40),
-	} {
-		t.Run(name, func(t *testing.T) {
-			if _, err := Certificates([]byte(bad)); err == nil {
-				t.Fatal("something other than a certificate was accepted")
-			}
-			if _, err := Config(bad); bad != "" && err == nil {
-				t.Fatal("a configuration was made from it")
-			}
-		})
-	}
-}
-
-func TestTheFingerprintIsTheCertificatesSHA256(t *testing.T) {
-	server := httptest.NewTLSServer(http.NotFoundHandler())
-	defer server.Close()
-	certificate := server.Certificate()
-	sum := sha256.Sum256(certificate.Raw)
-	want := strings.ToUpper(strings.Join(strings.Split(fmt.Sprintf("% x", sum[:]), " "), ":"))
-	if got := Fingerprint(certificate); got != want || len(got) != 95 {
-		t.Fatalf("fingerprint = %s, want %s", got, want)
-	}
-}
-
-func TestADERCertificateReadsAsPEM(t *testing.T) {
-	server := newServer(t, http.NotFoundHandler())
-	der := server.Certificate().Raw
-	converted, err := PEM(der)
 	if err != nil {
-		t.Fatalf("a DER certificate was refused: %v", err)
+		return err
 	}
-	if converted != certificatePEM(server) {
-		t.Fatalf("converted = %q", converted)
+	return response.Body.Close()
+}
+
+func TestOneCertificateIsTrustedAndNoOther(t *testing.T) {
+	mine, other := newServer(t), newServer(t)
+	kept := Encode(mine.Certificate().Raw)
+	for range 3 { // Later connections resume the first, and are checked too.
+		if err := get(t, mine, kept); err != nil {
+			t.Fatalf("the server this device joined was turned away: %v", err)
+		}
 	}
-	// A PEM file reads back as itself, and junk is refused either way.
-	if again, err := PEM([]byte(converted)); err != nil || again != converted {
-		t.Fatalf("PEM round trip = %q, %v", again, err)
+	if err := get(t, other, kept); !errors.Is(err, ErrOtherCertificate) {
+		t.Fatalf("another server passed for it: %v", err)
 	}
-	if _, err := PEM([]byte("neither PEM nor DER")); err == nil {
-		t.Fatal("junk was accepted")
+	if err := get(t, mine, ""); err == nil {
+		t.Fatal("a certificate nobody vouches for was trusted with none kept")
+	}
+}
+
+func TestOnlyACertificateIsKept(t *testing.T) {
+	kept := Encode(newServer(t).Certificate().Raw)
+	if leaf, err := Leaf(kept); err != nil || leaf.Subject.CommonName != "synthetic server" {
+		t.Fatalf("a kept certificate did not read back: %v", err)
+	}
+	for name, bad := range map[string]string{
+		"nothing readable": "synthetic", "two of them": kept + kept, "a key": strings.ReplaceAll(kept, "CERTIFICATE", "PRIVATE KEY"),
+		"far too large": kept + strings.Repeat("\n", maxPEMBytes), "something after it": kept + "synthetic",
+	} {
+		if _, err := Config(bad); err == nil {
+			t.Errorf("%s was taken for a certificate", name)
+		}
+	}
+	if config, err := Config("  \n"); err != nil || config.InsecureSkipVerify {
+		t.Fatal("with none kept, the system's roots are to be asked")
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"non24.app/core/pairing"
 	storage "non24.app/core/storage/sqlite"
 )
 
@@ -45,7 +46,7 @@ func (h *heldProposal) serve(t *testing.T) *httptest.Server {
 		switch {
 		case r.URL.Path == "/v1/devices":
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(registerDeviceResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "device-token"})
+			_ = json.NewEncoder(w).Encode(pairing.JoinResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "device-token"})
 		case r.URL.Path == "/v1/proposals/proposal_server_01" && r.Method == http.MethodGet:
 			_ = json.NewEncoder(w).Encode(map[string]any{"schema_version": "v1", "proposal": record()})
 		case r.URL.Path == "/v1/proposals/proposal_server_01/decision" && r.Method == http.MethodPost:

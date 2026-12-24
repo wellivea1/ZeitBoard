@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 
 /**
- * Persists the enrollment token.
+ * Keeps the connection to the owner's computer, with this phone's token.
  *
  * It lives in a private preferences file rather than in the app database,
  * because a database export or backup is a thing the user may reasonably share
@@ -37,6 +37,9 @@ class SharedPreferencesSyncConfigStore(
             homeZoneId = zone,
             queueScope = scope,
             serverCertificate = preferences.getString(KEY_SERVER_CERTIFICATE, null)?.takeIf { it.isNotBlank() },
+            serverId = preferences.getString(KEY_SERVER_ID, null).orEmpty(),
+            serverName = preferences.getString(KEY_SERVER_NAME, null).orEmpty(),
+            deviceId = preferences.getString(KEY_DEVICE_ID, null).orEmpty(),
         )
     }
 
@@ -46,6 +49,9 @@ class SharedPreferencesSyncConfigStore(
             putString(KEY_TOKEN, config.token)
             putString(KEY_HOME_ZONE, config.homeZoneId)
             putString(KEY_SCOPE, config.queueScope)
+            putString(KEY_SERVER_ID, config.serverId)
+            putString(KEY_SERVER_NAME, config.serverName)
+            putString(KEY_DEVICE_ID, config.deviceId)
             if (config.serverCertificate != null) putString(KEY_SERVER_CERTIFICATE, config.serverCertificate)
             else remove(KEY_SERVER_CERTIFICATE)
         }) { "The connection could not be saved on this phone." }
@@ -62,5 +68,8 @@ class SharedPreferencesSyncConfigStore(
         private const val KEY_HOME_ZONE = "home_zone"
         private const val KEY_SCOPE = "queue_scope"
         private const val KEY_SERVER_CERTIFICATE = "server_certificate"
+        private const val KEY_SERVER_ID = "server_id"
+        private const val KEY_SERVER_NAME = "server_name"
+        private const val KEY_DEVICE_ID = "device_id"
     }
 }

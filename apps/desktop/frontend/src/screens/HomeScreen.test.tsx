@@ -143,7 +143,7 @@ describe("Home before the first forecast", () => {
       expect.arrayContaining([
         ["Add a past night", "#/log/sleep/add"],
         ["Import a file", "#/data-sources"],
-        ["Set up sync", "#/settings/sync"],
+        ["Connect your phone", "#/settings/devices"],
       ]),
     );
     // The recording buttons are the first way, and they are on the page.

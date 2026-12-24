@@ -33,6 +33,7 @@ import (
 	"non24.app/desktop/internal/shell"
 	"non24.app/desktop/platform/autostart"
 	"non24.app/desktop/platform/tray"
+	"non24.app/server/local"
 )
 
 const (
@@ -84,14 +85,19 @@ type App struct {
 	configDir                string
 	calendarHTTPClient       calendarHTTPDoer
 	backendHTTPMu            sync.Mutex
-	backendHTTPClients       map[backendTrust]*http.Client
+	backendHTTPClients       map[string]*http.Client // by the server's certificate
 	backendSyncMu            sync.Mutex
 	backendConfigMu          sync.RWMutex
 	backendRunMu             sync.Mutex
 	backendRunCancel         context.CancelFunc
 	backendOutage            backendOutage
-	background               periodicWorker
-	calendarWriter           periodicWorker
+	// ownServerRunning is ZeitBoard's own server, started when first needed
+	// (ADR-0089).
+	ownServerMu      sync.Mutex
+	ownServerRunning *local.Server
+	lookedForServer  time.Time // guarded by backendSyncMu
+	background       periodicWorker
+	calendarWriter   periodicWorker
 	// calendarSubscriber refreshes subscribed calendars every hour, through
 	// calendarSubscriptionClient when one is set (ADR-0062).
 	calendarSubscriber         periodicWorker
@@ -469,6 +475,7 @@ func (a *App) shutdown(ctx context.Context) {
 	a.stopLocalAgent(ctx)
 	a.stopLocalAnalysis()
 	a.closeBackendHTTPClients()
+	a.stopOwnServer()
 	a.clearPendingSleepImports()
 	_ = a.tray.Stop()
 	a.stopActivityService(ctx)

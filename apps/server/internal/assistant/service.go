@@ -620,13 +620,13 @@ func unavailableReason(err error) (provider.Reason, bool) {
 var unavailableAnswers = map[provider.Reason]string{
 	provider.ReasonUsageLimit:       "The assistant's service has reached its usage limit. Try again later.",
 	provider.ReasonBusy:             "The assistant's service is not answering right now. Try again in a few minutes.",
-	provider.ReasonSignInNeeded:     "The assistant is not signed in to ChatGPT. Sign in under Settings › Sync.",
-	provider.ReasonSignInEnded:      "The assistant's ChatGPT sign-in has ended. Sign in again under Settings › Sync.",
-	provider.ReasonPlanNotShared:    "ChatGPT did not share your plan with ZeitBoard. Sign in again under Settings › Sync and allow it.",
-	provider.ReasonNotEligible:      "This ChatGPT account cannot share its plan with apps. It needs Plus or Pro.",
+	provider.ReasonSignInNeeded:     "The assistant is not signed in to ChatGPT. Sign in under Settings › Assistant.",
+	provider.ReasonSignInEnded:      "The assistant's ChatGPT sign-in has ended. Sign in again under Settings › Assistant.",
+	provider.ReasonPlanNotShared:    "ChatGPT did not share your plan with ZeitBoard. Sign in again under Settings › Assistant and allow it.",
+	provider.ReasonNotEligible:      "This ChatGPT account has no plan the assistant can use. Go, Plus, Pro and Business have one.",
 	provider.ReasonNotEnabled:       "OpenAI has not turned on plan usage for ZeitBoard's sign-in. Your server can use an API key instead.",
-	provider.ReasonModelNeeded:      "Choose a model for the assistant under Settings › Sync.",
-	provider.ReasonModelUnavailable: "Your plan no longer offers the assistant's model. Choose another under Settings › Sync.",
+	provider.ReasonModelNeeded:      "Choose a model for the assistant under Settings › Assistant.",
+	provider.ReasonModelUnavailable: "Your plan no longer offers the assistant's model. Choose another under Settings › Assistant.",
 	provider.ReasonRefused:          "The assistant's service refused that.",
 }
 

@@ -13,11 +13,12 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.*
 import org.junit.Test
 import org.non24.planner.data.HttpBackendSyncClient
+import org.non24.planner.data.JoinedServer
 import org.non24.planner.data.MAX_SYNC_RESPONSE_BYTES
 import org.non24.planner.data.OutboxRecord
+import org.non24.planner.data.PairingCode
+import org.non24.planner.data.PairingException
 import org.non24.planner.data.normalizeSyncUrl
-import org.non24.planner.data.ServerCertificate
-import org.non24.planner.data.ServerTrust
 import org.non24.planner.data.SyncServer
 import org.non24.planner.data.SyncServerResetException
 
@@ -42,47 +43,58 @@ class BackendSyncClientTest {
 
     private val record = OutboxRecord("hc-synthetic", "observation", Instant.EPOCH, Instant.EPOCH, "{}")
 
-    private class SecureConnection : HttpsURLConnection(URL("https://synthetic.test")) {
+    private class SecureConnection(private val response: String) : HttpsURLConnection(URL("https://synthetic.test")) {
         override fun connect() = Unit
         override fun disconnect() = Unit
         override fun usingProxy() = false
         override fun getOutputStream() = ByteArrayOutputStream()
-        override fun getInputStream() = ByteArrayInputStream("{\"schema_version\":\"v1\",\"token\":\"synthetic-token\"}".toByteArray())
+        override fun getInputStream() = ByteArrayInputStream(response.toByteArray())
         override fun getResponseCode() = 200
         override fun getCipherSuite() = "synthetic"
         override fun getLocalCertificates() = null
         override fun getServerCertificates() = emptyArray<java.security.cert.Certificate>()
     }
 
-    // ADR-0055: the owner's own certificate, beside the system's roots, and
-    // only for the server it was given with.
-    @Test
-    fun `a server with its own certificate is trusted by it`() = runTest {
-        val certificate = ServerCertificate.parse(
-            requireNotNull(javaClass.classLoader?.getResourceAsStream("certificates/owner.pem")).use { it.readBytes() },
-        )
-        val trusting = SecureConnection()
-        assertTrue(HttpBackendSyncClient(openConnection = { trusting })
-            .enroll(SyncServer("https://synthetic.test", certificate.pem), "synthetic-secret", "phone").isSuccess)
-        assertSame(ServerTrust.socketFactory(certificate.pem), trusting.sslSocketFactory)
+    private val code = PairingCode.parse("000G40R49SRMEEWC")
+    private val joined = """{"schema_version":"v1","deviceId":"device_1","token":"synthetic-token","server":{"id":"0011223344556677","name":"SHELF","version":"0.1.0"},"homeZoneId":"America/New_York"}"""
 
-        val plain = SecureConnection()
-        assertTrue(HttpBackendSyncClient(openConnection = { plain })
-            .enroll(SyncServer("https://synthetic.test"), "synthetic-secret", "phone").isSuccess)
-        assertSame(HttpsURLConnection.getDefaultSSLSocketFactory(), plain.sslSocketFactory)
+    // ADR-0090: exactly the certificate the code was made for, and no other.
+    @Test
+    fun `a server is held to the certificate it was joined with`() = runTest {
+        val certificate = requireNotNull(javaClass.classLoader?.getResourceAsStream("certificates/owner.pem")).use { it.readBytes().toString(Charsets.US_ASCII) }
+        val held = SecureConnection(joined)
+        assertTrue(HttpBackendSyncClient(openConnection = { held }).join(SyncServer("https://synthetic.test", certificate), code, "phone").isSuccess)
+        assertNotSame(HttpsURLConnection.getDefaultSSLSocketFactory(), held.sslSocketFactory)
+        assertNotSame(HttpsURLConnection.getDefaultHostnameVerifier(), held.hostnameVerifier)
+        // One with a public name is left to the system.
+        val named = SecureConnection(joined)
+        assertTrue(HttpBackendSyncClient(openConnection = { named }).join(SyncServer("https://synthetic.test"), code, "phone").isSuccess)
+        assertSame(HttpsURLConnection.getDefaultSSLSocketFactory(), named.sslSocketFactory)
     }
 
     @Test
-    fun `enrollment uses server field names and escapes input without persisting it`() = runTest {
-        val connection = Connection("""{"schema_version":"v1","token":"synthetic-token"}""")
+    fun `joining sends the code once and reads who let the phone in`() = runTest {
+        val connection = Connection(joined)
         val client = HttpBackendSyncClient(openConnection = { connection })
-        val secret = "synthetic\nsecret\"\\"
-        assertEquals("synthetic-token", client.enroll(SyncServer("https://synthetic.test"), secret, "phone").getOrNull())
+        assertEquals(
+            JoinedServer("device_1", "synthetic-token", "0011223344556677", "SHELF", "America/New_York"),
+            client.join(SyncServer("https://synthetic.test"), code, "Pixel \"10\"").getOrThrow(),
+        )
         val request = Json.parseToJsonElement(connection.body.toString("UTF-8")).jsonObject
-        assertEquals(secret, request.getValue("enrollmentSecret").jsonPrimitive.content)
-        assertEquals("phone", request.getValue("label").jsonPrimitive.content)
+        assertEquals(setOf("code", "label", "kind"), request.keys)
+        assertEquals("000G40R49SRMEEWC", request.getValue("code").jsonPrimitive.content)
+        assertEquals("Pixel \"10\"", request.getValue("label").jsonPrimitive.content)
+        assertEquals("phone", request.getValue("kind").jsonPrimitive.content)
         assertFalse(connection.instanceFollowRedirects)
         assertTrue(connection.closed)
+    }
+
+    @Test
+    fun `a refusal says what to do about it`() = runTest {
+        for ((status, words) in mapOf(403 to "no longer works", 429 to "Wait ten minutes", 404 to "Update both")) {
+            val failure = HttpBackendSyncClient(openConnection = { Connection("", status) }).join(SyncServer("https://synthetic.test"), code, "phone").exceptionOrNull()
+            assertTrue("$status said ${failure?.message}", failure is PairingException && words in failure.message.orEmpty())
+        }
     }
 
     @Test
@@ -117,7 +129,7 @@ class BackendSyncClientTest {
     fun `oversize server response fails within the bounded buffer`() = runTest {
         val connection = Connection(" ".repeat(MAX_SYNC_RESPONSE_BYTES + 2))
         val client = HttpBackendSyncClient(openConnection = { connection })
-        assertTrue(client.enroll(SyncServer("https://synthetic.test"), "synthetic-secret", "phone").isFailure)
+        assertTrue(client.join(SyncServer("https://synthetic.test"), code, "phone").isFailure)
         assertTrue(connection.closed)
     }
 

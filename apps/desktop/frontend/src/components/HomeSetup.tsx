@@ -21,9 +21,9 @@ const ways: Way[] = [
     link: { href: "#/data-sources", label: "Import a file" },
   },
   {
-    title: "Sync from your phone",
+    title: "Read them from your phone",
     body: "The Android app can read nights from your watch.",
-    link: { href: "#/settings/sync", label: "Set up sync" },
+    link: { href: "#/settings/devices", label: "Connect your phone" },
   },
 ];
 

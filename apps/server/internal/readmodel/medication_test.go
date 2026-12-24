@@ -34,7 +34,7 @@ func TestEffectiveDosesApplyCorrections(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	if err := st.RegisterDevice(ctx, "dev_test", "desktop", auth.HashToken("token"), time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)); err != nil {
+	if err := st.AddDevice(ctx, store.NewDevice{ID: "dev_test", Label: "desktop", TokenHash: auth.HashToken("token")}, time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatal(err)
 	}
 	night := time.Date(2026, 10, 9, 21, 0, 0, 0, time.UTC)

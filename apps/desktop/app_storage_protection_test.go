@@ -99,6 +99,28 @@ func TestTheProtectionReadoutDoesNotOverclaim(t *testing.T) {
 	}
 }
 
+func TestTheReadoutCoversZeitBoardsOwnServer(t *testing.T) {
+	app := newServingApp(t)
+	t.Setenv("ZEITBOARD_DATA_DIR", app.configDir)
+	openPairingForTest(t, app)
+	report, err := app.GetStorageProtection()
+	if err != nil {
+		t.Fatal(err)
+	}
+	covered := 0
+	for _, file := range report.Files {
+		if file.Name == "The copy your devices share" || file.Name == "The key to that copy" {
+			covered++
+			if !file.OwnerOnly {
+				t.Errorf("%s is open to others: %+v", file.Name, file)
+			}
+		}
+	}
+	if covered != 2 {
+		t.Fatalf("%d of the server's 2 files are looked at: %+v", covered, report.Files)
+	}
+}
+
 func TestTheProtectionReadoutNoticesAnExposedFile(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "exposed.json")

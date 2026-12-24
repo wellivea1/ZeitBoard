@@ -1,5 +1,8 @@
 # ADR 0066: The assistant through the owner's ChatGPT plan
 
+> [ADR-0089](0089-zeitboard-brings-its-own-server.md) changes one thing: for ZeitBoard's own server, the click that signs in
+> takes the place of the configuration.
+
 - Status: accepted
 - Date: 2026-10-24
 - Builds on [ADR-0008](0008-self-hostable-backend-byok-llm.md),

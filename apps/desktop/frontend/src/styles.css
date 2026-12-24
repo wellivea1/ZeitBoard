@@ -103,6 +103,11 @@
   --meter-muted: #e6e0d3;
   --meter-fill: #5c564c;
 
+  /* A QR Code is dark on light in every theme: not every camera reads one that
+     is light on dark. */
+  --qr-dark: #000;
+  --qr-light: #fff;
+
   /* Elevation: none. Paper does not float. */
   --shadow: none;
   --shadow-card: none;

@@ -38,7 +38,6 @@ class MainActivity : ComponentActivity() {
             }
             Non24App(
                 viewModel = appViewModel,
-                requiredHealthPermissions = container.healthConnectRepository.requiredPermissions,
                 onRequestHealthPermissions = permissionLauncher::launch,
                 onOpenHealthConnectListing = ::openHealthConnectListing,
                 onRequestBackgroundPermission = {

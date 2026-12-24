@@ -45,7 +45,14 @@ export interface Route {
 const planTabs = new Set<PlanTab>(["tasks", "week", "ahead"]);
 const rhythmTabs = new Set<RhythmTab>(["actogram", "drift", "sources"]);
 const logTabs = new Set<LogTab>(["sleep", "medications", "context"]);
-const settingsTabs = new Set<SettingsTab>(["display", "reaching", "sync", "computer", "data"]);
+const settingsTabs = new Set<SettingsTab>([
+  "display",
+  "reaching",
+  "devices",
+  "assistant",
+  "computer",
+  "data",
+]);
 
 // Routes that existed before the consolidation. They are still written down,
 // in the verification record and in whatever was bookmarked, and a dead link is
@@ -92,6 +99,10 @@ export function readRouteFromHash(hash: string): Route {
   }
   if (screen === "log" && logTabs.has(second as LogTab)) {
     return { ...defaultRoute, screen, logTab: second as LogTab };
+  }
+  // Settings › Sync became Devices when a phone was connected by a QR Code.
+  if (screen === "settings" && second === "sync") {
+    return { ...defaultRoute, screen, settingsTab: "devices" };
   }
   if (screen === "settings" && settingsTabs.has(second as SettingsTab)) {
     return { ...defaultRoute, screen, settingsTab: second as SettingsTab };

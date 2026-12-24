@@ -18,8 +18,22 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
+/** What a server tells a device it lets in. */
+data class JoinedServer(
+    val deviceId: String,
+    val token: String,
+    val serverId: String,
+    val serverName: String,
+    /** The home time zone, when the computer that made the code said it. */
+    val homeZoneId: String?,
+)
+
 interface BackendSyncClient {
-    suspend fun enroll(server: SyncServer, enrollmentSecret: String, label: String): Result<String>
+    /** Spends a code on this phone (ADR-0090). */
+    suspend fun join(server: SyncServer, code: PairingCode, label: String): Result<JoinedServer>
+
+    /** Has the server forget this phone. */
+    suspend fun leave(server: SyncServer, token: String, deviceId: String): Result<Unit> = Result.success(Unit)
 
     suspend fun push(server: SyncServer, token: String, records: List<OutboxRecord>): Result<List<String>>
 
@@ -98,21 +112,40 @@ class HttpBackendSyncClient(
     override suspend fun companion(server: SyncServer, token: String): Result<JsonObject> = syncResult {
         request(server, "/v2/companion", token, null, 256 * 1024).also { parseCompanion(it) }
     }
-    override suspend fun enroll(server: SyncServer, enrollmentSecret: String, label: String): Result<String> =
-        syncResult {
-            require(enrollmentSecret.isNotBlank() && label.isNotBlank()) { "An enrollment secret and device label are required." }
-            val body = buildJsonObject {
-                put("enrollmentSecret", enrollmentSecret)
-                put("label", label)
-            }
-            val response = request(server, "/v1/devices", null, body.toString())
-            require(response.string("schema_version") == "v1") { "The server uses an unsupported enrollment contract." }
-            response.string("token").also {
-                require(it.isNotBlank() && it.length <= 4096 && it.none(Char::isISOControl)) {
-                    "The server did not return a valid device token."
-                }
-            }
+
+    override suspend fun join(server: SyncServer, code: PairingCode, label: String): Result<JoinedServer> = syncResult {
+        val body = buildJsonObject {
+            put("code", code.toString())
+            put("label", label)
+            put("kind", "phone")
         }
+        val response = try {
+            request(server, "/v1/devices", null, body.toString())
+        } catch (refused: BackendSyncException) {
+            throw PairingException(when (refused.status) {
+                403 -> "That code no longer works. Each works once, for ten minutes. Use the one shown now."
+                429 -> "That was too many wrong codes. Wait ten minutes, then try the one shown then."
+                else -> "That computer runs another version of ZeitBoard. Update both, then try again."
+            })
+        }
+        require(response.string("schema_version") == "v1") { "The server uses another contract." }
+        val self = response.getValue("server").jsonObject
+        JoinedServer(
+            deviceId = response.string("deviceId"),
+            token = response.string("token").also {
+                require(it.isNotBlank() && it.length <= 4096 && it.none(Char::isISOControl)) { "The server gave no valid token." }
+            },
+            serverId = self.string("id"),
+            serverName = self.string("name"),
+            homeZoneId = (response["homeZoneId"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf(String::isNotBlank),
+        )
+    }
+
+    override suspend fun leave(server: SyncServer, token: String, deviceId: String): Result<Unit> = syncResult {
+        require(validSyncId(deviceId))
+        request(server, "/v1/devices/$deviceId/revoke", token, "{}")
+        Unit
+    }
 
     override suspend fun push(server: SyncServer, token: String, records: List<OutboxRecord>): Result<List<String>> =
         syncResult {
@@ -149,9 +182,8 @@ class HttpBackendSyncClient(
             require(bytes.size <= 1024 * 1024) { "The upload exceeds the server's request limit." }
             val connection = openConnection(URL(normalizeSyncUrl(server.baseUrl) + path))
             try {
-                // The owner's own certificate, beside the system's roots (ADR-0055).
                 server.certificate?.let { certificate ->
-                    if (connection is HttpsURLConnection) connection.sslSocketFactory = ServerTrust.socketFactory(certificate)
+                    if (connection is HttpsURLConnection) ServerTrust.apply(connection, certificate)
                 }
                 connection.requestMethod = if (body == null) "GET" else "POST"
                 connection.instanceFollowRedirects = false
@@ -185,13 +217,13 @@ class HttpBackendSyncClient(
         }
 
     private fun describe(status: Int): String = when (status) {
-        401, 403 -> "Your server did not accept this phone. Check the enrollment secret, or connect again if the phone was removed there."
-        409 -> "Something recorded here clashes with what your server has. It stays on this phone."
-        404 -> "Your server runs an older ZeitBoard. Update it."
-        413 -> "That was more than your server takes at once."
-        429 -> "Your server is busy. Try again in a minute."
-        in 300..399 -> "That address leads somewhere else. Enter your server's own address."
-        in 500..599 -> "Your server ran into a problem. Try again in a while."
-        else -> "Your server refused that."
+        401, 403 -> "This phone was removed there. Connect it again with a new code."
+        409 -> "Something recorded here clashes with what your computer has. It stays on this phone."
+        404 -> "Your computer runs an older ZeitBoard. Update it."
+        413 -> "That was more than your computer takes at once."
+        429 -> "Your computer is busy. Try again in a minute."
+        in 300..399 -> "That address leads somewhere else. Connect this phone again with a new code."
+        in 500..599 -> "Your computer ran into a problem. Try again in a while."
+        else -> "Your computer refused that."
     }
 }

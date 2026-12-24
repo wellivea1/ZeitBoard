@@ -2,8 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
-	"encoding/pem"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"non24.app/core/estimation"
+	"non24.app/core/pairing"
 	storage "non24.app/core/storage/sqlite"
 	"non24.app/core/tlstrust"
 )
@@ -37,7 +39,7 @@ func TestBackendSyncOffMakesNoNetworkCalls(t *testing.T) {
 	app := newTestApp(t)
 	calls := 0
 	previousClient := newBackendHTTPClient
-	newBackendHTTPClient = func(backendTrust) *http.Client {
+	newBackendHTTPClient = func(string) *http.Client {
 		return &http.Client{
 			Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 				calls++
@@ -71,7 +73,7 @@ func TestBackendHTTPClientsAreReusedAndClosed(t *testing.T) {
 	previousClient := newBackendHTTPClient
 	created := 0
 	closed := 0
-	newBackendHTTPClient = func(backendTrust) *http.Client {
+	newBackendHTTPClient = func(string) *http.Client {
 		created++
 		return &http.Client{Transport: closeTrackingTransport{closed: &closed}}
 	}
@@ -80,153 +82,79 @@ func TestBackendHTTPClientsAreReusedAndClosed(t *testing.T) {
 		newBackendHTTPClient = previousClient
 	})
 
-	strict := app.backendHTTPClient(backendTrust{})
-	if again := app.backendHTTPClient(backendTrust{}); again != strict {
-		t.Fatal("strict backend HTTP client was not reused")
+	named := app.backendHTTPClient("")
+	if again := app.backendHTTPClient(""); again != named {
+		t.Fatal("a client was not reused")
 	}
-	insecure := app.backendHTTPClient(backendTrust{insecureSkipVerify: true})
-	pinned := app.backendHTTPClient(backendTrust{certificatePEM: "synthetic certificate"})
-	if insecure == strict || pinned == strict || pinned == insecure || created != 3 {
-		t.Fatalf("backend client pools = strict %p insecure %p pinned %p created %d", strict, insecure, pinned, created)
+	if own := app.backendHTTPClient("synthetic certificate"); own == named || created != 2 {
+		t.Fatalf("two servers share a client: %p and %p, %d made", named, own, created)
 	}
 
 	app.closeBackendHTTPClients()
-	if closed != 3 {
-		t.Fatalf("closed idle transports = %d, want 3", closed)
+	if closed != 2 {
+		t.Fatalf("closed idle transports = %d, want 2", closed)
 	}
-	if replacement := app.backendHTTPClient(backendTrust{}); replacement == strict || created != 4 {
+	if replacement := app.backendHTTPClient(""); replacement == named || created != 3 {
 		t.Fatalf("client cache was not reset after close: replacement %p created %d", replacement, created)
 	}
 }
 
-func TestConfigureBackendSyncStoresTokenOutsideConfig(t *testing.T) {
+func TestTheTokenIsKeptApartFromTheConnection(t *testing.T) {
 	const token = "device-token-secret"
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/devices" || r.Method != http.MethodPost {
-			t.Fatalf("unexpected enrollment request %s %s", r.Method, r.URL.Path)
+			t.Errorf("asked %s %s", r.Method, r.URL.Path)
 		}
-		var req registerDeviceRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			t.Fatal(err)
-		}
-		if req.EnrollmentSecret != "enroll-secret" || req.Label != "desktop-test" {
-			t.Fatalf("unexpected enrollment body: %#v", req)
+		var req pairing.JoinRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Kind != pairing.KindComputer || req.Label != computerName() {
+			t.Errorf("joined as %#v, %v", req, err)
 		}
 		w.WriteHeader(http.StatusCreated)
-		_ = json.NewEncoder(w).Encode(registerDeviceResponse{
-			SchemaVersion: "v1",
-			DeviceID:      "device_desktop",
-			Token:         token,
-		})
+		_ = json.NewEncoder(w).Encode(pairing.JoinResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: token, Server: pairing.ServerSelf{ID: "00112233aabbccdd", Name: "SHELF"}})
 	}))
 	defer server.Close()
 	app := newTestApp(t)
-
-	status, err := app.ConfigureBackendSync(BackendSyncInput{
-		Enabled:            true,
-		BackendURL:         server.URL,
-		EnrollmentSecret:   "enroll-secret",
-		DeviceLabel:        "desktop-test",
-		InsecureSkipVerify: true,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !status.Enabled || status.Status != "connected" || status.DeviceID != "device_desktop" {
-		t.Fatalf("unexpected configured status: %#v", status)
+	status := configureBackendForTest(t, app, server.URL)
+	if !status.Enabled || status.Here || status.DeviceID != "device_desktop" || status.ServerName != "SHELF" {
+		t.Fatalf("connected as %#v", status)
 	}
 	config, savedToken, err := app.store.LoadSyncConnection(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
+	if config.ServerCertificate != tlstrust.Encode(server.Certificate().Raw) || config.ServerID != "00112233aabbccdd" || config.BackendURL != server.URL {
+		t.Fatalf("kept %+v", config)
+	}
 	encoded, err := json.Marshal(config)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(encoded), token) {
-		t.Fatal("token leaked into serializable settings")
+	if strings.Contains(string(encoded), token) || strings.Contains(status.LastError, token) {
+		t.Fatal("the token leaked into settings")
 	}
 	if savedToken != token {
-		t.Fatal("backend token was not stored atomically with enrollment")
-	}
-	if strings.Contains(status.LastError, token) {
-		t.Fatal("backend token leaked into sync status")
+		t.Fatal("the token was not kept with the connection")
 	}
 }
 
-// A server with its own certificate is reached with verification on, by the
-// certificate the owner chose, rather than by skipping it (ADR-0055).
-func TestAServerIsTrustedByTheCertificateTheOwnerChose(t *testing.T) {
+func TestACodeThatDoesNotWorkChangesNothing(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusCreated)
-		_ = json.NewEncoder(w).Encode(registerDeviceResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "synthetic-device-token"})
-	}))
-	defer server.Close()
-	certificate := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}))
-	input := BackendSyncInput{Enabled: true, BackendURL: server.URL, EnrollmentSecret: "synthetic-secret"}
-
-	app := newTestApp(t)
-	if _, err := app.ConfigureBackendSync(input); err == nil {
-		t.Fatal("a self-signed server was enrolled without its certificate or skipping verification")
-	}
-	refused := input
-	refused.ServerCertificate = string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: []byte("synthetic")}))
-	if _, err := app.ConfigureBackendSync(refused); err == nil || !strings.Contains(err.Error(), "certificate") {
-		t.Fatalf("a private key was taken for a certificate: %v", err)
-	}
-
-	input.ServerCertificate = certificate
-	status, err := app.ConfigureBackendSync(input)
-	if err != nil {
-		t.Fatalf("the server's own certificate was not trusted: %v", err)
-	}
-	if status.ServerCertificate == nil || status.ServerCertificate.Fingerprint != tlstrust.Fingerprint(server.Certificate()) ||
-		status.ServerCertificate.PEM != certificate || status.InsecureSkipVerify {
-		t.Fatalf("status = %+v", status.ServerCertificate)
-	}
-	saved, _, err := app.store.LoadSyncConnection(context.Background())
-	if err != nil || saved.ServerCertificate != certificate {
-		t.Fatalf("the chosen certificate was not kept: %v", err)
-	}
-}
-
-func TestConfigureBackendSyncWrongSecretFailsClosed(t *testing.T) {
-	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, "invalid enrollment secret", http.StatusForbidden)
+		http.Error(w, "the code does not work", http.StatusForbidden)
 	}))
 	defer server.Close()
 	app := newTestApp(t)
-
-	status, err := app.ConfigureBackendSync(BackendSyncInput{
-		Enabled:            true,
-		BackendURL:         server.URL,
-		EnrollmentSecret:   "wrong-secret",
-		InsecureSkipVerify: true,
-	})
-	if err == nil {
-		t.Fatal("wrong enrollment secret should fail")
+	if err := app.joinServerByCode(codeFor(t, server.URL)); err == nil || err.Error() != pairing.ErrCodeSpent.Error() {
+		t.Fatalf("a refused code gave %v", err)
 	}
-	if status.Enabled || status.Status != "off" {
-		t.Fatalf("failed enrollment should not enable sync: %#v", status)
+	if err := app.joinServerByCode(JoinServerInput{Code: "K7QM"}); !errors.Is(err, pairing.ErrNotACode) {
+		t.Fatalf("half a code gave %v", err)
 	}
-	_, savedToken, err := app.store.LoadSyncConnection(context.Background())
-	if err != nil || savedToken != "" {
-		t.Fatal("failed enrollment persisted a credential")
+	if err := app.joinServerByCode(JoinServerInput{Code: codeFor(t, server.URL).Code, Address: "http://shelf"}); err == nil {
+		t.Fatal("an address that is none was used")
 	}
-
-}
-
-func TestConfigureBackendSyncRejectsInsecureRemoteTLS(t *testing.T) {
-	app := newTestApp(t)
-
-	_, err := app.ConfigureBackendSync(BackendSyncInput{
-		Enabled:            true,
-		BackendURL:         "https://example.com",
-		EnrollmentSecret:   "enroll-secret",
-		InsecureSkipVerify: true,
-	})
-	if err == nil || !strings.Contains(err.Error(), "on this computer can go without") {
-		t.Fatalf("expected localhost-only TLS bypass error, got %v", err)
+	config, savedToken, err := app.store.LoadSyncConnection(context.Background())
+	if err != nil || config.Enabled || savedToken != "" {
+		t.Fatalf("kept %+v, %v", config, err)
 	}
 }
 
@@ -239,7 +167,7 @@ func TestSyncNowPushesLocalRecordsOnceAndUsesBearerToken(t *testing.T) {
 		switch r.URL.Path {
 		case "/v1/devices":
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(registerDeviceResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: token})
+			_ = json.NewEncoder(w).Encode(pairing.JoinResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: token})
 		case "/v1/sync/push":
 			pushes++
 			if r.Header.Get("Authorization") != "Bearer "+token {
@@ -289,7 +217,7 @@ func TestSyncNowSurfacesPushConflictWithoutCrashing(t *testing.T) {
 		switch r.URL.Path {
 		case "/v1/devices":
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(registerDeviceResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "conflict-token"})
+			_ = json.NewEncoder(w).Encode(pairing.JoinResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "conflict-token"})
 		case "/v1/sync/pull":
 			writePullFixture(t, w, r, syncPullResponse{})
 		case "/v1/sync/push":
@@ -326,7 +254,7 @@ func TestSyncNowRecoversOwnAndRemoteRecordsWithoutEchoUploads(t *testing.T) {
 		switch r.URL.Path {
 		case "/v1/devices":
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(registerDeviceResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "pull-token"})
+			_ = json.NewEncoder(w).Encode(pairing.JoinResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "pull-token"})
 		case "/v1/sync/pull":
 			writePullFixture(t, w, r, syncPullResponse{
 				SchemaVersion: "v1",
@@ -393,7 +321,7 @@ func TestPullRetainsOrphanCorrectionAndReportsWaitingForSource(t *testing.T) {
 		switch r.URL.Path {
 		case "/v1/devices":
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(registerDeviceResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "orphan-token"})
+			_ = json.NewEncoder(w).Encode(pairing.JoinResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "orphan-token"})
 		case "/v1/sync/pull":
 			pulls++
 			if r.URL.Query().Get("since") != "0" && pulls > 1 {
@@ -475,7 +403,7 @@ func TestBackendProposalsListAndCrossDeviceDecision(t *testing.T) {
 		switch {
 		case r.URL.Path == "/v1/devices":
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(registerDeviceResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "proposal-token"})
+			_ = json.NewEncoder(w).Encode(pairing.JoinResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "proposal-token"})
 		case r.URL.Path == "/v1/proposals" && r.Method == http.MethodGet:
 			cursors = append(cursors, r.URL.Query().Get("cursor"))
 			record := map[string]any{
@@ -572,7 +500,7 @@ func TestBackendProposalsOffWhenSyncDisabled(t *testing.T) {
 	app := newTestApp(t)
 	calls := 0
 	previousClient := newBackendHTTPClient
-	newBackendHTTPClient = func(backendTrust) *http.Client {
+	newBackendHTTPClient = func(string) *http.Client {
 		return &http.Client{
 			Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 				calls++
@@ -598,7 +526,7 @@ func TestLocalHardDeletePropagatesErasureToBackend(t *testing.T) {
 		switch r.URL.Path {
 		case "/v1/devices":
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(registerDeviceResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "erase-token"})
+			_ = json.NewEncoder(w).Encode(pairing.JoinResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "erase-token"})
 		case "/v1/sync/push":
 			var req syncPushRequest
 			_ = json.NewDecoder(r.Body).Decode(&req)
@@ -669,7 +597,7 @@ func TestPulledTombstoneErasesLocalCopy(t *testing.T) {
 		switch r.URL.Path {
 		case "/v1/devices":
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(registerDeviceResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "tombstone-token"})
+			_ = json.NewEncoder(w).Encode(pairing.JoinResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "tombstone-token"})
 		case "/v1/sync/pull":
 			if phase == 0 {
 				writePullFixture(t, w, r, syncPullResponse{SchemaVersion: "v1", Cursor: 1, Records: []syncEnvelope{
@@ -739,7 +667,7 @@ func TestSyncedOverviewAndRhythmUseServerEstimateAndFallbackLocal(t *testing.T) 
 		switch r.URL.Path {
 		case "/v1/devices":
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(registerDeviceResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "projection-token"})
+			_ = json.NewEncoder(w).Encode(pairing.JoinResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "projection-token"})
 		case "/v1/overview":
 			_ = json.NewEncoder(w).Encode(serverOverviewResponse{
 				SchemaVersion:            "v1",
@@ -823,7 +751,7 @@ func TestAChartFromTheServerIsInItsNightsTimeZones(t *testing.T) {
 		switch r.URL.Path {
 		case "/v1/devices":
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(registerDeviceResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "projection-token"})
+			_ = json.NewEncoder(w).Encode(pairing.JoinResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "projection-token"})
 		case "/v1/rhythm":
 			_ = json.NewEncoder(w).Encode(serverRhythmResponse{SchemaVersion: "v1", Status: "estimated", Projection: &sent})
 		default:
@@ -842,20 +770,31 @@ func TestAChartFromTheServerIsInItsNightsTimeZones(t *testing.T) {
 	}
 }
 
-func configureBackendForTest(t *testing.T, app *App, backendURL string) BackendSyncStatusDTO {
+// codeFor is a code for the server at a test's address, as that server would
+// have shown it.
+func codeFor(t *testing.T, address string) JoinServerInput {
 	t.Helper()
-	status, err := app.ConfigureBackendSync(BackendSyncInput{
-		Enabled:            true,
-		BackendURL:         backendURL,
-		EnrollmentSecret:   "enroll-secret",
-		DeviceLabel:        "desktop-test",
-		InsecureSkipVerify: true,
-	})
+	host := strings.TrimPrefix(address, "https://")
+	conn, err := tls.Dial("tcp", host, &tls.Config{InsecureSkipVerify: true}) //nolint:gosec // A test's own server.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if status.Status != "connected" {
-		t.Fatalf("backend sync did not connect: %#v", status)
+	defer conn.Close()
+	code, err := pairing.New(conn.ConnectionState().PeerCertificates[0].Raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return JoinServerInput{Code: string(code), Address: host}
+}
+
+func configureBackendForTest(t *testing.T, app *App, backendURL string) BackendSyncStatusDTO {
+	t.Helper()
+	if err := app.joinServerByCode(codeFor(t, backendURL)); err != nil {
+		t.Fatal(err)
+	}
+	status, err := app.GetBackendSyncStatus()
+	if err != nil || status.Status != "connected" {
+		t.Fatalf("backend sync did not connect: %#v, %v", status, err)
 	}
 	return status
 }
@@ -956,7 +895,7 @@ func TestTaskEditsPushRevisionsAndDeletePropagatesErasure(t *testing.T) {
 		switch r.URL.Path {
 		case "/v1/devices":
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(registerDeviceResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "task-token"})
+			_ = json.NewEncoder(w).Encode(pairing.JoinResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "task-token"})
 		case "/v1/sync/push":
 			var req syncPushRequest
 			_ = json.NewDecoder(r.Body).Decode(&req)
@@ -1045,7 +984,7 @@ func TestPulledTaskRevisionsApplyLWWAndTombstoneDeletes(t *testing.T) {
 		switch r.URL.Path {
 		case "/v1/devices":
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(registerDeviceResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "task-pull-token"})
+			_ = json.NewEncoder(w).Encode(pairing.JoinResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "task-pull-token"})
 		case "/v1/sync/pull":
 			if phase == 0 {
 				writePullFixture(t, w, r, syncPullResponse{SchemaVersion: "v1", Cursor: 2, Records: []syncEnvelope{
@@ -1122,7 +1061,7 @@ func TestSyncedOverviewCarriesThisComputersFreshnessVerdict(t *testing.T) {
 		switch r.URL.Path {
 		case "/v1/devices":
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(registerDeviceResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "projection-token"})
+			_ = json.NewEncoder(w).Encode(pairing.JoinResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "projection-token"})
 		case "/v1/overview":
 			_ = json.NewEncoder(w).Encode(serverOverviewResponse{SchemaVersion: "v1", Status: "estimated",
 				CurrentEstimatedState: "Likely awake", TimeSinceWake: "2 hours", MedicationEvents: []MedicationEventDTO{}, Disclaimer: disclaimer})

@@ -10,6 +10,11 @@ require (
 )
 
 require (
+	golang.org/x/crypto v0.57.0 // indirect
+	rsc.io/qr v0.2.0 // indirect
+)
+
+require (
 	github.com/coder/websocket v1.8.14 // indirect
 	github.com/dustin/go-humanize v1.0.1 // indirect
 	github.com/ebitengine/purego v0.11.1 // indirect
@@ -26,6 +31,9 @@ require (
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.11.0 // indirect
 	modernc.org/sqlite v1.52.0 // indirect
+	non24.app/server v0.0.0
 )
 
 replace non24.app/core => ../../core
+
+replace non24.app/server => ../server

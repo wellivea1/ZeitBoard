@@ -113,12 +113,11 @@ func TestPhrasesReadsWhatEachLanguageShows(t *testing.T) {
 
 func TestInternalWordKeepsTheNamesTheOwnerNeeds(t *testing.T) {
 	for text, want := range map[string]string{
-		"Your sleep moves about an hour later each day.":  "",
-		"Type the enrollment secret your server printed.": "",
-		"The file has no \"observations\".":               "",
-		"Enrollment failed.":                              "Enrollment",
-		"The projection revision is stale.":               "projection",
-		"Nothing in the queue.":                           "queue",
+		"Your sleep moves about an hour later each day.": "",
+		"The file has no \"observations\".":              "",
+		"Enrollment failed.":                             "Enrollment",
+		"The projection revision is stale.":              "projection",
+		"Nothing in the queue.":                          "queue",
 	} {
 		if got := InternalWord(text); got != want {
 			t.Errorf("%q: found %q, want %q", text, got, want)

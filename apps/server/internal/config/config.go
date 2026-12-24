@@ -1,35 +1,27 @@
 package config
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/tls"
-	"crypto/x509"
-	"crypto/x509/pkix"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
-	"math/big"
-	"net"
 	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 
-	"non24.app/core/platform/privatefile"
+	"non24.app/core/pairing"
 )
 
-const (
-	defaultListenAddress = "127.0.0.1:8765"
+// defaultListenAddress is every address of the computer: a server on its own
+// is there for other devices.
+var defaultListenAddress = ":" + strconv.Itoa(pairing.DefaultPort)
 
+const (
 	EnvConfig               = "ZEITBOARD_CONFIG"
 	EnvListenAddress        = "ZEITBOARD_LISTEN_ADDR"
 	EnvTLSCert              = "ZEITBOARD_TLS_CERT"
@@ -37,8 +29,7 @@ const (
 	EnvDataDir              = "ZEITBOARD_DATA_DIR"
 	EnvDataKey              = "ZEITBOARD_DATA_KEY"
 	EnvDataKeyFile          = "ZEITBOARD_DATA_KEY_FILE"
-	EnvEnrollmentSecret     = "ZEITBOARD_ENROLLMENT_SECRET"
-	EnvEnrollmentSecretFile = "ZEITBOARD_ENROLLMENT_SECRET_FILE"
+	EnvPublicAddress        = "ZEITBOARD_PUBLIC_ADDRESS"
 	EnvLLMProvider          = "ZEITBOARD_LLM_PROVIDER"
 	EnvLLMModel             = "ZEITBOARD_LLM_MODEL"
 	EnvLLMAPIKey            = "ZEITBOARD_LLM_API_KEY"
@@ -50,17 +41,20 @@ const (
 )
 
 type Config struct {
-	ListenAddress         string          `json:"listenAddress"`
-	TLSCertPath           string          `json:"tlsCertPath"`
-	TLSKeyPath            string          `json:"tlsKeyPath"`
-	DataDir               string          `json:"dataDir"`
-	DataKeyFile           string          `json:"dataKeyFile"`
-	EnrollmentSecretFile  string          `json:"enrollmentSecretFile"`
-	DataKey               []byte          `json:"-"`
-	EnrollmentSecret      string          `json:"-"`
-	Assistant             AssistantConfig `json:"assistant"`
-	Portal                PortalConfig    `json:"portal"`
-	UsesSelfSignedDevCert bool            `json:"-"`
+	ListenAddress string `json:"listenAddress"`
+	// PublicAddress is where devices reach a server that is behind a proxy or
+	// has a public name. Without one, a new device is told the computer's own
+	// addresses.
+	PublicAddress string `json:"publicAddress"`
+	// TLSCertPath and TLSKeyPath name a certificate from elsewhere. Without
+	// them the server makes its own.
+	TLSCertPath string          `json:"tlsCertPath"`
+	TLSKeyPath  string          `json:"tlsKeyPath"`
+	DataDir     string          `json:"dataDir"`
+	DataKeyFile string          `json:"dataKeyFile"`
+	DataKey     []byte          `json:"-"`
+	Assistant   AssistantConfig `json:"assistant"`
+	Portal      PortalConfig    `json:"portal"`
 }
 
 // PortalConfig gates the public availability portal. Enabled defaults to false
@@ -111,11 +105,11 @@ func Load(path string) (Config, error) {
 	}
 
 	overrideString(&cfg.ListenAddress, EnvListenAddress)
+	overrideString(&cfg.PublicAddress, EnvPublicAddress)
 	overrideString(&cfg.TLSCertPath, EnvTLSCert)
 	overrideString(&cfg.TLSKeyPath, EnvTLSKey)
 	overrideString(&cfg.DataDir, EnvDataDir)
 	overrideString(&cfg.DataKeyFile, EnvDataKeyFile)
-	overrideString(&cfg.EnrollmentSecretFile, EnvEnrollmentSecretFile)
 	overrideString(&cfg.Assistant.Provider, EnvLLMProvider)
 	overrideString(&cfg.Assistant.Model, EnvLLMModel)
 	overrideString(&cfg.Assistant.APIKeyFile, EnvLLMAPIKeyFile)
@@ -134,14 +128,6 @@ func Load(path string) (Config, error) {
 	}
 	cfg.DataKey = dataKey
 
-	secret, err := loadSecret(EnvEnrollmentSecret, cfg.EnrollmentSecretFile)
-	if err != nil {
-		return Config{}, err
-	}
-	if len([]byte(secret)) < 16 {
-		return Config{}, errors.New("enrollment secret must be at least 16 bytes")
-	}
-	cfg.EnrollmentSecret = secret
 	apiKey, err := loadOptionalSecret(EnvLLMAPIKey, cfg.Assistant.APIKeyFile)
 	if err != nil {
 		return Config{}, err
@@ -160,11 +146,10 @@ func Load(path string) (Config, error) {
 	if (cfg.TLSCertPath == "") != (cfg.TLSKeyPath == "") {
 		return Config{}, errors.New("TLS cert and key paths must be provided together")
 	}
-	if cfg.TLSCertPath == "" {
-		if !isLocalAddress(cfg.ListenAddress) {
-			return Config{}, errors.New("TLS cert/key paths are required for non-local listen addresses")
+	if cfg.PublicAddress != "" {
+		if _, _, err := pairing.ParseAddress(cfg.PublicAddress); err != nil {
+			return Config{}, errors.New("publicAddress must be a name or address, with a port or without")
 		}
-		cfg.UsesSelfSignedDevCert = true
 	}
 	if err := validatePortal(&cfg.Portal); err != nil {
 		return Config{}, err
@@ -239,77 +224,6 @@ func overrideBool(target *bool, envName string) error {
 	return nil
 }
 
-func (c Config) TLSConfig() (*tls.Config, error) {
-	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
-	if c.TLSCertPath != "" {
-		cert, err := tls.LoadX509KeyPair(c.TLSCertPath, c.TLSKeyPath)
-		if err != nil {
-			return nil, fmt.Errorf("load TLS certificate: %w", err)
-		}
-		tlsConfig.Certificates = []tls.Certificate{cert}
-		return tlsConfig, nil
-	}
-	cert, err := keptLocalhostCertificate(c.LocalhostCertificatePath(), c.localhostKeyPath(), time.Now())
-	if err != nil {
-		return nil, err
-	}
-	tlsConfig.Certificates = []tls.Certificate{cert}
-	return tlsConfig, nil
-}
-
-// localhostCertificateRenewBefore is how long before it expires the kept
-// localhost certificate is replaced, so a client that trusts it has a month
-// to notice a new one.
-const localhostCertificateRenewBefore = 30 * 24 * time.Hour
-
-// LocalhostCertificatePath is where the daemon keeps the certificate it makes
-// for a localhost bind without one. A client given this file trusts the
-// daemon without skipping verification (ADR-0055).
-func (c Config) LocalhostCertificatePath() string {
-	return filepath.Join(c.DataDir, "tls", "localhost-certificate.pem")
-}
-
-func (c Config) localhostKeyPath() string {
-	return filepath.Join(c.DataDir, "tls", "localhost-key.pem")
-}
-
-// keptLocalhostCertificate reuses the kept localhost certificate while it is
-// valid for localhost for more than a month, and otherwise makes and keeps a
-// new one. Both files are readable by the owner only.
-func keptLocalhostCertificate(certPath, keyPath string, now time.Time) (tls.Certificate, error) {
-	if cert, err := tls.LoadX509KeyPair(certPath, keyPath); err == nil {
-		leaf, err := x509.ParseCertificate(cert.Certificate[0])
-		if err == nil && leaf.VerifyHostname("localhost") == nil && leaf.NotAfter.After(now.Add(localhostCertificateRenewBefore)) {
-			cert.Leaf = leaf
-			return cert, nil
-		}
-	}
-	certPEM, keyPEM, err := selfSignedLocalhostCertificate(now)
-	if err != nil {
-		return tls.Certificate{}, err
-	}
-	if err := os.MkdirAll(filepath.Dir(certPath), 0o700); err != nil {
-		return tls.Certificate{}, fmt.Errorf("keep localhost TLS certificate: %w", err)
-	}
-	for _, file := range []struct {
-		path string
-		data []byte
-	}{{keyPath, keyPEM}, {certPath, certPEM}} {
-		if err := os.WriteFile(file.path, file.data, 0o600); err != nil {
-			return tls.Certificate{}, fmt.Errorf("keep localhost TLS certificate: %w", err)
-		}
-		if err := privatefile.Restrict(file.path); err != nil {
-			return tls.Certificate{}, fmt.Errorf("restrict localhost TLS certificate: %w", err)
-		}
-	}
-	cert, err := tls.X509KeyPair(certPEM, keyPEM)
-	if err != nil {
-		return tls.Certificate{}, fmt.Errorf("parse localhost TLS key pair: %w", err)
-	}
-	cert.Leaf, err = x509.ParseCertificate(cert.Certificate[0])
-	return cert, err
-}
-
 func loadFile(path string, cfg *Config) error {
 	file, err := os.Open(path)
 	if err != nil {
@@ -336,7 +250,6 @@ func resolveConfigFilePaths(cfg *Config, baseDir string) {
 	cfg.TLSKeyPath = resolveConfigFilePath(baseDir, cfg.TLSKeyPath)
 	cfg.DataDir = resolveConfigFilePath(baseDir, cfg.DataDir)
 	cfg.DataKeyFile = resolveConfigFilePath(baseDir, cfg.DataKeyFile)
-	cfg.EnrollmentSecretFile = resolveConfigFilePath(baseDir, cfg.EnrollmentSecretFile)
 	cfg.Assistant.APIKeyFile = resolveConfigFilePath(baseDir, cfg.Assistant.APIKeyFile)
 }
 
@@ -402,24 +315,6 @@ func DecodeDataKey(value string) ([]byte, error) {
 	return nil, errors.New("data key must decode to exactly 32 bytes")
 }
 
-func loadSecret(envName, path string) (string, error) {
-	if value := strings.TrimSpace(os.Getenv(envName)); value != "" {
-		return value, nil
-	}
-	if path == "" {
-		return "", fmt.Errorf("%s or enrollmentSecretFile is required", envName)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return "", fmt.Errorf("read enrollment secret file: %w", err)
-	}
-	value := strings.TrimSpace(string(data))
-	if value == "" {
-		return "", errors.New("enrollment secret is empty")
-	}
-	return value, nil
-}
-
 func loadOptionalSecret(envName, path string) (string, error) {
 	if value := strings.TrimSpace(os.Getenv(envName)); value != "" {
 		return value, nil
@@ -432,49 +327,4 @@ func loadOptionalSecret(envName, path string) (string, error) {
 		return "", fmt.Errorf("read assistant API key file: %w", err)
 	}
 	return strings.TrimSpace(string(data)), nil
-}
-
-func isLocalAddress(addr string) bool {
-	host, _, err := net.SplitHostPort(addr)
-	if err != nil {
-		return false
-	}
-	switch strings.ToLower(host) {
-	case "localhost", "127.0.0.1", "::1":
-		return true
-	default:
-		return false
-	}
-}
-
-func selfSignedLocalhostCertificate(now time.Time) (certPEM, keyPEM []byte, err error) {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		return nil, nil, fmt.Errorf("generate dev TLS key: %w", err)
-	}
-	serialLimit := new(big.Int).Lsh(big.NewInt(1), 128)
-	serial, err := rand.Int(rand.Reader, serialLimit)
-	if err != nil {
-		return nil, nil, fmt.Errorf("generate dev TLS serial: %w", err)
-	}
-	template := x509.Certificate{
-		SerialNumber: serial,
-		Subject:      pkix.Name{CommonName: "localhost"},
-		NotBefore:    now.Add(-time.Minute),
-		NotAfter:     now.Add(365 * 24 * time.Hour),
-		KeyUsage:     x509.KeyUsageDigitalSignature,
-		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-		DNSNames:     []string{"localhost"},
-		IPAddresses:  []net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("::1")},
-	}
-	certDER, err := x509.CreateCertificate(rand.Reader, &template, &template, &key.PublicKey, key)
-	if err != nil {
-		return nil, nil, fmt.Errorf("create dev TLS cert: %w", err)
-	}
-	keyDER, err := x509.MarshalECPrivateKey(key)
-	if err != nil {
-		return nil, nil, fmt.Errorf("marshal dev TLS key: %w", err)
-	}
-	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certDER}),
-		pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}), nil
 }

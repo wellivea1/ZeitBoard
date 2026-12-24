@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"non24.app/core/civilfmt"
+	"non24.app/core/pairing"
 	"non24.app/core/sources"
 	storage "non24.app/core/storage/sqlite"
 )
@@ -26,6 +27,7 @@ type recoveryPeer struct {
 	devices map[string]string
 	seq     int64
 	pushes  int
+	refuses bool // new devices
 }
 
 func newRecoveryPeer(t *testing.T) *recoveryPeer {
@@ -35,15 +37,14 @@ func newRecoveryPeer(t *testing.T) *recoveryPeer {
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		if r.URL.Path == "/v1/devices" {
-			var req registerDeviceRequest
-			if json.NewDecoder(r.Body).Decode(&req) != nil || req.EnrollmentSecret != "synthetic-enroll" {
-				http.Error(w, "enrollment rejected", 403)
+			if p.refuses {
+				http.Error(w, "the code does not work", http.StatusForbidden)
 				return
 			}
 			id := fmt.Sprintf("device_%d", len(p.devices)+1)
 			token := "synthetic-token-" + id
 			p.devices[token] = id
-			_ = json.NewEncoder(w).Encode(registerDeviceResponse{SchemaVersion: "v1", DeviceID: id, Token: token})
+			_ = json.NewEncoder(w).Encode(pairing.JoinResponse{SchemaVersion: "v1", DeviceID: id, Token: token})
 			return
 		}
 		device := p.devices[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
@@ -124,7 +125,7 @@ func newRecoveryPeer(t *testing.T) *recoveryPeer {
 
 func enrollRecoveryPeer(t *testing.T, a *App, p *recoveryPeer) {
 	t.Helper()
-	if _, err := a.ConfigureBackendSync(BackendSyncInput{Enabled: true, BackendURL: p.server.URL, EnrollmentSecret: "synthetic-enroll", InsecureSkipVerify: true}); err != nil {
+	if err := a.joinServerByCode(codeFor(t, p.server.URL)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -150,9 +151,11 @@ func TestFailedServerSwitchRetainsEnrollmentAndSuccessfulSwitchReconciles(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.ConfigureBackendSync(BackendSyncInput{Enabled: true, BackendURL: second.server.URL, EnrollmentSecret: "incorrect", InsecureSkipVerify: true}); err == nil {
-		t.Fatal("failed enrollment accepted")
+	second.refuses = true
+	if err := a.joinServerByCode(codeFor(t, second.server.URL)); err == nil {
+		t.Fatal("a refused code was accepted")
 	}
+	second.refuses = false
 	current, currentToken, err := a.store.LoadSyncConnection(context.Background())
 	if err != nil || current != prior || currentToken != priorToken {
 		t.Fatal("failed switch destroyed previous enrollment")

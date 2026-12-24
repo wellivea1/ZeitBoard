@@ -47,6 +47,11 @@ func TestFixturesMatchCheckedIn(t *testing.T) {
 		if walkErr != nil {
 			return walkErr
 		}
+		if entry.IsDir() && entry.Name() == "pairing" {
+			// Not a contract: what the phone and core/pairing are held to each
+			// other by, in their own tests.
+			return filepath.SkipDir
+		}
 		if entry.IsDir() || filepath.Ext(entry.Name()) != ".json" {
 			return nil
 		}

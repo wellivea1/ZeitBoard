@@ -75,7 +75,7 @@ export function AdviceText({
       <p>
         Higher levels take longer and use more of your plan. Figures are the day strips, task lists
         and drawings in an answer. The model is chosen, and figures turned off, in{" "}
-        <a href="#/settings/sync">Settings › Sync</a>.
+        <a href="#/settings/assistant">Settings › Assistant</a>.
       </p>
       <p className="help-source">Tested on {testedDay}, on made-up days.</p>
     </>

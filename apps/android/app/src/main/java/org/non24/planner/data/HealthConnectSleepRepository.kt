@@ -1,6 +1,7 @@
 package org.non24.planner.data
 
 import android.content.Context
+import androidx.core.content.edit
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.records.SleepSessionRecord
@@ -28,11 +29,15 @@ import org.non24.planner.domain.SleepEpisode
 object HealthConnectPermissions {
     const val READ_SLEEP = "android.permission.health.READ_SLEEP"
     const val READ_BACKGROUND = "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"
+    const val READ_HISTORY = "android.permission.health.READ_HEALTH_DATA_HISTORY"
     val required: Set<String> = setOf(READ_SLEEP)
 }
 
 interface HealthConnectClientAdapter {
     fun backgroundReadAvailable(): Boolean = false
+
+    /** Whether nights from more than 30 days ago can be asked for on this phone. */
+    fun historyReadAvailable(): Boolean = false
     fun availability(): HealthConnectAvailability
 
     suspend fun grantedPermissions(): Set<String>
@@ -41,15 +46,35 @@ interface HealthConnectClientAdapter {
     suspend fun readSleep(window: ReadWindow): List<SleepEpisode>
 }
 
+/**
+ * When every night Health Connect holds was last read. Reads in between cover
+ * the last 30 days, and a watch's app that brings old nights later is caught by
+ * the next whole one.
+ */
+interface HistoryMark {
+    var readAt: Instant?
+}
+
+internal class InMemoryHistoryMark(override var readAt: Instant? = null) : HistoryMark
+
+internal class SharedPreferencesHistoryMark(context: Context) : HistoryMark {
+    private val preferences = context.applicationContext.getSharedPreferences("zeitboard_health", Context.MODE_PRIVATE)
+    override var readAt: Instant?
+        get() = preferences.getLong("history_read_at", 0).takeIf { it > 0 }?.let(Instant::ofEpochSecond)
+        set(value) = preferences.edit { putLong("history_read_at", value?.epochSecond ?: 0) }
+}
+
 internal class HealthConnectSleepRepository(
     private val client: HealthConnectClientAdapter,
     localUserDataRepository: LocalUserDataRepository =
         LocalUserDataRepository(InMemoryLocalUserDataStore()),
     private val clock: Clock = Clock.systemUTC(),
+    private val history: HistoryMark = InMemoryHistoryMark(),
 ) : CorrectableSleepRepository(localUserDataRepository), HealthConnectRepository {
     private val refreshMutex = Mutex()
     private val refreshRequestSequence = AtomicLong(0)
     private var completedRefreshRequest = 0L
+    private var mayReadHistory = false
     private val mutableAvailability = MutableStateFlow(client.availability())
     private val mutablePermissionState = MutableStateFlow(initialPermissionState(mutableAvailability.value))
     private val mutableLastRefreshError = MutableStateFlow<String?>(null)
@@ -75,6 +100,12 @@ internal class HealthConnectSleepRepository(
     override val permissionState: StateFlow<HealthPermissionState> = mutablePermissionState.asStateFlow()
     override val lastRefreshError: StateFlow<String?> = mutableLastRefreshError.asStateFlow()
     override val requiredPermissions: Set<String> = HealthConnectPermissions.required
+    override val wantedPermissions: Set<String>
+        get() = requiredPermissions +
+            listOfNotNull(
+                HealthConnectPermissions.READ_HISTORY.takeIf { client.historyReadAvailable() },
+                HealthConnectPermissions.READ_BACKGROUND.takeIf { client.backgroundReadAvailable() },
+            )
 
     override suspend fun refreshPermissionState() = refreshMutex.withLock {
         refreshPermissionStateLocked()
@@ -90,6 +121,7 @@ internal class HealthConnectSleepRepository(
         }
         val granted = try {
             client.grantedPermissions().also { permissions ->
+                mayReadHistory = HealthConnectPermissions.READ_HISTORY in permissions
                 mutableBackgroundReadState.value = when {
                     !client.backgroundReadAvailable() -> BackgroundReadState.UNAVAILABLE
                     HealthConnectPermissions.READ_BACKGROUND !in permissions -> BackgroundReadState.REQUIRED
@@ -155,9 +187,14 @@ internal class HealthConnectSleepRepository(
         try {
             localUserDataRepository.initialize()
             val until = clock.instant()
-            val window = ReadWindow(until.minus(SourceReporting.LOOKBACK), until)
+            val everything = mayReadHistory && history.readAt?.isAfter(until.minus(SourceReporting.LOOKBACK)) != true
+            val window = ReadWindow(until.minus(if (everything) SourceReporting.EVERYTHING else SourceReporting.LOOKBACK), until)
             val episodes = client.readSleep(window).sortedByDescending { it.start }
-            localUserDataRepository.replaceHealthConnectSleepSnapshot(episodes)
+            // What a month's read does not reach stays as it was read before.
+            localUserDataRepository.replaceHealthConnectSleepSnapshot(episodes, judgedFrom = window.start.plus(SourcePresence.MARGIN))
+            // Nothing found is no reason to stop looking: the watch's own app may
+            // only be starting to fill it.
+            if (everything && episodes.isNotEmpty()) history.readAt = until
             // Kept with its window, so what it no longer returned is read
             // against what it covered and never against a later snapshot.
             mutableLastCompleteRead.value = CompleteRead(
@@ -195,6 +232,9 @@ internal class AndroidHealthConnectClientAdapter(
 ) : HealthConnectClientAdapter {
     override fun backgroundReadAvailable(): Boolean = availableClient()?.features?.getFeatureStatus(
         HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND,
+    ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+    override fun historyReadAvailable(): Boolean = availableClient()?.features?.getFeatureStatus(
+        HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_HISTORY,
     ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
     override fun availability(): HealthConnectAvailability =
         when (HealthConnectClient.getSdkStatus(context, HEALTH_CONNECT_PACKAGE)) {

@@ -25,7 +25,6 @@ import (
 )
 
 var (
-	ErrDeviceNotFound       = errors.New("device not found")
 	ErrProposalNotFound     = errors.New("proposal not found")
 	ErrProposalNotPending   = errors.New("proposal is not pending")
 	ErrRecordConflict       = errors.New("record id already exists with different payload")
@@ -38,13 +37,6 @@ type Store struct {
 	db         *sql.DB
 	aead       cipher.AEAD
 	signingKey []byte
-}
-
-type Device struct {
-	ID        string     `json:"deviceId"`
-	Label     string     `json:"label"`
-	CreatedAt time.Time  `json:"createdAt"`
-	RevokedAt *time.Time `json:"revokedAt,omitempty"`
 }
 
 type ProposalStatus string
@@ -153,9 +145,11 @@ func (s *Store) Close() error {
 
 func (s *Store) Migrate(ctx context.Context) error {
 	statements := []string{
+		// First, because another process may be writing: a code for a new device
+		// is made beside the running server.
+		`PRAGMA busy_timeout = 5000`,
 		`PRAGMA foreign_keys = ON`,
 		`PRAGMA journal_mode = WAL`,
-		`PRAGMA busy_timeout = 5000`,
 		`PRAGMA secure_delete = ON`,
 		`CREATE TABLE IF NOT EXISTS schema_migrations (
 			version INTEGER PRIMARY KEY,
@@ -312,6 +306,21 @@ func (s *Store) Migrate(ctx context.Context) error {
 			nonce BLOB NOT NULL,
 			ciphertext BLOB NOT NULL
 		)`,
+		// The codes that connect new devices, and what is known about a device
+		// beside its name (ADR-0090). See devices.go.
+		`CREATE TABLE IF NOT EXISTS pairings (
+			id TEXT PRIMARY KEY,
+			digest BLOB NOT NULL UNIQUE,
+			home_zone TEXT NOT NULL,
+			expires_at TEXT NOT NULL,
+			device_id TEXT NOT NULL DEFAULT ''
+		)`,
+		`CREATE TABLE IF NOT EXISTS device_details (
+			device_id TEXT PRIMARY KEY REFERENCES devices(id),
+			kind TEXT NOT NULL,
+			is_here INTEGER NOT NULL,
+			last_seen_at TEXT NOT NULL
+		)`,
 	}
 	for _, statement := range statements {
 		if _, err := s.db.ExecContext(ctx, statement); err != nil {
@@ -323,86 +332,6 @@ func (s *Store) Migrate(ctx context.Context) error {
 		time.Now().UTC().Format(time.RFC3339Nano),
 	)
 	return err
-}
-
-func (s *Store) RegisterDevice(ctx context.Context, id, label string, tokenHash []byte, createdAt time.Time) error {
-	if id == "" || len(tokenHash) != sha256.Size {
-		return errors.New("device id and token hash are required")
-	}
-	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO devices(id, label, token_hash, created_at) VALUES(?, ?, ?, ?)`,
-		id, label, append([]byte(nil), tokenHash...), createdAt.UTC().Format(time.RFC3339Nano),
-	)
-	return err
-}
-
-func (s *Store) FindDeviceByTokenHash(ctx context.Context, tokenHash []byte) (Device, error) {
-	var device Device
-	var createdAt string
-	err := s.db.QueryRowContext(ctx,
-		`SELECT id, label, created_at FROM devices WHERE token_hash = ? AND revoked_at = ''`,
-		append([]byte(nil), tokenHash...),
-	).Scan(&device.ID, &device.Label, &createdAt)
-	if errors.Is(err, sql.ErrNoRows) {
-		return Device{}, ErrDeviceNotFound
-	}
-	if err != nil {
-		return Device{}, err
-	}
-	device.CreatedAt, err = time.Parse(time.RFC3339Nano, createdAt)
-	if err != nil {
-		return Device{}, err
-	}
-	return device, nil
-}
-
-func (s *Store) ListDevices(ctx context.Context) ([]Device, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, label, created_at, revoked_at FROM devices ORDER BY created_at`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var devices []Device
-	for rows.Next() {
-		var device Device
-		var createdAt, revokedAt string
-		if err := rows.Scan(&device.ID, &device.Label, &createdAt, &revokedAt); err != nil {
-			return nil, err
-		}
-		created, err := time.Parse(time.RFC3339Nano, createdAt)
-		if err != nil {
-			return nil, err
-		}
-		device.CreatedAt = created.UTC()
-		if revokedAt != "" {
-			parsed, err := time.Parse(time.RFC3339Nano, revokedAt)
-			if err != nil {
-				return nil, err
-			}
-			parsed = parsed.UTC()
-			device.RevokedAt = &parsed
-		}
-		devices = append(devices, device)
-	}
-	return devices, rows.Err()
-}
-
-func (s *Store) RevokeDevice(ctx context.Context, id string, revokedAt time.Time) error {
-	result, err := s.db.ExecContext(ctx,
-		`UPDATE devices SET revoked_at = ? WHERE id = ? AND revoked_at = ''`,
-		revokedAt.UTC().Format(time.RFC3339Nano), id,
-	)
-	if err != nil {
-		return err
-	}
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if affected == 0 {
-		return ErrDeviceNotFound
-	}
-	return nil
 }
 
 func (s *Store) Append(ctx context.Context, deviceID string, records []syncmodel.PushRecord) (int64, int, error) {

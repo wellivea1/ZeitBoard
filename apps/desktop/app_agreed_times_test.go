@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"non24.app/core/domain"
+	"non24.app/core/pairing"
 )
 
 // requestServer stands in for the owner's server with one time request, which
@@ -31,7 +32,7 @@ func (s *requestServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/v1/devices":
 		w.WriteHeader(http.StatusCreated)
-		_ = json.NewEncoder(w).Encode(registerDeviceResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "synthetic-token"})
+		_ = json.NewEncoder(w).Encode(pairing.JoinResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "synthetic-token"})
 	case "/v1/portal/requests":
 		if s.listFails {
 			http.Error(w, "synthetic outage", http.StatusServiceUnavailable)

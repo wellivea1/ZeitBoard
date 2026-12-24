@@ -1,6 +1,8 @@
 package org.non24.planner
 
 import android.content.Context
+import android.os.Build
+import android.provider.Settings
 import kotlinx.coroutines.flow.StateFlow
 import org.non24.planner.data.AndroidHealthConnectClientAdapter
 import org.non24.planner.data.AndroidBackgroundSyncScheduler
@@ -22,6 +24,7 @@ import org.non24.planner.data.LocalUserDataRepository
 import org.non24.planner.data.MedicationRepository
 import org.non24.planner.data.SQLiteLocalUserDataStore
 import org.non24.planner.data.SharedPreferencesSettingsRepository
+import org.non24.planner.data.SharedPreferencesHistoryMark
 import org.non24.planner.data.SharedPreferencesSleepMarkStore
 import org.non24.planner.data.SettingsChoiceKeeper
 import org.non24.planner.data.SleepRepository
@@ -42,12 +45,15 @@ interface AppDependencies {
     val medicationRepository: MedicationRepository
     val localDataState: StateFlow<DurableLocalDataState>
 
-    /** Off unless the user enrols; local-only remains a supported mode. */
+    /** Off until the phone is connected; without a computer the app still works. */
     val syncStatus: StateFlow<SyncStatus>
 
     val backendSyncRepository: BackendSyncRepository
 
     val timeRequestNotifier: TimeRequestNotifier
+
+    /** What this phone is called, for the list of devices on the owner's computer. */
+    val phoneName: String get() = "Android phone"
 
     suspend fun initializeLocalUserData()
 }
@@ -68,7 +74,11 @@ class AppContainer(context: Context) : AppDependencies {
     override val healthConnectRepository: HealthConnectRepository = HealthConnectSleepRepository(
         AndroidHealthConnectClientAdapter(applicationContext),
         localUserDataRepository,
+        history = SharedPreferencesHistoryMark(applicationContext),
     )
+    override val phoneName: String
+        get() = Settings.Global.getString(applicationContext.contentResolver, Settings.Global.DEVICE_NAME)
+            ?.trim()?.take(60)?.takeIf(String::isNotEmpty) ?: Build.MODEL
     override val medicationRepository: MedicationRepository = LocalMedicationRepository(localUserDataRepository)
     override val localDataState: StateFlow<DurableLocalDataState> = localUserDataRepository.state
 

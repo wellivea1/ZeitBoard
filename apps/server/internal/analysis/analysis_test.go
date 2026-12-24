@@ -47,8 +47,8 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatalf("open private store: %v", err)
 	}
 	t.Cleanup(func() { _ = private.Close() })
-	if err := private.RegisterDevice(ctx, "dev_owner", "desktop",
-		auth.HashToken("tok"), now.Add(-40*24*time.Hour)); err != nil {
+	if err := private.AddDevice(ctx, store.NewDevice{ID: "dev_owner", Label: "desktop", TokenHash: auth.HashToken("tok")},
+		now.Add(-40*24*time.Hour)); err != nil {
 		t.Fatalf("register device: %v", err)
 	}
 

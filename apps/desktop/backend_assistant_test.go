@@ -10,23 +10,26 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"non24.app/core/pairing"
 )
 
-func TestAssistantOffMakesNoNetworkCalls(t *testing.T) {
+// Before anyone signs in, the panel says to, and nothing is started to ask.
+func TestTheAssistantBeforeAnyoneSignsIn(t *testing.T) {
 	app := newTestApp(t)
 	status, err := app.GetAssistantStatus()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if status.Enabled || status.Message == "" {
-		t.Fatalf("assistant should be off with guidance: %#v", status)
+	if !status.Enabled || status.Configured || status.Problem != "sign_in_needed" || app.ownServerRunning != nil {
+		t.Fatalf("the panel is told %#v", status)
 	}
 	reply, err := app.SendAssistantMessage(AssistantMessageInput{Message: "when am I likely awake tomorrow?"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reply.Available || reply.Result != "unavailable" || reply.Answer == "" {
-		t.Fatalf("assistant off should reply honestly: %#v", reply)
+	if reply.Available || reply.Result != "unavailable" || reply.Reason != "sign_in_needed" || reply.Answer == "" {
+		t.Fatalf("it answered %#v", reply)
 	}
 }
 
@@ -48,7 +51,7 @@ func TestAssistantMessageSendsRedactedContextAndMapsProposals(t *testing.T) {
 		switch r.URL.Path {
 		case "/v1/devices":
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(registerDeviceResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "assistant-token"})
+			_ = json.NewEncoder(w).Encode(pairing.JoinResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "assistant-token"})
 		case "/v1/assistant/message":
 			assistantBody, _ = io.ReadAll(r.Body)
 			_, _ = w.Write([]byte(`{"schema_version":"v1","backend":{"configured":true,"provider":"anthropic","model":"claude-sonnet-5"},"result":"proposal_pending","action":"propose_place_task","answer":"I found a window inside your predicted waking time.","proposals":[{"proposalId":"proposal_srv_01","status":"pending","decisionToken":"one-use-token","payload":` + payload + `}]}`))
@@ -135,7 +138,7 @@ func TestAssistantMedicalRefusalPassesThroughWithoutProposal(t *testing.T) {
 		switch r.URL.Path {
 		case "/v1/devices":
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(registerDeviceResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "refusal-token"})
+			_ = json.NewEncoder(w).Encode(pairing.JoinResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "refusal-token"})
 		case "/v1/assistant/message":
 			assistantBody, _ = io.ReadAll(r.Body)
 			_, _ = w.Write([]byte(`{"schema_version":"v1","backend":{"configured":false,"provider":"none"},"result":"refused_medical","action":"answer_only","answer":"I can't help with medical decisions like medication or dosing. I can show when you logged doses relative to your rhythm, or help you plan around appointments.","proposals":[]}`))

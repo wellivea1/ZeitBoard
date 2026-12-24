@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"non24.app/core/pairing"
 )
 
 func TestSyncUnsupportedOrIncompleteAcknowledgmentRetainsPendingRecords(t *testing.T) {
@@ -16,7 +18,7 @@ func TestSyncUnsupportedOrIncompleteAcknowledgmentRetainsPendingRecords(t *testi
 			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
 				case "/v1/devices":
-					_ = json.NewEncoder(w).Encode(registerDeviceResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "synthetic-version-token"})
+					_ = json.NewEncoder(w).Encode(pairing.JoinResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "synthetic-version-token"})
 				case "/v1/sync/pull":
 					writePullFixture(t, w, r, syncPullResponse{})
 				case "/v1/sync/push":
@@ -44,7 +46,7 @@ func TestSyncUnsupportedResponseCannotApplyRecords(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/devices":
-			_ = json.NewEncoder(w).Encode(registerDeviceResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "synthetic-version-token"})
+			_ = json.NewEncoder(w).Encode(pairing.JoinResponse{SchemaVersion: "v1", DeviceID: "device_desktop", Token: "synthetic-version-token"})
 		case "/v1/sync/pull":
 			_ = json.NewEncoder(w).Encode(syncPullResponse{SchemaVersion: "unsupported", Cursor: 1, Records: []syncEnvelope{{Seq: 1, RecordID: observation.ObservationID, Kind: "observation", DeviceID: "device_other", CreatedAt: observation.Provenance.RecordedAt, Payload: mustJSON(t, observation)}}})
 		default:

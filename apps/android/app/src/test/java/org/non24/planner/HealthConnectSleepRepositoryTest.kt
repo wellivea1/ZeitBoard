@@ -1,5 +1,6 @@
 package org.non24.planner
 
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
 import kotlinx.coroutines.test.runTest
@@ -11,6 +12,7 @@ import org.junit.Test
 import org.non24.planner.data.HealthConnectClientAdapter
 import org.non24.planner.data.HealthConnectPermissions
 import org.non24.planner.data.HealthConnectSleepRepository
+import org.non24.planner.data.InMemoryHistoryMark
 import org.non24.planner.data.InMemoryLocalUserDataStore
 import org.non24.planner.data.LocalUserDataRepository
 import org.non24.planner.data.ReadWindow
@@ -31,7 +33,7 @@ class HealthConnectSleepRepositoryTest {
     @Test
     fun refreshReadsOnlyAfterPermissionIsGranted() = runTest {
         val adapter = FakeHealthConnectClientAdapter()
-        val repository = HealthConnectSleepRepository(adapter)
+        val repository = HealthConnectSleepRepository(adapter, clock = clock)
 
         repository.refresh()
         assertEquals(HealthPermissionState.REQUIRED, repository.permissionState.value)
@@ -50,7 +52,7 @@ class HealthConnectSleepRepositoryTest {
         val adapter = FakeHealthConnectClientAdapter(
             availability = HealthConnectAvailability.UPDATE_REQUIRED,
         )
-        val repository = HealthConnectSleepRepository(adapter)
+        val repository = HealthConnectSleepRepository(adapter, clock = clock)
 
         repository.refresh()
 
@@ -63,7 +65,7 @@ class HealthConnectSleepRepositoryTest {
         val adapter = FakeHealthConnectClientAdapter().apply {
             granted = HealthConnectPermissions.required
         }
-        val repository = HealthConnectSleepRepository(adapter)
+        val repository = HealthConnectSleepRepository(adapter, clock = clock)
         repository.refresh()
         val imported = repository.sourceEpisodes.value
 
@@ -79,7 +81,7 @@ class HealthConnectSleepRepositoryTest {
         val adapter = FakeHealthConnectClientAdapter().apply {
             granted = HealthConnectPermissions.required
         }
-        val repository = HealthConnectSleepRepository(adapter)
+        val repository = HealthConnectSleepRepository(adapter, clock = clock)
         repository.refresh()
         assertTrue(repository.sourceEpisodes.value.isNotEmpty())
 
@@ -115,6 +117,60 @@ class HealthConnectSleepRepositoryTest {
         assertEquals(HealthPermissionState.UNAVAILABLE, restoredRepository.permissionState.value)
     }
 
+    /** Past data is read whole once there is some; a month's read afterwards leaves the older nights as they are. */
+    @Test
+    fun everythingIsReadOnceThereIsSomethingAndKept() = runTest {
+        val adapter = FakeHealthConnectClientAdapter().apply { granted = HealthConnectPermissions.required }
+        val mark = InMemoryHistoryMark()
+        var now = Instant.parse("2026-06-15T12:00:00Z")
+        val moving = object : java.time.Clock() {
+            override fun getZone() = ZoneOffset.UTC
+            override fun withZone(zone: java.time.ZoneId) = this
+            override fun instant() = now
+        }
+        val repository = HealthConnectSleepRepository(adapter, clock = moving, history = mark)
+        repository.refresh()
+        assertEquals(Duration.ofDays(30), adapter.windows.last().let { Duration.between(it.start, it.end) })
+        assertNull(mark.readAt)
+
+        adapter.granted = adapter.granted + HealthConnectPermissions.READ_HISTORY
+        adapter.returnEmptySnapshot = true
+        // Empty, it is read whole each time, until the watch's app has filled it.
+        for (empty in listOf(true, true, false)) {
+            adapter.returnEmptySnapshot = empty
+            assertNull(mark.readAt)
+            repository.refresh()
+            assertTrue(Duration.between(adapter.windows.last().start, adapter.windows.last().end) > Duration.ofDays(10 * 365))
+        }
+        assertEquals(now, mark.readAt)
+        repository.refresh()
+        assertEquals(Duration.ofDays(30), adapter.windows.last().let { Duration.between(it.start, it.end) })
+
+        // Three weeks on, a month's read that ends short of that night says nothing about it.
+        now = now.plus(Duration.ofDays(20))
+        mark.readAt = now
+        now = now.plus(Duration.ofDays(29))
+        adapter.returnEmptySnapshot = true
+        repository.refresh()
+        assertEquals("health-sleep-1", repository.sourceEpisodes.value.single().id)
+    }
+
+    @Test
+    fun theSetupAsksOnceForWhatThisPhoneHas() {
+        assertEquals(HealthConnectPermissions.required, HealthConnectSleepRepository(FakeHealthConnectClientAdapter()).wantedPermissions)
+        val all = object : HealthConnectClientAdapter by FakeHealthConnectClientAdapter() {
+            override fun backgroundReadAvailable() = true
+            override fun historyReadAvailable() = true
+        }
+        assertEquals(
+            setOf(HealthConnectPermissions.READ_SLEEP, HealthConnectPermissions.READ_HISTORY, HealthConnectPermissions.READ_BACKGROUND),
+            HealthConnectSleepRepository(all).wantedPermissions,
+        )
+    }
+
+    /** A day after the night the adapter gives. */
+    private val clock = java.time.Clock.fixed(Instant.parse("2026-06-15T12:00:00Z"), ZoneOffset.UTC)
+
     private class FakeHealthConnectClientAdapter(
         private val availability: HealthConnectAvailability = HealthConnectAvailability.AVAILABLE,
     ) : HealthConnectClientAdapter {
@@ -122,6 +178,7 @@ class HealthConnectSleepRepositoryTest {
         var readCount: Int = 0
         var returnEmptySnapshot: Boolean = false
         var readFailure: Throwable? = null
+        val windows = mutableListOf<ReadWindow>()
 
         override fun availability(): HealthConnectAvailability = availability
 
@@ -129,6 +186,7 @@ class HealthConnectSleepRepositoryTest {
 
         override suspend fun readSleep(window: ReadWindow): List<SleepEpisode> {
             readCount += 1
+            windows += window
             readFailure?.let { throw it }
             if (returnEmptySnapshot) return emptyList()
             return listOf(

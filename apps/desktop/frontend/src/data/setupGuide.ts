@@ -22,7 +22,7 @@ export const setupStepWords: Record<SetupStepId, SetupStepWords> = {
   phone: {
     title: "Nights from your phone",
     body: "The Android app can read them from your watch.",
-    href: "#/settings/sync",
+    href: "#/settings/devices",
   },
   reaching: {
     title: "Who you need to reach",

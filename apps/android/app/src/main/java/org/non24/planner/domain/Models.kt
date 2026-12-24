@@ -135,6 +135,8 @@ data class AppSettings(
     val shareReportedStatus: Boolean = false,
     /** Off by default: the sleep buttons record sleep and say nothing to anyone. */
     val followSleepTaps: Boolean = false,
+    /** Whether the first screens were gone through; until then the app opens on them. */
+    val setUp: Boolean = false,
 )
 
 enum class BackgroundReadState { UNKNOWN, UNAVAILABLE, REQUIRED, GRANTED }
