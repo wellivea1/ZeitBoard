@@ -45,12 +45,8 @@ const (
 // for something else.
 var alphabet = base32.NewEncoding("0123456789ABCDEFGHJKMNPQRSTVWXYZ").WithPadding(base32.NoPadding)
 
-var (
-	// ErrNotACode is what was typed or scanned when it cannot be a code.
-	ErrNotACode = errors.New("That is not a ZeitBoard code. It has sixteen letters and digits.")
-	// ErrOtherServer is a server the code was not made for.
-	ErrOtherServer = errors.New("the code was made for another server")
-)
+// ErrNotACode is what was typed or scanned when it cannot be a code.
+var ErrNotACode = errors.New("That is not a ZeitBoard code. It has sixteen letters and digits.")
 
 // Code is sixteen characters, written without spaces.
 type Code string

@@ -33,12 +33,44 @@ type SaveDialogOptions struct {
 
 var errNoWindow = errors.New("the window is not open")
 
+// standInChoice answers for the file dialogs in a build made for a browser,
+// which has none.
+var standInChoice func() []string
+
 // OpenFileDialog asks for a file. No path and no error means that the person
 // changed their mind.
 func OpenFileDialog(_ context.Context, options OpenDialogOptions) (string, error) {
+	if standInChoice != nil {
+		return strings.Join(standInChoice(), ""), nil
+	}
+	dialog, err := openDialog(options)
+	if err != nil {
+		return "", err
+	}
+	return chosen(dialog.PromptForSingleSelection())
+}
+
+// OpenFilesDialog asks for one file or several that belong together, as a large
+// export comes. No paths and no error means that the person changed their mind.
+func OpenFilesDialog(_ context.Context, options OpenDialogOptions) ([]string, error) {
+	if standInChoice != nil {
+		return standInChoice(), nil
+	}
+	dialog, err := openDialog(options)
+	if err != nil {
+		return nil, err
+	}
+	paths, err := dialog.PromptForMultipleSelection()
+	if _, err := chosen("", err); err != nil {
+		return nil, err
+	}
+	return paths, nil
+}
+
+func openDialog(options OpenDialogOptions) (*application.OpenFileDialogStruct, error) {
 	app := application.Get()
 	if app == nil {
-		return "", errNoWindow
+		return nil, errNoWindow
 	}
 	dialog := app.Dialog.OpenFile().SetTitle(options.Title).CanChooseFiles(true)
 	for _, filter := range options.Filters {
@@ -47,7 +79,7 @@ func OpenFileDialog(_ context.Context, options OpenDialogOptions) (string, error
 	if window := app.Window.Current(); window != nil {
 		dialog.AttachToWindow(window)
 	}
-	return chosen(dialog.PromptForSingleSelection())
+	return dialog, nil
 }
 
 // SaveFileDialog asks where to save. No path and no error means that the

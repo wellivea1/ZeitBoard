@@ -5,6 +5,7 @@ import { ForecastHelp } from "../components/ForecastHelp";
 import { HomeSetup } from "../components/HomeSetup";
 import { HomeSharing } from "../components/HomeSharing";
 import { HomeSetupGuide } from "../components/HomeSetupGuide";
+import { SetupPage } from "./setup/SetupPage";
 import { OutlookPanel } from "../components/OutlookPanel";
 import { QuickLogBar } from "../components/QuickLogBar";
 import { StatusBar } from "../components/StatusBar";
@@ -27,10 +28,13 @@ import {
   type MedicationsData,
 } from "../data/medications";
 import { loadOutlook, outlookUnavailable } from "../data/outlook";
+import { loadSetup, type Setup } from "../data/setup";
 import { hasOwnerEventService } from "../data/ownerEvents";
 import { overviewUnavailable } from "../data/overview";
 import type { QuickLogState } from "../data/quickLog";
 import { sleepDataChangedEvent, notifySleepDataChanged } from "../data/sleepDataEvents";
+import { assistantConnectionChangedEvent } from "../data/assistant";
+import { devicesChangedEvent } from "../data/devices";
 import { loadSourceStatuses, sourceNote } from "../data/sourceStatus";
 import { useLoaded } from "../state/useLoaded";
 import { hasDesktopBridge } from "../data/wailsBridge";
@@ -103,8 +107,34 @@ function useHomeMedications() {
   return { data, busy, available, log };
 }
 
+/** Home, or the page that sets ZeitBoard up until that is finished. */
 export function HomeScreen() {
-  const { overview, mode, outlook, loading } = useHomeProjection();
+  const { data: setup, set } = useLoaded<Setup | null>(loadSetup, {
+    events: [
+      sleepDataChangedEvent,
+      calendarDataChangedEvent,
+      devicesChangedEvent,
+      assistantConnectionChangedEvent,
+    ],
+    fallback: () => null,
+  });
+  const projection = useHomeProjection();
+  if (setup?.open) {
+    return <SetupPage setup={setup} overview={projection.overview} onChange={set} />;
+  }
+  return <Almanac projection={projection} setup={setup} />;
+}
+
+function Almanac({
+  projection,
+  setup,
+}: {
+  projection: ReturnType<typeof useHomeProjection>;
+  setup: Setup | null | undefined;
+}) {
+  const { overview, mode, outlook } = projection;
+  // Until it is known whether this is still the setup, neither is shown.
+  const loading = projection.loading || (setup === undefined && hasDesktopBridge());
   // It starts today and runs 72 hours ahead, so like the lead it is read again
   // as time passes, not only when a record or a calendar changes.
   const { data: calendar } = useLoaded<CalendarDay[] | null>(loadDiary, {
@@ -180,7 +210,7 @@ export function HomeScreen() {
             />
           </section>
           <HomeSharing freshness={overview.freshness} />
-          <HomeSetupGuide />
+          <HomeSetupGuide steps={setup?.steps ?? []} />
         </>
       ) : loading ? null : overview.status === "unavailable" ? (
         <HomeRecovery />

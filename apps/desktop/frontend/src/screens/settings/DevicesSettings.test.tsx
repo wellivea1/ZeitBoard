@@ -270,6 +270,24 @@ it("offers to answer on a network where nothing was ever connected", async () =>
   expect(answer).toHaveBeenCalled();
 });
 
+it("says when Windows keeps the devices out, and asks it again", async () => {
+  const allow = vi.fn(async () => {
+    throw "Windows was told No, so your phone cannot reach this computer.";
+  });
+  const methods = app({
+    GetDevices: vi.fn(async () => ({ ...together, blocked: true })),
+    AllowDevices: allow,
+  });
+  render(<DevicesSettings />);
+  expect(await screen.findByText("Windows is keeping your devices out")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Ask Windows again" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("told No");
+  allow.mockResolvedValue(undefined as never);
+  methods.GetDevices.mockResolvedValue(together as never);
+  fireEvent.click(screen.getByRole("button", { name: "Ask Windows again" }));
+  await waitFor(() => expect(screen.queryByText("Windows is keeping your devices out")).toBeNull());
+});
+
 it("shows only a QR Code that the app drew", async () => {
   app({
     OpenPairing: async () =>

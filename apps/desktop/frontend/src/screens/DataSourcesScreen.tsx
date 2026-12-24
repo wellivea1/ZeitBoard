@@ -2,7 +2,7 @@ import { PageHeader } from "../components/AppShell";
 import { ActivityExportPanel } from "../components/ActivityExportPanel";
 import { CalendarSourcesPanel } from "../components/CalendarSourcesPanel";
 import { DataSourceStatusPanel } from "../components/DataSourceStatusPanel";
-import { SleepImportPanel } from "../components/SleepImportPanel";
+import { NightsYouHave } from "../components/NightsYouHave";
 import { loadActivityCollection, type ActivityCollection } from "../data/activityCollection";
 import { loadBackendSyncStatus } from "../data/backendSync";
 import {
@@ -78,7 +78,7 @@ export function DataSourcesScreen() {
           available={calendars?.available ?? false}
           onChanged={notifyCalendarDataChanged}
         />
-        <SleepImportPanel />
+        <NightsYouHave />
         <ActivityExportPanel />
       </section>
     </>

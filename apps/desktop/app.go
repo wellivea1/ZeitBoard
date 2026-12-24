@@ -116,11 +116,13 @@ type App struct {
 	// (ADR-0066).
 	chatGPTSignInMu     sync.Mutex
 	chatGPTSignInCancel context.CancelFunc
+	chatGPTSignInPage   string
 	// assistantMu guards the way to stop the message now being answered.
-	assistantMu        sync.Mutex
-	assistantStop      context.CancelFunc
-	sleepImportMu      sync.Mutex
-	sleepImportPending map[string]pendingSleepImportFile
+	assistantMu   sync.Mutex
+	assistantStop context.CancelFunc
+	// sleepFile is the file its owner is looking at before bringing it in.
+	sleepFileMu sync.Mutex
+	sleepFile   *pendingSleepFile
 	// accountActivityMu guards the export being previewed and the nights
 	// worked out from the kept activity (ADR-0059).
 	accountActivityMu      sync.Mutex
@@ -153,6 +155,10 @@ type App struct {
 	paceMu sync.Mutex
 	pace   PlanningPaceDTO
 
+	// setupMu guards how far the setup has come. setupState stands in for its
+	// file where there is no data folder.
+	setupMu    sync.Mutex
+	setupState *setupState
 	// noticesMu guards the notes the owner closed.
 	noticesMu       sync.Mutex
 	closedNotices   []string
@@ -476,7 +482,6 @@ func (a *App) shutdown(ctx context.Context) {
 	a.stopLocalAnalysis()
 	a.closeBackendHTTPClients()
 	a.stopOwnServer()
-	a.clearPendingSleepImports()
 	_ = a.tray.Stop()
 	a.stopActivityService(ctx)
 	if a.store != nil {

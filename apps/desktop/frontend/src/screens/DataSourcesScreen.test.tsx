@@ -21,7 +21,7 @@ describe("DataSourcesScreen structure", () => {
   it("leads with what is connected, then calendars, then importing", () => {
     render(<DataSourcesScreen />);
     const workspace = screen.getByRole("region", { name: "Data source review" });
-    const headings = ["Connected", "Calendars", "Import sleep"].map((name) =>
+    const headings = ["Connected", "Calendars", "Nights you already have"].map((name) =>
       screen.getByRole("heading", { name }),
     );
 

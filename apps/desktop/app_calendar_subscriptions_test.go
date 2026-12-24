@@ -182,3 +182,20 @@ func TestRedirectsStayOnHTTPS(t *testing.T) {
 		t.Error("a redirect to plain HTTP was followed")
 	}
 }
+
+// A calendar goes by its own name when nobody gives it another, and a web page
+// is said to be one.
+func TestAPastedAddressIsNamedAndAWebPageIsNoCalendar(t *testing.T) {
+	app := subscriptionApp(t)
+	body := strings.Replace(desktopCalendarFixture, "BEGIN:VEVENT", "X-WR-CALNAME:Family\\, and friends\r\nBEGIN:VEVENT", 1)
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) { _, _ = response.Write([]byte(body)) }))
+	defer server.Close()
+	kept, err := app.SubscribeCalendar(CalendarSubscriptionInput{Address: server.URL + "/basic.ics"})
+	if err != nil || kept.Label != "Family, and friends" {
+		t.Fatalf("kept as %q, %v", kept.Label, err)
+	}
+	body = "\n<!DOCTYPE html><title>Calendar</title>"
+	if _, err := app.SubscribeCalendar(CalendarSubscriptionInput{Address: server.URL + "/r/settings"}); err == nil || !strings.Contains(err.Error(), "opens a web page") {
+		t.Fatalf("a web page: %v", err)
+	}
+}

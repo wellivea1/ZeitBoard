@@ -144,13 +144,15 @@ This needs a security review before it is relied on, and its own section in `thr
 - **Google Health and Fitbit.** Read from Google's ZIP as it came, opening only the sleep files. Two
   layouts are described: `Global Export Data/sleep-*.json`, and a newer one with `UserSleeps_*` tables.
   Neither description is Google's own, so both have to be confirmed on a real recent export.
-- **Fitbit's own CSV.** The converter exists in `zeitboard-history`; it moves into the window.
+- **Fitbit's own CSV**, a month at a time, as fitbit.com gave it.
 - **Any other table.** The person says which columns hold the start and the end, and sees the first
   rows as ZeitBoard reads them.
-- **Time zones.** Exports often leave them out, so the window asks, and takes ranges for travel. A time
-  that a clock change makes ambiguous is listed for a look rather than stopping the file.
-- **The same night twice.** Overlapping reports already count as one sleep
-  (`ingest.ResolveOverlappingSleepReports`), so a phone and an export can both be used.
+- **Time zones.** Exports often leave them out, so the window asks, and takes days spent elsewhere. An
+  hour that came twice, when the clocks went back, is settled by how long the sleep lasted.
+- **The same night twice.** What the phone already sent stays out, so both can be used.
+- **Paper.** Typed in, a line for each night.
+
+Decided in [ADR-0091](decisions/0091-files-of-nights-as-they-come.md).
 
 Garmin's, Oura's and Apple's own exports are not read in the first release. Their nights come through
 Health Connect, or as a table.

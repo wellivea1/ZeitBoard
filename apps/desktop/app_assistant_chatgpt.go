@@ -94,28 +94,32 @@ func connectionDTO(response chatGPTStatusResponse) AssistantConnectionDTO {
 // OpenAI, and none at all while nothing needed a server yet: ZeitBoard's own
 // offers the sign-in, and starts when it is taken up.
 func (a *App) GetAssistantConnection() (AssistantConnectionDTO, error) {
+	return a.assistantConnection(a.applicationContext()), nil
+}
+
+func (a *App) assistantConnection(ctx context.Context) AssistantConnectionDTO {
 	cfg, token, err := a.requireBackendSync()
 	if errors.Is(err, errBackendSyncOff) {
 		if a.appOnly(cfg) {
-			return AssistantConnectionDTO{Message: errAppOnly.Error()}, nil
+			return AssistantConnectionDTO{Message: errAppOnly.Error()}
 		}
-		return AssistantConnectionDTO{Reachable: true, Offered: true, State: "disconnected"}, nil
+		return AssistantConnectionDTO{Reachable: true, Offered: true, State: "disconnected"}
 	}
 	if err != nil {
-		return AssistantConnectionDTO{Message: serverErrorWords(err)}, nil
+		return AssistantConnectionDTO{Message: serverErrorWords(err)}
 	}
 	var response chatGPTStatusResponse
-	err = a.newPassiveBackendClient(cfg, token).getJSON(a.applicationContext(), "/v1/assistant/chatgpt", &response)
+	err = a.newPassiveBackendClient(cfg, token).getJSON(ctx, "/v1/assistant/chatgpt", &response)
 	var refused backendHTTPError
 	if errors.As(err, &refused) && refused.StatusCode == http.StatusNotFound {
 		// A server from before ADR-0066 offers no sign-in.
 		return AssistantConnectionDTO{Reachable: true,
-			Message: "Your server is from before signing in to ChatGPT. Update it to use your ChatGPT plan."}, nil
+			Message: "Your server is from before signing in to ChatGPT. Update it to use your ChatGPT plan."}
 	}
 	if err != nil {
-		return AssistantConnectionDTO{Message: serverErrorWords(err)}, nil
+		return AssistantConnectionDTO{Message: serverErrorWords(err)}
 	}
-	return connectionDTO(response), nil
+	return connectionDTO(response)
 }
 
 // ConnectChatGPT signs the assistant in to the owner's ChatGPT plan: it opens
@@ -155,6 +159,9 @@ func (a *App) ConnectChatGPT() (AssistantConnectionDTO, error) {
 	if err != nil || address.Scheme != "https" || address.Host == "" || begun.SignIn.State == "" {
 		return AssistantConnectionDTO{}, errors.New("The server's sign-in address could not be used.")
 	}
+	a.chatGPTSignInMu.Lock()
+	a.chatGPTSignInPage = address.String()
+	a.chatGPTSignInMu.Unlock()
 	openSignInPage(a.applicationContext(), address.String())
 	waiting, stop := context.WithTimeout(ctx, chatGPTSignInTimeout)
 	defer stop()
@@ -197,6 +204,17 @@ func (a *App) OpenAssistantPage(input AssistantPageInput) error {
 	}
 	openInBrowser(a.applicationContext(), address)
 	return nil
+}
+
+// ReopenChatGPTSignIn opens the page of the sign-in that is waiting once more,
+// for someone who closed it.
+func (a *App) ReopenChatGPTSignIn() {
+	a.chatGPTSignInMu.Lock()
+	address := a.chatGPTSignInPage
+	a.chatGPTSignInMu.Unlock()
+	if address != "" {
+		openSignInPage(a.applicationContext(), address)
+	}
 }
 
 // CancelChatGPTSignIn stops the sign-in waiting for the browser. Once the
@@ -283,7 +301,7 @@ func (a *App) beginChatGPTSignIn() (context.Context, func(), error) {
 	a.chatGPTSignInCancel = cancel
 	return ctx, func() {
 		a.chatGPTSignInMu.Lock()
-		a.chatGPTSignInCancel = nil
+		a.chatGPTSignInCancel, a.chatGPTSignInPage = nil, ""
 		a.chatGPTSignInMu.Unlock()
 		cancel()
 	}, nil

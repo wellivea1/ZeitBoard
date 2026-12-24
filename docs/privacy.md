@@ -536,8 +536,8 @@ and Claude on the web and phones, take remote servers only, and ZeitBoard offers
 
 Fixtures, tests, screenshots, demos, and static assets contain synthetic data
 only. The `tools/` fixture generator is deterministic and checks trusted-view
-fixtures for forbidden private keys. Real exports, converted import files,
-transcription sheets, validation databases, detailed backtest points, and chart
+fixtures for forbidden private keys. Real exports, nights copied
+from charts, validation databases, detailed backtest points, and chart
 renders must never be committed, attached to issues, or used in CI. Aggregate
 backtest metrics may be committed when they contain no raw timestamps or
 identifiers.

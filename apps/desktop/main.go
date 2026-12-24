@@ -6,15 +6,21 @@ import (
 	"log"
 	"log/slog"
 	"os"
+	"slices"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
+	"non24.app/desktop/platform/firewall"
 )
 
 //go:embed all:frontend/dist
 var assets embed.FS
 
 func main() {
+	if slices.Contains(os.Args[1:], firewall.Flag) {
+		letDevicesIn()
+		return
+	}
 	desktop := NewApp()
 	desktop.window.startHidden = launchedInBackground(os.Args[1:])
 
@@ -44,6 +50,7 @@ func main() {
 		Hidden:           desktop.window.startHidden,
 		BackgroundColour: windowBackground(desktop.appearance.Theme, app.Env.IsDarkMode()),
 		URL:              "/",
+		EnableFileDrop:   true,
 	})
 	desktop.window.mu.Lock()
 	desktop.window.actions = windowActions{
@@ -55,6 +62,11 @@ func main() {
 	window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
 		desktop.onDomReady(desktop.applicationContext())
 	})
+	window.OnWindowEvent(events.Common.WindowFilesDropped, func(event *application.WindowEvent) {
+		if target := event.Context().DropTargetDetails(); target != nil {
+			go desktop.filesDropped(target.ElementID, event.Context().DroppedFiles())
+		}
+	})
 	window.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
 		if desktop.beforeClose(desktop.applicationContext()) {
 			event.Cancel()
@@ -64,6 +76,26 @@ func main() {
 	})
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
+	}
+}
+
+// letDevicesIn is all this program does when Windows has just asked whether it
+// may, and was told Yes: it then has an administrator's rights, and gives them
+// up again by ending.
+func letDevicesIn() {
+	program, err := os.Executable()
+	if err == nil {
+		err = firewall.Allow(program)
+	}
+	if err != nil {
+		os.Exit(1)
+	}
+}
+
+// filesDropped hands files dropped on the window to the part they fell on.
+func (a *App) filesDropped(target string, paths []string) {
+	if target == sleepFileDropTarget && len(paths) > 0 {
+		a.sleepFilesDropped(paths)
 	}
 }
 

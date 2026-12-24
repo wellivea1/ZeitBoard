@@ -111,16 +111,19 @@ func TestTheLogsSourcesAreCountedWithoutSendingTheLog(t *testing.T) {
 // imported nights reported are different evidence, and are counted apart.
 func TestSleepSourcesKeepEachProvenanceApart(t *testing.T) {
 	app := newTestApp(t)
-	night := func(id, day, evidence string) string {
-		return `{"observation_id":"` + id + `","kind":"sleep_episode",` +
-			`"start_at":"2023-01-` + day + `T05:00:00Z","end_at":"2023-01-` + day + `T13:00:00Z",` +
-			`"zone_id":"America/New_York","sleep":{"classification":"principal"},` +
-			`"provenance":{"acquisition_method":"file_import","evidence_status":"` + evidence + `",` +
-			`"recorded_at":"2023-01-` + day + `T13:00:00Z","source_record_id":"synthetic-` + id + `"}}`
+	night := func(day int, evidence string) storage.SleepObservationRecord {
+		start := time.Date(2023, 1, day, 5, 0, 0, 0, time.UTC)
+		return storage.SleepObservationRecord{
+			Kind: storage.SleepKindEpisode, StartAt: start, EndAt: start.Add(8 * time.Hour), ZoneID: "America/New_York",
+			Sleep: storage.SleepObservationDetails{Classification: storage.SleepClassificationPrincipal},
+			Provenance: storage.SleepObservationProvenance{
+				AcquisitionMethod: storage.ProvenanceAcquisitionFileImport, EvidenceStatus: evidence, RecordedAt: start.Add(8 * time.Hour),
+			},
+		}
 	}
-	if _, err := app.ImportSleepData(SleepImportInput{FileName: "synthetic.json", Contents: `{"schema_version":"v1",` +
-		`"generated_at":"2024-01-01T00:00:00Z","observations":[` +
-		night("obs_observed", "01", "directly_observed") + `,` + night("obs_reported", "02", "user_reported") + `]}`}); err != nil {
+	if _, err := app.store.BringInSleep(context.Background(), "synthetic.zip", []storage.SleepObservationRecord{
+		night(1, storage.ProvenanceEvidenceDirectlyObserved), night(2, storage.ProvenanceEvidenceUserReported),
+	}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	sources, err := app.GetSleepSources()

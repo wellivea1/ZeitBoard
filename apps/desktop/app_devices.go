@@ -60,7 +60,9 @@ type serverDevice struct {
 	RevokedAt  *time.Time `json:"revokedAt"`
 }
 
-func (a *App) GetDevices() (DevicesDTO, error) {
+func (a *App) GetDevices() (DevicesDTO, error) { return a.devicesWithin(a.applicationContext()) }
+
+func (a *App) devicesWithin(ctx context.Context) (DevicesDTO, error) {
 	thisComputer := DeviceDTO{Name: computerName(), Kind: pairing.KindComputer, ThisComputer: true}
 	list := DevicesDTO{Server: "none", Devices: []DeviceDTO{thisComputer}}
 	cfg, token, err := a.requireBackendSync()
@@ -77,7 +79,7 @@ func (a *App) GetDevices() (DevicesDTO, error) {
 		return list, nil
 	}
 	var kept serverDeviceList
-	if err := a.newPassiveBackendClient(cfg, token).getJSON(a.applicationContext(), "/v1/devices", &kept); err != nil {
+	if err := a.newPassiveBackendClient(cfg, token).getJSON(ctx, "/v1/devices", &kept); err != nil {
 		list.Problem = serverErrorWords(err)
 		return list, nil
 	}

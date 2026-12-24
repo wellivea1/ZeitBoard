@@ -36,7 +36,7 @@ const words = (reason: unknown, otherwise: string) =>
  * Shows a code for one new device until it comes. The code renews itself, and
  * the one before stays good until its own end, for a phone that just read it.
  */
-export function usePairing(): PairingState {
+export function usePairing(onConnected?: () => void): PairingState {
   const [shown, setShown] = useState<Pairing>();
   const [connected, setConnected] = useState<Device>();
   const [blocked, setBlocked] = useState(false);
@@ -44,6 +44,10 @@ export function usePairing(): PairingState {
   const [busy, setBusy] = useState(false);
   const [turn, setTurn] = useState(0);
   const open = useRef<string[]>([]);
+  const heard = useRef(onConnected);
+  useEffect(() => {
+    heard.current = onConnected;
+  });
 
   useEffect(() => {
     let over = false;
@@ -85,6 +89,7 @@ export function usePairing(): PairingState {
                 kept.device ?? { id: "", name: "Your device", kind: "phone", thisComputer: false },
               );
               notifyDevicesChanged();
+              heard.current?.();
               return;
             }
           }

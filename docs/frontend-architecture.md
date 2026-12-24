@@ -17,9 +17,7 @@ visual refactor decisions remain in `ui-refactor-plan.md`.
   rhythm visuals are shared instead of copied between screens.
 - `src/data/` is the only UI layer that knows how to locate Wails methods. Each
   adapter validates and normalizes an unknown DTO before returning typed UI
-  data. `wailsBridge.ts` owns method discovery and binding. The sleep-import
-  adapter also rejects reports whose row statuses do not reconcile with the
-  aggregate counts. The calendar adapter additionally reconciles source
+  data. `wailsBridge.ts` owns method discovery and binding. The calendar adapter additionally reconciles source
   ownership, source metadata, interval semantics, unique segment identifiers,
   and consecutive civil dates before any local response renders. The
   medication adapter similarly reconciles unique definition/event IDs,
@@ -100,10 +98,13 @@ tokens rather than raw colors or ad-hoc radii.
   estimated and come from the same source.
 - Suppressing a sleep entry appends an `excluded` correction. The immutable
   observation and correction history remain in export and sync history.
-- Import preview and import commit are separate Wails calls. Commit reruns
-  strict validation in one transaction; the UI never treats a preview as write
-  authorization. Any invalid row disables commit, while exact source-record
-  duplicates remain visible and are not reinserted.
+- Looking at a file of nights and bringing it in are separate calls. The app
+  holds the file between them; the window has a token for it, never its path.
+  What is brought in is worked out again then, so nights that arrived meanwhile
+  are not doubled (ADR-0091).
+- Home is the setup until that is finished (`src/screens/setup/`). Go keeps
+  what was finished and skipped, and works out what is done from the records;
+  the window words it.
 - ICS and CalDAV preview/commit are likewise separate. CalDAV passwords are
   cleared after every request. Imported sources require typed `REMOVE`
   confirmation; the UI never presents imported events as editable or includes

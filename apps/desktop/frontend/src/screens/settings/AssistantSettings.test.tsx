@@ -57,7 +57,7 @@ it("signs in through the browser, waits for it, and says once that the plan now 
   answer(connected);
   const welcome = await screen.findByRole("dialog", { name: "You're using your ChatGPT plan." });
   const gotIt = screen.getByRole("button", { name: "Got it" });
-  expect(gotIt).toHaveFocus();
+  await waitFor(() => expect(gotIt).toHaveFocus());
   expect(welcome).toHaveTextContent("count against your plan's limits");
   fireEvent.click(gotIt);
   expect(screen.queryByRole("dialog")).toBeNull();

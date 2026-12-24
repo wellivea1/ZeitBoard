@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -168,10 +169,6 @@ func (a *App) fetchCalendarSubscription(ctx context.Context, input CalendarSubsc
 	if err != nil {
 		return calendarcore.EventSet{}, "", err
 	}
-	label := strings.TrimSpace(input.Label)
-	if label == "" {
-		label = "Calendar from " + parsed.Hostname()
-	}
 	zoneID := strings.TrimSpace(input.ZoneID)
 	if zoneID == "" {
 		zoneID = localZoneID()
@@ -200,6 +197,16 @@ func (a *App) fetchCalendarSubscription(ctx context.Context, input CalendarSubsc
 	if len(data) > maxCalendarSubscriptionBytes {
 		return calendarcore.EventSet{}, "", fmt.Errorf("The calendar from %s is larger than 16 MiB.", parsed.Hostname())
 	}
+	if opensAWebPage(data) {
+		return calendarcore.EventSet{}, "", errors.New("That address opens a web page, not a calendar. The address of a calendar usually ends in .ics.")
+	}
+	label := strings.TrimSpace(input.Label)
+	if label == "" {
+		label = calendarcore.NameIn(data)
+	}
+	if label == "" {
+		label = "Calendar from " + parsed.Hostname()
+	}
 	coverageStart, coverageEnd := calendarcore.CoverageAround(importedAt)
 	set, err := calendarcore.ParseICS(data, calendarcore.ParseOptions{
 		SourceID:      stableCalendarID("calendar_source_subscription", address),
@@ -214,6 +221,12 @@ func (a *App) fetchCalendarSubscription(ctx context.Context, input CalendarSubsc
 		return calendarcore.EventSet{}, "", fmt.Errorf("The calendar from %s could not be read: %w", parsed.Hostname(), err)
 	}
 	return set, address, nil
+}
+
+// opensAWebPage says whether an address gave a page to look at, which is what
+// the address bar of a calendar's own page gives.
+func opensAWebPage(data []byte) bool {
+	return bytes.HasPrefix(bytes.TrimSpace(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))), []byte("<"))
 }
 
 // subscriptionHost names where a subscribed calendar comes from without

@@ -10,6 +10,7 @@ import java.time.temporal.ChronoUnit
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
+import javax.net.ssl.HttpsURLConnection
 import kotlinx.serialization.json.*
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -19,7 +20,57 @@ import org.junit.runner.RunWith
 import org.non24.planner.data.*
 import org.non24.planner.domain.*
 
-/** Opt-in smoke against a disposable Go API reached through adb reverse, never an owner's server. */
+/**
+ * The phone against a real server, which has to be a throwaway one and never an
+ * owner's. It runs only when it is told a code of that server and where it is:
+ * `-e zeitboardCode CODE -e zeitboardAddress 10.0.2.2:47115`.
+ */
+private object ThrowawayServer {
+    val client = HttpBackendSyncClient()
+    private var first: Pair<SyncServer, String>? = null
+
+    fun assumeGiven() = assumeTrue(InstrumentationRegistry.getArguments().getString("zeitboardCode") != null)
+
+    /** Another device of the same owner, which came first: where it reaches the server, and its token. */
+    suspend fun computer(): Pair<SyncServer, String> {
+        first?.let { return it }
+        val given = InstrumentationRegistry.getArguments()
+        val link = at(PairingLink.parse(requireNotNull(given.getString("zeitboardCode"))))
+        val found = requireNotNull(NetworkServerSearch().forCode(link)) { "The throwaway server does not answer." }
+        val joined = client.join(SyncServer(found.url, found.shown), link.code, "Synthetic computer").getOrThrow()
+        return (SyncServer(found.url, found.certificate) to joined.token).also { first = it }
+    }
+
+    /** A new code for one more device, made by the first one. */
+    suspend fun link(): PairingLink {
+        val (server, token) = computer()
+        return at(PairingLink.parse(post(server, token, "/v1/pairings", buildJsonObject { put("homeZoneId", "UTC") }).string("link")))
+    }
+
+    fun erase(server: SyncServer, token: String, ids: List<String>) {
+        post(server, token, "/v1/sync/erase", buildJsonObject {
+            put("schema_version", "v1")
+            put("record_ids", JsonArray(ids.map(::JsonPrimitive)))
+        })
+    }
+
+    // An emulator knows the computer it runs on by an address of its own.
+    private fun at(link: PairingLink) = link.at(requireNotNull(InstrumentationRegistry.getArguments().getString("zeitboardAddress")))
+
+    private fun post(server: SyncServer, token: String, path: String, body: JsonObject): JsonObject {
+        val connection = URL(server.baseUrl + path).openConnection() as HttpURLConnection
+        try {
+            server.certificate?.let { ServerTrust.apply(connection as HttpsURLConnection, it) }
+            connection.requestMethod = "POST"; connection.doOutput = true; connection.instanceFollowRedirects = false
+            connection.connectTimeout = 15000; connection.readTimeout = 30000
+            connection.setRequestProperty("Authorization", "Bearer $token"); connection.setRequestProperty("Content-Type", "application/json")
+            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            assertTrue("$path answered ${connection.responseCode}", connection.responseCode in 200..299)
+            return Json.parseToJsonElement(connection.inputStream.use { it.readBytes() }.toString(Charsets.UTF_8)).jsonObject
+        } finally { connection.disconnect() }
+    }
+}
+
 @RunWith(AndroidJUnit4::class)
 class BackendSyncIntegrationTest {
     /**
@@ -29,12 +80,12 @@ class BackendSyncIntegrationTest {
      */
     @Test
     fun aDoseTappedOnThePhoneReachesTheComputer() = runBlocking {
-        assumeTrue(InstrumentationRegistry.getArguments().getString("zeitboardSyncIntegration") == "true")
+        ThrowawayServer.assumeGiven()
         val context: Context = ApplicationProvider.getApplicationContext()
         val name = "zeitboard-dose-round-trip-test.db"
         val config = SharedPreferencesSyncConfigStore(context, "zeitboard_dose_round_trip_test")
-        val address = "http://127.0.0.1:18767"
-        val client = HttpBackendSyncClient()
+        val client = ThrowawayServer.client
+        val (server, computer) = ThrowawayServer.computer()
         val medicationId = "med_round_trip_" + UUID.randomUUID().toString().replace("-", "").take(12)
         val now = Instant.now().truncatedTo(ChronoUnit.SECONDS)
         val definition = buildJsonObject {
@@ -46,14 +97,13 @@ class BackendSyncIntegrationTest {
         }
         context.deleteDatabase(name); config.clear()
         try {
-            val computer = client.enroll(SyncServer(address), "synthetic-completion-secret", "Synthetic computer").getOrThrow()
-            client.push(SyncServer(address), computer, listOf(OutboxRecord("${medicationId}_r1", "medication", now, now, definition.toString()))).getOrThrow()
+            client.push(server, computer, listOf(OutboxRecord("${medicationId}_r1", "medication", now, now, definition.toString()))).getOrThrow()
             SQLiteLocalUserDataStore(context, name).use { store ->
                 val sync = BackendSyncRepository(
                     SQLiteSyncOutboxStore({ store.readableDatabase }, { store.writableDatabase }), config, client,
                     replica = SQLiteSyncReplicaStore { store.writableDatabase },
                 )
-                sync.enroll(address, "synthetic-completion-secret", "UTC", "Synthetic phone").getOrThrow()
+                sync.connect(ThrowawayServer.link(), "Synthetic phone").getOrThrow()
                 sync.synchronize().getOrThrow()
                 val listed = sync.companion.value.medications.single { it.medicationId == medicationId }
                 assertEquals(listOf("21:00"), listed.civilTimes)
@@ -67,7 +117,7 @@ class BackendSyncIntegrationTest {
                 var since = 0L
                 val doses = mutableListOf<PulledRecord>()
                 while (true) {
-                    val page = client.pull(SyncServer(address), computer, since).getOrThrow()
+                    val page = client.pull(server, computer, since).getOrThrow()
                     doses += page.records.filter { it.kind == "medication_event" && it.payload.string("medication_id") == medicationId }
                     if (page.records.size < SYNC_PULL_LIMIT) break
                     since = page.cursor
@@ -88,12 +138,12 @@ class BackendSyncIntegrationTest {
      */
     @Test
     fun aTappedNightAndATickedTaskReachTheComputer() = runBlocking {
-        assumeTrue(InstrumentationRegistry.getArguments().getString("zeitboardSyncIntegration") == "true")
+        ThrowawayServer.assumeGiven()
         val context: Context = ApplicationProvider.getApplicationContext()
         val name = "zeitboard-taps-round-trip-test.db"
         val config = SharedPreferencesSyncConfigStore(context, "zeitboard_taps_round_trip_test")
-        val address = "http://127.0.0.1:18767"
-        val client = HttpBackendSyncClient()
+        val client = ThrowawayServer.client
+        val (server, computer) = ThrowawayServer.computer()
         val taskId = "task_round_trip_" + UUID.randomUUID().toString().replace("-", "").take(12)
         var now = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(9 * 3600)
         fun revision(number: Int, title: String): OutboxRecord {
@@ -109,15 +159,14 @@ class BackendSyncIntegrationTest {
         }
         context.deleteDatabase(name); config.clear()
         try {
-            val computer = client.enroll(SyncServer(address), "synthetic-completion-secret", "Synthetic computer").getOrThrow()
-            client.push(SyncServer(address), computer, listOf(revision(1, "Synthetic errand"))).getOrThrow()
+            client.push(server, computer, listOf(revision(1, "Synthetic errand"))).getOrThrow()
             SQLiteLocalUserDataStore(context, name).use { store ->
                 val marks = InMemorySleepMarkStore()
                 val sync = BackendSyncRepository(
                     SQLiteSyncOutboxStore({ store.readableDatabase }, { store.writableDatabase }), config, client, now = { now },
                     replica = SQLiteSyncReplicaStore { store.writableDatabase }, marks = marks,
                 )
-                sync.enroll(address, "synthetic-completion-secret", "UTC", "Synthetic phone").getOrThrow()
+                sync.connect(ThrowawayServer.link(), "Synthetic phone").getOrThrow()
                 sync.synchronize().getOrThrow()
                 sync.markSleep(true).getOrThrow()
                 val asleep = now
@@ -127,7 +176,7 @@ class BackendSyncIntegrationTest {
 
                 sync.setTaskDone(taskId, done = true).getOrThrow()
                 assertEquals("done", sync.companion.value.tasks.single { it.id == taskId }.status)
-                client.push(SyncServer(address), computer, listOf(revision(2, "Renamed errand"))).getOrThrow()
+                client.push(server, computer, listOf(revision(2, "Renamed errand"))).getOrThrow()
                 sync.synchronize().getOrThrow()
                 val ticked = sync.companion.value.tasks.single { it.id == taskId }
                 assertEquals(listOf("Renamed errand", "done", 3L), listOf(ticked.title, ticked.status, ticked.revision))
@@ -138,7 +187,7 @@ class BackendSyncIntegrationTest {
                 var since = 0L
                 val seen = mutableListOf<PulledRecord>()
                 while (true) {
-                    val page = client.pull(SyncServer(address), computer, since).getOrThrow()
+                    val page = client.pull(server, computer, since).getOrThrow()
                     seen += page.records
                     if (page.records.size < SYNC_PULL_LIMIT) break
                     since = page.cursor
@@ -155,12 +204,12 @@ class BackendSyncIntegrationTest {
 
     @Test
     fun preEnrollmentCorrectionHandoffPreservesUnseenRemoteChangesForReview() = runBlocking {
-        assumeTrue(InstrumentationRegistry.getArguments().getString("zeitboardSyncIntegration") == "true")
+        ThrowawayServer.assumeGiven()
         val context: Context = ApplicationProvider.getApplicationContext()
         val name = "zeitboard-pre-enrollment-correction-test.db"
         val config = SharedPreferencesSyncConfigStore(context, "zeitboard_pre_enrollment_test")
-        val address = "http://127.0.0.1:18767"
-        val client = HttpBackendSyncClient()
+        val client = ThrowawayServer.client
+        val (server, computer) = ThrowawayServer.computer()
         val source = SleepEpisode("synthetic-local-before-enrollment", "synthetic-handoff-${UUID.randomUUID()}|sleep",
             Instant.parse("2026-08-01T02:00:00.123456789Z"), Instant.parse("2026-08-01T10:00:00.987654321Z"),
             null, ZoneOffset.UTC, ZoneOffset.UTC, Provenance(AcquisitionMethod.HEALTH_CONNECT, EvidenceStatus.IMPORTED, "synthetic-handoff", "sleep", Instant.parse("2026-08-01T11:00:00Z")))
@@ -168,7 +217,6 @@ class BackendSyncIntegrationTest {
             source.end.plusSeconds(7200), Provenance(AcquisitionMethod.MANUAL, EvidenceStatus.USER_CORRECTED, "local-user"))
         val id = SyncContract.observationId(source.logicalSourceId)
         context.deleteDatabase(name); config.clear()
-        var cleanupToken: String? = null
         try {
             SQLiteLocalUserDataStore(context, name).use { store ->
                 store.replaceHealthConnectSleepSnapshot(listOf(source))
@@ -177,16 +225,14 @@ class BackendSyncIntegrationTest {
                 store.replaceHealthConnectSleepSnapshot(emptyList())
                 assertEquals(0, SQLiteSyncOutboxStore({ store.readableDatabase }, { store.writableDatabase }).pendingCount())
             }
-            val remoteToken = client.enroll(SyncServer(address), "synthetic-completion-secret", "Synthetic other device").getOrThrow()
-            cleanupToken = remoteToken
             val changedSource = source.copy(start = source.start.plusSeconds(120), provenance = source.provenance.copy(sourceUpdatedAt = source.provenance.sourceUpdatedAt!!.plusSeconds(600)))
-            client.push(SyncServer(address), remoteToken, SyncContract.map(listOf(changedSource), java.time.ZoneId.of("UTC"), emptyMap(), Instant.now()).records).getOrThrow()
-            val remoteReview = parseSleepReview(client.sleepReview(SyncServer(address), remoteToken, id).getOrThrow())
-            client.push(SyncServer(address), remoteToken, listOf(manualCorrection(remoteReview, "cor-remote-${UUID.randomUUID()}", Instant.now(), changedSource.start, changedSource.end, "nap", false))).getOrThrow()
+            client.push(server, computer, SyncContract.map(listOf(changedSource), java.time.ZoneId.of("UTC"), emptyMap(), Instant.now()).records).getOrThrow()
+            val remoteReview = parseSleepReview(client.sleepReview(server, computer, id).getOrThrow())
+            client.push(server, computer, listOf(manualCorrection(remoteReview, "cor-remote-${UUID.randomUUID()}", Instant.now(), changedSource.start, changedSource.end, "nap", false))).getOrThrow()
             SQLiteLocalUserDataStore(context, name).use { store ->
                 val queue = SQLiteSyncOutboxStore({ store.readableDatabase }, { store.writableDatabase })
                 val sync = BackendSyncRepository(queue, config, client, replica = SQLiteSyncReplicaStore { store.writableDatabase })
-                sync.enroll(address, "synthetic-completion-secret", "UTC", "Synthetic handoff phone").getOrThrow()
+                sync.connect(ThrowawayServer.link(), "Synthetic handoff phone").getOrThrow()
                 // No import, permission grant, explicit enqueue or separate upload method is needed.
                 sync.synchronize().getOrThrow()
                 assertTrue(queue.contains(edit.id))
@@ -201,19 +247,19 @@ class BackendSyncIntegrationTest {
                 assertEquals(0, sync.synchronize().getOrThrow())
             }
         } finally {
-            cleanupToken?.let { eraseRemote(it, listOf(id)) }
+            ThrowawayServer.erase(server, computer, listOf(id))
             config.clear(); context.deleteDatabase(name)
         }
     }
 
     @Test
     fun manualReviewSurvivesRestartResolvesConcurrentEditsAndClearsOnErasure() = runBlocking {
-        assumeTrue(InstrumentationRegistry.getArguments().getString("zeitboardSyncIntegration") == "true")
+        ThrowawayServer.assumeGiven()
         val context: Context = ApplicationProvider.getApplicationContext()
         val name = "zeitboard-manual-review-integration-test.db"
         val config = SharedPreferencesSyncConfigStore(context, "zeitboard_manual_review_test")
-        val address = "http://127.0.0.1:18767"
-        val client = HttpBackendSyncClient()
+        val client = ThrowawayServer.client
+        val (server) = ThrowawayServer.computer()
         val source = SleepEpisode("synthetic-manual-source", "synthetic-review-${UUID.randomUUID()}|sleep",
             Instant.parse("2026-09-01T02:00:00.123456789Z"), Instant.parse("2026-09-01T10:00:00.987654321Z"),
             null, ZoneOffset.UTC, ZoneOffset.UTC, Provenance(AcquisitionMethod.HEALTH_CONNECT, EvidenceStatus.IMPORTED, "synthetic-review", "sleep", Instant.parse("2026-09-01T11:00:00Z")))
@@ -223,7 +269,7 @@ class BackendSyncIntegrationTest {
         try {
             SQLiteLocalUserDataStore(context, name).use { store ->
                 val sync = BackendSyncRepository(SQLiteSyncOutboxStore({ store.readableDatabase }, { store.writableDatabase }), config, client, replica = SQLiteSyncReplicaStore { store.writableDatabase })
-                sync.enroll(address, "synthetic-completion-secret", "UTC", "Synthetic review phone").getOrThrow()
+                sync.connect(ThrowawayServer.link(), "Synthetic review phone").getOrThrow()
                 sync.enqueue(listOf(source)); sync.synchronize().getOrThrow()
                 assertTrue(sync.companion.value.sleepSources.any { it.id == id })
                 sync.loadSleepReview(id).getOrThrow()
@@ -249,7 +295,7 @@ class BackendSyncIntegrationTest {
                 assertEquals(source.end.plusNanos(1), review.effective.end)
                 val token = requireNotNull(config.load()).token
                 val competing = manualCorrection(requireNotNull(initial), "cor-competing-${UUID.randomUUID()}", Instant.now(), source.start.plusSeconds(60), source.end, "principal", false)
-                client.push(SyncServer(address), token, listOf(competing)).getOrThrow()
+                client.push(server, token, listOf(competing)).getOrThrow()
                 sync.synchronize().getOrThrow()
                 assertTrue(sync.sleepReview.value.stale)
                 assertTrue(sync.saveSleepReview(review, source.start, source.end, "principal", false).isFailure)
@@ -261,27 +307,20 @@ class BackendSyncIntegrationTest {
                 assertFalse(sync.sleepReview.value.stale)
                 sync.loadSleepReview(id).getOrThrow()
                 assertFalse(requireNotNull(sync.sleepReview.value.context).needsReview)
-                val connection = URL("$address/v1/sync/erase").openConnection() as HttpURLConnection
-                try {
-                    connection.requestMethod = "POST"; connection.doOutput = true; connection.instanceFollowRedirects = false
-                    connection.connectTimeout = 15000; connection.readTimeout = 30000
-                    connection.setRequestProperty("Authorization", "Bearer $token"); connection.setRequestProperty("Content-Type", "application/json")
-                    connection.outputStream.use { it.write(buildJsonObject { put("schema_version", "v1"); put("record_ids", JsonArray(listOf(JsonPrimitive(id)))) }.toString().toByteArray()) }
-                    assertEquals(200, connection.responseCode)
-                } finally { connection.disconnect() }
+                ThrowawayServer.erase(server, token, listOf(id))
                 sync.synchronize().getOrThrow()
                 assertNull(sync.sleepReview.value.context); assertNull(replica.cachedReview(id))
                 assertFalse(sync.companion.value.sleepSources.any { it.id == id })
             }
         } finally {
-            config.load()?.let { eraseRemote(it.token, listOf(id)) }
+            config.load()?.let { ThrowawayServer.erase(server, it.token, listOf(id)) }
             config.clear(); context.deleteDatabase(name)
         }
     }
 
     @Test
     fun nativePullCachesForecastAndTasksThenAppliesRemoteErasure() = runBlocking {
-        assumeTrue(InstrumentationRegistry.getArguments().getString("zeitboardSyncIntegration") == "true")
+        ThrowawayServer.assumeGiven()
         val context: Context = ApplicationProvider.getApplicationContext()
         val databaseName = "zeitboard-companion-integration-test.db"
         val config = SharedPreferencesSyncConfigStore(context, "zeitboard_companion_integration_test")
@@ -294,16 +333,17 @@ class BackendSyncIntegrationTest {
                 Provenance(AcquisitionMethod.HEALTH_CONNECT, EvidenceStatus.IMPORTED, "synthetic-companion", "sleep-$index", start.plusSeconds(9 * 3600)))
         }
         val taskId = "task_" + runId.replace("-", "").take(16)
+        val client = ThrowawayServer.client
+        val (server) = ThrowawayServer.computer()
         context.deleteDatabase(databaseName)
         config.clear()
         try {
             SQLiteLocalUserDataStore(context, databaseName).use { store ->
-                val client = HttpBackendSyncClient()
                 val sync = BackendSyncRepository(
                     SQLiteSyncOutboxStore({ store.readableDatabase }, { store.writableDatabase }), config, client,
                     replica = SQLiteSyncReplicaStore { store.writableDatabase },
                 )
-                sync.enroll("http://127.0.0.1:18767", "synthetic-completion-secret", "UTC", "Synthetic companion test").getOrThrow()
+                sync.connect(ThrowawayServer.link(), "Synthetic companion test").getOrThrow()
                 store.replaceHealthConnectSleepSnapshot(sources)
                 sync.enqueue(sources)
                 val token = requireNotNull(config.load()).token
@@ -312,45 +352,34 @@ class BackendSyncIntegrationTest {
                     put("duration_minutes", 30); put("status", if (revision == 1) "open" else "done")
                     put("created_at", lastStart.toString()); put("updated_at", lastStart.plusSeconds(revision.toLong()).toString())
                 }.toString())
-                client.push(SyncServer("http://127.0.0.1:18767"), token, listOf(task(1))).getOrThrow()
+                client.push(server, token, listOf(task(1))).getOrThrow()
                 sync.synchronize().getOrThrow()
                 assertEquals("estimated", sync.companion.value.projection?.status)
                 assertNotNull(sync.companion.value.projection?.estimate(Instant.now()))
                 assertEquals("open", sync.companion.value.tasks.single { it.id == taskId }.status)
-                client.push(SyncServer("http://127.0.0.1:18767"), token, listOf(task(2))).getOrThrow()
+                client.push(server, token, listOf(task(2))).getOrThrow()
                 sync.synchronize().getOrThrow()
                 assertEquals("done", sync.companion.value.tasks.single { it.id == taskId }.status)
                 val erasedIds = sources.map { SyncContract.observationId(it.logicalSourceId) } + "${taskId}_r1"
-                val body = buildJsonObject {
-                    put("schema_version", "v1")
-                    put("record_ids", JsonArray(erasedIds.map(::JsonPrimitive)))
-                }
-                val connection = URL("http://127.0.0.1:18767/v1/sync/erase").openConnection() as HttpURLConnection
-                try {
-                    connection.requestMethod = "POST"; connection.doOutput = true; connection.instanceFollowRedirects = false
-                    connection.connectTimeout = 15000; connection.readTimeout = 30000
-                    connection.setRequestProperty("Authorization", "Bearer $token")
-                    connection.setRequestProperty("Content-Type", "application/json")
-                    connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-                    assertEquals(200, connection.responseCode)
-                } finally { connection.disconnect() }
+                ThrowawayServer.erase(server, token, erasedIds)
                 sync.synchronize().getOrThrow()
                 assertTrue(sync.companion.value.tasks.none { it.id == taskId })
                 assertTrue(store.loadHealthConnectSleepSnapshot(100).isEmpty())
                 assertEquals(0, sync.enqueue(sources))
             }
         } finally {
-            config.load()?.let { saved -> eraseRemote(saved.token, sources.map { SyncContract.observationId(it.logicalSourceId) } + "${taskId}_r1") }
+            config.load()?.let { saved -> ThrowawayServer.erase(server, saved.token, sources.map { SyncContract.observationId(it.logicalSourceId) } + "${taskId}_r1") }
             config.clear(); context.deleteDatabase(databaseName)
         }
     }
 
     @Test
     fun nativeHttpEnrollmentUploadRevisionAndRestart() = runBlocking {
-        assumeTrue(InstrumentationRegistry.getArguments().getString("zeitboardSyncIntegration") == "true")
+        ThrowawayServer.assumeGiven()
         val context: Context = ApplicationProvider.getApplicationContext()
         val databaseName = "zeitboard-http-integration-test.db"
         val config = SharedPreferencesSyncConfigStore(context, "zeitboard_http_integration_test")
+        val (server) = ThrowawayServer.computer()
         context.deleteDatabase(databaseName)
         config.clear()
         val source = SleepEpisode(
@@ -365,35 +394,22 @@ class BackendSyncIntegrationTest {
         )
         try {
             SQLiteLocalUserDataStore(context, databaseName).use { store ->
-                val sync = BackendSyncRepository(SQLiteSyncOutboxStore({ store.readableDatabase }, { store.writableDatabase }), config, HttpBackendSyncClient(), replica = SQLiteSyncReplicaStore { store.writableDatabase })
-                assertTrue(sync.enroll("http://127.0.0.1:18767", "synthetic-completion-secret", "UTC", "Synthetic instrumentation").isSuccess)
+                val sync = BackendSyncRepository(SQLiteSyncOutboxStore({ store.readableDatabase }, { store.writableDatabase }), config, ThrowawayServer.client, replica = SQLiteSyncReplicaStore { store.writableDatabase })
+                assertTrue(sync.connect(ThrowawayServer.link(), "Synthetic instrumentation").isSuccess)
                 assertEquals(1, sync.run { enqueue(listOf(source)); synchronize() }.getOrNull())
                 assertEquals(1, sync.run { enqueue(listOf(revised)); synchronize() }.getOrNull())
                 assertEquals(0, sync.status.value.queuedCount)
             }
             SQLiteLocalUserDataStore(context, databaseName).use { store ->
-                val sync = BackendSyncRepository(SQLiteSyncOutboxStore({ store.readableDatabase }, { store.writableDatabase }), config, HttpBackendSyncClient(), replica = SQLiteSyncReplicaStore { store.writableDatabase })
+                val sync = BackendSyncRepository(SQLiteSyncOutboxStore({ store.readableDatabase }, { store.writableDatabase }), config, ThrowawayServer.client, replica = SQLiteSyncReplicaStore { store.writableDatabase })
                 sync.initialise()
                 assertNotNull(sync.status.value.lastSyncedAt)
                 assertEquals(0, sync.run { enqueue(listOf(revised)); synchronize() }.getOrNull())
             }
         } finally {
-            config.load()?.let { eraseRemote(it.token, listOf(SyncContract.observationId(source.logicalSourceId))) }
+            config.load()?.let { ThrowawayServer.erase(server, it.token, listOf(SyncContract.observationId(source.logicalSourceId))) }
             config.clear()
             context.deleteDatabase(databaseName)
         }
-    }
-
-    private fun eraseRemote(token: String, ids: List<String>) {
-        val connection = URL("http://127.0.0.1:18767/v1/sync/erase").openConnection() as HttpURLConnection
-        try {
-            connection.requestMethod = "POST"; connection.doOutput = true; connection.instanceFollowRedirects = false
-            connection.connectTimeout = 15000; connection.readTimeout = 30000
-            connection.setRequestProperty("Authorization", "Bearer $token"); connection.setRequestProperty("Content-Type", "application/json")
-            connection.outputStream.use { it.write(buildJsonObject {
-                put("schema_version", "v1"); put("record_ids", JsonArray(ids.map(::JsonPrimitive)))
-            }.toString().toByteArray()) }
-            assertEquals(200, connection.responseCode)
-        } finally { connection.disconnect() }
     }
 }

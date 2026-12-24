@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { useState, type ReactNode } from "react";
 import {
   assistantConnectionChangedEvent,
   cancelChatGPTSignIn,
@@ -10,11 +9,14 @@ import {
   listAssistantModels,
   loadAssistantConnection,
   openAssistantPage,
+  planWelcomed,
+  rememberPlanWelcomed,
   wantFigures,
   type AssistantConnection,
   type AssistantModel,
 } from "../../data/assistant";
 import { AssistantAdvice } from "../../components/AssistantAdvice";
+import { PlanWelcome, WhatIsSent } from "../../components/ChatGPTPlan";
 import { levelName, reasoningOptions } from "../../data/assistantReasoning";
 import { useLoaded } from "../../state/useLoaded";
 import { SettingRow, SettingsGroup, SettingSwitch } from "./SettingRow";
@@ -29,91 +31,8 @@ const unreadable: AssistantConnection = {
   message: "The assistant's sign-in could not be read just now.",
 };
 
-// OpenAI asks that a first connection say, once, that the plan now pays.
-const welcomedKey = "zeitboard.assistant.chatgptWelcomed";
-
-function welcomed(): boolean {
-  try {
-    return window.localStorage.getItem(welcomedKey) === "true";
-  } catch {
-    return false;
-  }
-}
-
-function rememberWelcomed() {
-  try {
-    window.localStorage.setItem(welcomedKey, "true");
-  } catch {
-    // Said again next time, which is better than never.
-  }
-}
-
 function failure(reason: unknown, fallback: string) {
   return reason instanceof Error ? reason.message : fallback;
-}
-
-/** Says, once, that the plan now pays: OpenAI's own words, then ZeitBoard's. */
-function PlanWelcome({ onClose }: { onClose: () => void }) {
-  const button = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const active = document.activeElement;
-    const previous = active instanceof HTMLElement && active !== document.body ? active : null;
-    button.current?.focus();
-    // The button that began the sign-in is gone by now; the row it became takes
-    // the focus instead.
-    return () =>
-      (previous?.isConnected
-        ? previous
-        : document.getElementById("assistant-plan-card-title")
-      )?.focus();
-  }, []);
-  const onKey = (event: KeyboardEvent) => {
-    if (event.key === "Escape") onClose();
-    // The one control keeps the focus, as a modal dialog does.
-    if (event.key === "Tab") event.preventDefault();
-  };
-  // Over the whole window, and outside the settings section's own styles.
-  return createPortal(
-    <div className="plan-welcome-backdrop">
-      <div
-        className="plan-welcome"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="plan-welcome-title"
-        aria-describedby="plan-welcome-body"
-        onKeyDown={onKey}
-      >
-        <h2 id="plan-welcome-title">You're using your ChatGPT plan.</h2>
-        <p id="plan-welcome-body">
-          The assistant's messages count against your plan's limits, which you can manage in
-          ChatGPT's settings.
-        </p>
-        <button ref={button} className="button primary" type="button" onClick={onClose}>
-          Got it
-        </button>
-      </div>
-    </div>,
-    document.body,
-  );
-}
-
-/** What reaches OpenAI, said before the owner signs in. */
-function WhatIsSent() {
-  return (
-    <dl className="setting-more setting-disclosure">
-      <dt>OpenAI is sent</dt>
-      <dd>
-        what you write, your last few messages, when you are likely to be awake or asleep, when you
-        are busy, and how long each task takes. ZeitBoard asks it to keep none of this; OpenAI does
-        not say whether it does.
-      </dd>
-      <dt>It is never sent</dt>
-      <dd>
-        the names of your tasks, events or medications, your notes, your sleep records, or a
-        question ZeitBoard recognises as medical.
-      </dd>
-    </dl>
-  );
 }
 
 function PlanRow({ about, children }: { about: string; children?: ReactNode }) {
@@ -362,7 +281,7 @@ export function AssistantSettings({ syncKey }: { syncKey: string }) {
           return;
         }
         setMessage(`The assistant is signed in to ${result.email ?? "your ChatGPT account"}.`);
-        if (!welcomed()) setWelcome(true);
+        if (!planWelcomed()) setWelcome(true);
       },
       (reason: unknown) => {
         setWaiting(false);
@@ -460,7 +379,7 @@ export function AssistantSettings({ syncKey }: { syncKey: string }) {
       {welcome && (
         <PlanWelcome
           onClose={() => {
-            rememberWelcomed();
+            rememberPlanWelcomed();
             setWelcome(false);
           }}
         />

@@ -3,6 +3,7 @@ import { ConnectDevice } from "../../components/ConnectDevice";
 import { JoinServer } from "../../components/JoinServer";
 import { loadBackendSyncStatus, syncNow, type BackendSyncStatus } from "../../data/backendSync";
 import {
+  allowDevices,
   answerDevicesHere,
   devicesChangedEvent,
   leaveServer,
@@ -386,6 +387,27 @@ export function DevicesSettings() {
             doing={doing}
           />
         ))}
+        {devices.blocked && (
+          <SettingRow
+            title="Windows is keeping your devices out"
+            about="It was told No when it asked about ZeitBoard, or was never asked."
+          >
+            <button
+              className="button secondary compact"
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                doing.run(async () => {
+                  await allowDevices();
+                  notifyDevicesChanged();
+                  return loadDevices();
+                })
+              }
+            >
+              {busy ? "Waiting for Windows…" : "Ask Windows again"}
+            </button>
+          </SettingRow>
+        )}
         {devices.unanswered && (
           <SettingRow
             title="Your devices cannot reach this computer here"

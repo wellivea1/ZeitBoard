@@ -471,8 +471,9 @@ periodic real screen-reader/TalkBack walkthroughs.
 
 Largely delivered (see "Where things stand"). Remaining in scope:
 
-- Import adapters beyond sleep observation-set JSON/CSV (the local sleep path is hardened by
-  ADR-0022; the Takeout/My Activity import was delivered in slice 7, ADR-0059).
+- ~~Import adapters beyond sleep observation-set JSON/CSV.~~ Delivered 2026-12-23: Google's and
+  Fitbit's exports as they come, and any table (ADR-0091). The Takeout/My Activity import was delivered
+  in slice 7 (ADR-0059).
 - ~~Source-specific missingness.~~ Delivered 2026-10-11 for Health Connect (ADR-0054): after each
   check, the companion reports whether it read, may not read, found Health Connect unavailable, or
   failed. The desktop words the cause beside a stale estimate and on Data Sources. Manual
@@ -481,7 +482,9 @@ Largely delivered (see "Where things stand"). Remaining in scope:
   Log › Sleep appends the correction that restores the night as it was before its latest edit, and
   undoing again reaches the night as recorded.
 - ~~Onboarding beyond the empty state~~ (delivered 2026-10-11: after the first forecast, Home lists
-  the optional steps that let it say more, marks the ones done, and goes once they all are);
+  the optional steps that let it say more, marks the ones done, and goes once they all are; since
+  2026-12-23 Home is a page of five rows until ZeitBoard is set up, see
+  [`setup-plan.md`](setup-plan.md));
   ~~localization readiness~~ (delivered 2026-10-11 for times, ADR-0057: the desktop and the
   window write times on Windows' clock or the one chosen in Settings, through one formatter per
   runtime; translated text waits for a message catalog).

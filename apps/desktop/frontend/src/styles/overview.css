@@ -276,8 +276,9 @@
   border-color: var(--sleep-recorded);
 }
 
-.nights-tally figcaption {
+.nights-tally p {
   max-width: 46ch;
+  margin: 0;
   color: var(--muted);
   font-family: var(--font-serif);
   font-size: 16px;

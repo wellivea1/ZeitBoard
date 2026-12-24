@@ -28,6 +28,7 @@ var settingsFiles = []settingsFile{
 	{Name: "Status choices", FileName: statusSettingsFileName, Holds: "whether a reported status is shared by default, and whether the sleep buttons report one", Backup: true},
 	{Name: "Planning pace", FileName: planningPaceFileName, Holds: "how full a day the planner suggests", Backup: true},
 	{Name: "Closed notices", FileName: noticesFileName, Holds: "the notes the owner closed for good", Backup: true},
+	{Name: "Setup", FileName: setupFileName, Holds: "which parts of the setup were done or left for later", Backup: true},
 	{Name: "Encryption choice", FileName: storageEncryptionFileName, Holds: "whether Windows encrypts ZeitBoard's files"},
 }
 

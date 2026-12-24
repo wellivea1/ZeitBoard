@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { PairingState } from "../state/usePairing";
 import { QRCode } from "./QRCode";
 
@@ -31,15 +31,23 @@ export function AskSystem({ pairing }: { pairing: PairingState }) {
  */
 export function ConnectDevice({
   pairing,
+  kicker,
   title,
   scan,
   type,
+  waiting = "Waiting for the device",
+  end,
 }: {
   pairing: PairingState;
+  /** Where this stands among other steps, over the title. */
+  kicker?: string;
   title: string;
   /** What to do with the QR Code, and with the typed code. */
   scan: string;
   type: string;
+  waiting?: string;
+  /** What else can be done, after the code. */
+  end?: ReactNode;
 }) {
   const [typed, setTyped] = useState(false);
   const { shown, connected } = pairing;
@@ -71,6 +79,7 @@ export function ConnectDevice({
         <span className="qr-code" aria-hidden="true" />
       )}
       <div>
+        {kicker && <span className="section-kicker">{kicker}</span>}
         <h3>{title}</h3>
         <p>{typed ? type : scan}</p>
         {typed && shown && (
@@ -86,12 +95,13 @@ export function ConnectDevice({
           take your time.
         </small>
         <p className="connect-waiting" role="status">
-          {shown ? "Waiting for the device" : "Making a code…"}
+          {shown ? waiting : "Making a code…"}
         </p>
         <span className="row-words">
           <button type="button" data-quiet onClick={() => setTyped(!typed)}>
             {typed ? "Show only the QR Code" : "Type a code instead"}
           </button>
+          {end}
         </span>
       </div>
     </div>

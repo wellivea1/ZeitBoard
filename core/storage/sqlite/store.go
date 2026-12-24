@@ -124,9 +124,6 @@ var localSchema = []string{
 	)`,
 	`CREATE INDEX IF NOT EXISTS idx_local_sleep_observations_start
 		ON local_sleep_observations(start_at)`,
-	`CREATE UNIQUE INDEX IF NOT EXISTS idx_local_sleep_import_source_record
-            ON local_sleep_observations(source_record_id)
-            WHERE acquisition_method = 'file_import' AND source_record_id <> ''`,
 	// One-tap logging parks an onset here between the two taps. It is an
 	// intent, not an observation: appending at the first tap would put a
 	// row in the append-only log whose end had not happened yet. At most
@@ -383,6 +380,9 @@ func (s *Store) initialize(ctx context.Context) error {
 	// it fails then, as before the index, and the next opening tries again.
 	_, _ = s.db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_source_observations_algorithm
 		ON source_observations(source_id, json_extract(evidence_json, '$.algorithm'), observed_utc)`)
+	if err := s.initializeSleepFiles(ctx); err != nil {
+		return err
+	}
 	if err := s.initializeSleepAnalysis(ctx); err != nil {
 		return err
 	}

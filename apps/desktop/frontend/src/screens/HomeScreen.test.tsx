@@ -49,7 +49,7 @@ describe("Home data recovery", () => {
     expect(screen.queryByRole("heading", { name: "Ways to add nights" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("heading", { name: "Ways to add nights" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Import a file" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Bring in nights" })).toHaveAttribute(
       "href",
       "#/data-sources",
     );
@@ -142,7 +142,7 @@ describe("Home before the first forecast", () => {
     expect(links).toEqual(
       expect.arrayContaining([
         ["Add a past night", "#/log/sleep/add"],
-        ["Import a file", "#/data-sources"],
+        ["Bring in nights", "#/data-sources"],
         ["Connect your phone", "#/settings/devices"],
       ]),
     );

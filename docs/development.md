@@ -107,18 +107,9 @@ structural Overview contract.
 Go test, vet, build, npm script, Wails command, contract validator, or Gradle
 task fails the wrapper instead of allowing a false-green check.
 
-## Private owner-history tooling
+## Replaying a real history
 
-The local `zeitboard-history` command converts owner-controlled Fitbit exports
-or owner-reviewed chart transcriptions, previews/commits v1 sleep imports, and
-runs the aggregate backtest matrix. From `apps/desktop`:
-
-```powershell
-go run ./cmd/zeitboard-history help
-```
-
-See [`owner-history-validation.md`](owner-history-validation.md) for the strict
-formats and command sequence. Raw inputs, converted observation sets, detailed
-refusal points, and SQLite validation databases are private. Keep them under
-the ignored `.cache/` directory or outside the repository; they never belong in
-fixtures or CI.
+`zeitboard-history` says how well a real sleep history would have been forecast, from the export files
+themselves. Run it before any change to the estimator. Real files, databases and detailed results stay
+outside the repository, or under its ignored `.cache/`. See
+[`owner-history-validation.md`](owner-history-validation.md).

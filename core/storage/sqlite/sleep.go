@@ -150,6 +150,27 @@ func sleepPlanningFingerprint(ctx context.Context, query queryContext) (string, 
 }
 
 func (s *Store) AppendSleepObservation(ctx context.Context, record SleepObservationRecord) error {
+	return insertSleepObservation(ctx, s.db, record)
+}
+
+// AppendSleepObservations keeps several nights, all of them or none.
+func (s *Store) AppendSleepObservations(ctx context.Context, records []SleepObservationRecord) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, record := range records {
+		if err := insertSleepObservation(ctx, tx, record); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func insertSleepObservation(ctx context.Context, target interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}, record SleepObservationRecord) error {
 	if err := validateSleepObservation(record); err != nil {
 		return err
 	}
@@ -160,7 +181,7 @@ func (s *Store) AppendSleepObservation(ctx context.Context, record SleepObservat
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO local_sleep_observations(
+	_, err = target.ExecContext(ctx, `INSERT INTO local_sleep_observations(
 		observation_id, kind, start_at, end_at, zone_id, classification,
 		acquisition_method, evidence_status, recorded_at, source_record_id, payload_json
 	) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
