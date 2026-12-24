@@ -4591,6 +4591,9 @@ systems made for it and thrown away afterwards, with made-up nights.
     server (ADR-0093);
   - Settings said in red that other accounts could open ZeitBoard's files, on every computer with a phone;
   - the phone's keyboard covered the button that connects;
-  - rows kept their old height in a narrower page on Linux, and controls at the right edge lost part of their focus ring.
+  - rows kept their old height in a narrower page on Linux, and controls at the right edge lost part of their focus ring;
+  - on GitHub, whose computers have browsers, the AppImage's list of licences named Microsoft Edge for a library that only
+    has the same name there. Every file inside must now belong to a package, by what it holds and not by what it is
+    called.
 - **Not checked:** a real phone, a real Linux desktop with GNOME, KDE or Wayland, sleep and wake, a real recent export
   from Google, the release workflow on GitHub itself, and a person who has not seen ZeitBoard before.

@@ -1,9 +1,11 @@
 package main
 
 import (
+	"debug/elf"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -136,7 +138,7 @@ func (t *tool) addLicences(unpacked string) error {
 	if err := errors.Join(copyFile(filepath.Join(t.root, "LICENSE"), filepath.Join(own, "LICENSE")), copyFile(t.out(noticesName), filepath.Join(own, noticesName))); err != nil {
 		return err
 	}
-	packages, err := t.packagesIn(filepath.Join(unpacked, "usr", "lib"))
+	packages, err := t.packagesIn(filepath.Join(unpacked, "usr", "lib"), filepath.Join(unpacked, "usr", "share", "glib-2.0"))
 	if err != nil {
 		return err
 	}
@@ -159,37 +161,80 @@ func (t *tool) addLicences(unpacked string) error {
 	return os.WriteFile(filepath.Join(own, "System packages.txt"), []byte(list), 0o644)
 }
 
-// packagesIn finds which of the system's packages the libraries came from.
-func (t *tool) packagesIn(folder string) ([]string, error) {
-	found := map[string]bool{}
-	err := filepath.WalkDir(folder, func(path string, entry os.DirEntry, err error) error {
-		if err != nil || entry.IsDir() || !strings.Contains(entry.Name(), ".so") && !strings.HasPrefix(entry.Name(), "WebKit") {
-			return err
-		}
-		said, err := t.in(".").output("dpkg-query", "--search", "*/"+entry.Name())
-		if err != nil {
-			return fmt.Errorf("no package of the system has %s", entry.Name())
-		}
-		// "libgtk-4-1:amd64: /usr/lib/x86_64-linux-gnu/libgtk-4.so.1"
-		for _, line := range strings.Split(said, "\n") {
-			if names, _, listed := strings.Cut(line, ": /"); listed && !strings.HasPrefix(line, "diversion ") && !strings.Contains(line, "/usr/share/") {
-				for _, name := range strings.Split(names, ", ") {
-					found[name] = true
-				}
-				break
+// packagesIn finds which of the system's packages everything in the folders came
+// from, but for the lists that are made while it is packed.
+func (t *tool) packagesIn(folders ...string) ([]string, error) {
+	var files []string
+	ask := []string{"--search"}
+	for _, folder := range folders {
+		if err := filepath.WalkDir(folder, func(path string, entry os.DirEntry, err error) error {
+			if err == nil && !entry.IsDir() && filepath.Ext(path) != ".cache" && entry.Name() != "gschemas.compiled" {
+				files, ask = append(files, path), append(ask, "*/"+entry.Name())
 			}
+			return err
+		}); err != nil {
+			return nil, err
 		}
-		return nil
-	})
-	if err != nil {
+	}
+	said, err := t.in(".").output("dpkg-query", ask...)
+	if some := (*exec.ExitError)(nil); err != nil && !errors.As(err, &some) {
 		return nil, err
 	}
-	names := make([]string, 0, len(found))
-	for name := range found {
-		names = append(names, name)
+	// It ends that way when it knows only some of the names. ownersOf says which one it lacks.
+	return ownersOf(files, said, markOf)
+}
+
+// ownersOf names the packages that the files are from, out of what dpkg-query says
+// about files with those names. The name alone is not enough: a browser on the
+// computer that builds it brings its own libvulkan.so.1.
+func ownersOf(files []string, said string, mark func(path string) (string, error)) ([]string, error) {
+	// "libgtk-4-1:amd64: /usr/lib/x86_64-linux-gnu/libgtk-4.so.1"
+	type owned struct{ packages, path string }
+	known := map[string][]owned{}
+	for _, line := range strings.Split(said, "\n") {
+		if packages, path, listed := strings.Cut(line, ": /"); listed && !strings.HasPrefix(line, "diversion ") {
+			name := path[strings.LastIndex(path, "/")+1:]
+			known[name] = append(known[name], owned{packages, "/" + path})
+		}
+	}
+	var names []string
+	for _, file := range files {
+		inside, err := mark(file)
+		if err != nil {
+			return nil, err
+		}
+		from := slices.IndexFunc(known[filepath.Base(file)], func(each owned) bool {
+			theirs, err := mark(each.path)
+			return err == nil && theirs == inside
+		})
+		if from < 0 {
+			return nil, fmt.Errorf("no package of the system has this %s", filepath.Base(file))
+		}
+		names = append(names, strings.Split(known[filepath.Base(file)][from].packages, ", ")...)
 	}
 	slices.Sort(names)
-	return names, nil
+	return slices.Compact(names), nil
+}
+
+// markOf tells a file from others of its name. For a program or library it is the
+// number its linker gave it, which stays when the file is moved, stripped or told
+// where to look for others. For anything else it is what the file holds.
+func markOf(path string) (string, error) {
+	file, err := elf.Open(path)
+	if other := (*elf.FormatError)(nil); errors.As(err, &other) {
+		data, err := os.ReadFile(path)
+		return string(data), err
+	}
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	section := file.Section(".note.gnu.build-id")
+	if section == nil {
+		return "", fmt.Errorf("%s has no build ID", path)
+	}
+	note, err := section.Data()
+	return string(note), err
 }
 
 func copyFile(from, to string) error {
