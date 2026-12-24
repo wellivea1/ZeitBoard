@@ -212,10 +212,19 @@ func (a *App) setupDTO(store *storage.Store, state setupState) (SetupDTO, error)
 	add := func(id string, done bool, summary string) {
 		dto.Steps = append(dto.Steps, SetupStepDTO{ID: id, Done: done, Skipped: !done && slices.Contains(state.Skipped, id), Summary: summary})
 	}
-	if dto.AppOnly {
-		add(setupStepServer, cfg.Enabled, connectedTo(cfg))
+	devices, err := a.devicesWithin(ctx)
+	if err != nil {
+		return SetupDTO{}, err
 	}
-	phone, err := a.phoneSummary(ctx, store)
+	if dto.AppOnly {
+		server := connectedTo(cfg)
+		if devices.Problem != "" {
+			// Then nothing below knows of the phones and the assistant there.
+			server += ". " + devices.Problem
+		}
+		add(setupStepServer, cfg.Enabled, server)
+	}
+	phone, err := a.phoneSummary(devices, store)
 	if err != nil {
 		return SetupDTO{}, err
 	}
@@ -265,13 +274,11 @@ func connectedTo(cfg backendSyncConfig) string {
 
 // phoneSummary names the phones that are connected, or is empty. A phone also
 // counts once it has sent a night, for a server that cannot be asked just now.
-func (a *App) phoneSummary(ctx context.Context, store *storage.Store) (string, error) {
+func (a *App) phoneSummary(devices DevicesDTO, store *storage.Store) (string, error) {
 	var phones []string
-	if devices, err := a.devicesWithin(ctx); err == nil {
-		for _, device := range devices.Devices {
-			if device.Kind == pairing.KindPhone {
-				phones = append(phones, device.Name)
-			}
+	for _, device := range devices.Devices {
+		if device.Kind == pairing.KindPhone {
+			phones = append(phones, device.Name)
 		}
 	}
 	night, err := store.NewestSleepEndFrom(a.applicationContext(), storage.ProvenanceAcquisitionHealthConnect)
@@ -279,9 +286,12 @@ func (a *App) phoneSummary(ctx context.Context, store *storage.Store) (string, e
 		return "", err
 	}
 	summary := strings.Join(phones, " and ")
+	if len(phones) > 2 {
+		summary = countOf(len(phones), "phone", "phones")
+	}
 	switch {
 	case summary != "" && night.IsZero():
-		return summary + ", connected. No nights came with it yet.", nil
+		return summary + ", connected. No nights yet.", nil
 	case summary != "":
 		return summary + ", connected", nil
 	case !night.IsZero():
@@ -313,7 +323,7 @@ func (a *App) nightsSummary(store *storage.Store) (string, error) {
 	if err != nil || logged.IsZero() {
 		return "", err
 	}
-	return "Logged here", nil
+	return "Logged in ZeitBoard", nil
 }
 
 func (a *App) assistantSummary(ctx context.Context) string {

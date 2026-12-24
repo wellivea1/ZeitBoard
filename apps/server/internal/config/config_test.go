@@ -111,15 +111,48 @@ func TestTheServersOwnCertificateIsKept(t *testing.T) {
 	if !leaf().Equal(first) {
 		t.Fatal("starting again made another certificate")
 	}
-	for _, path := range []string{cfg.OwnCertificatePath(), cfg.ownKeyPath()} {
-		if access, err := privatefile.Describe(path); err != nil || !access.OwnerOnly {
-			t.Fatalf("%s is open to others: %+v, %v", filepath.Base(path), access, err)
-		}
+	if access, err := privatefile.Describe(cfg.ownKeyPath()); err != nil || !access.OwnerOnly {
+		t.Fatalf("its key is open to others: %+v, %v", access, err)
+	}
+	if shown, err := cfg.Certificate(); err != nil || !bytes.Equal(shown, first.Raw) {
+		t.Fatalf("another certificate is given out: %v", err)
 	}
 	if err := os.WriteFile(cfg.OwnCertificatePath(), []byte("damaged"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if replaced := leaf(); replaced.Equal(first) || !leaf().Equal(replaced) {
 		t.Fatal("a damaged certificate was not replaced for good")
+	}
+}
+
+// An administrator who runs a command beside the service cannot read its key.
+// That must not cut every device off.
+func TestACertificateThatCannotBeReadIsNotReplaced(t *testing.T) {
+	cfg := Config{DataDir: t.TempDir()}
+	if _, err := cfg.Certificate(); err == nil || !strings.Contains(err.Error(), "has not run yet") {
+		t.Fatalf("before the first start: %v", err)
+	}
+	if _, err := cfg.TLSConfig(); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(cfg.OwnCertificatePath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A folder in the key's place is there, and cannot be read as a file.
+	if err := os.Remove(cfg.ownKeyPath()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(cfg.ownKeyPath(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cfg.TLSConfig(); err == nil {
+		t.Fatal("it went on without its key")
+	}
+	if after, err := os.ReadFile(cfg.OwnCertificatePath()); err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("the certificate was replaced: %v", err)
+	}
+	if shown, err := cfg.Certificate(); err != nil || len(shown) == 0 {
+		t.Fatalf("its public part is not given out: %v", err)
 	}
 }

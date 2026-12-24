@@ -49,6 +49,9 @@ func TestEverySettingsFileIsInTheTable(t *testing.T) {
 						if err != nil || !strings.HasSuffix(text, ".json") || strings.ContainsAny(text, "/ ") {
 							continue
 						}
+						if text == installedName {
+							continue // The setup file's, beside the program: nothing of the owner's.
+						}
 						found++
 						if !listed[text] {
 							t.Errorf("%s names %q, which settingsFiles does not list", name.Name, text)

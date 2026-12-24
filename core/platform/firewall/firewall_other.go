@@ -10,3 +10,5 @@ func open(string) bool                  { return true }
 func ask(context.Context, string) error { return nil }
 func allow(string) error                { return nil }
 func forget(string) error               { return nil }
+
+func askToForget(context.Context, string) error { return nil }

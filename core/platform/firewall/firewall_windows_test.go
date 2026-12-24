@@ -33,6 +33,9 @@ func TestTheFirewallsRulesAreRead(t *testing.T) {
 			t.Errorf("%s: open is %v", name, got)
 		}
 	}
+	if !named([]string{another, saidNo}, program) || named([]string{another}, program) {
+		t.Error("a rule is taken for another program's")
+	}
 }
 
 func TestReadingTheRealRulesNeedsNoRights(t *testing.T) {

@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"non24.app/core/pairing"
+	"non24.app/core/platform/firewall"
 	"non24.app/core/qrcode"
-	"non24.app/desktop/platform/firewall"
 )
 
 // Settings › Devices, and the rows of the setup that connect one (ADR-0090).
@@ -389,7 +389,7 @@ func (a *App) appOnly(cfg backendSyncConfig) bool {
 
 // chosenAtInstall is what the setup file was told, which holds until something
 // else is chosen here.
-var chosenAtInstall = func() string { return runsBoth }
+var chosenAtInstall = func() string { return installedAs(programFolder()) }
 
 // UseThisComputer has this computer be the server after all.
 func (a *App) UseThisComputer() (DevicesDTO, error) {

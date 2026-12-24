@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"non24.app/core/pairing"
 	storage "non24.app/core/storage/sqlite"
 	"non24.app/desktop/platform/autostart"
 )
@@ -146,6 +147,35 @@ func TestAppOnlyBeginsWithItsServer(t *testing.T) {
 	setup, _ := setupNow(t, app)
 	if !setup.AppOnly || setup.Steps[0].ID != setupStepServer || setup.Steps[0].Done {
 		t.Fatalf("setup is %+v", setup)
+	}
+}
+
+// With its server away, a phone that is connected there cannot be seen. The row
+// of the server says why, so that nobody connects the phone a second time.
+func TestAServerThatDoesNotAnswerIsSaid(t *testing.T) {
+	previous := chosenAtInstall
+	chosenAtInstall = func() string { return runsApp }
+	t.Cleanup(func() { chosenAtInstall = previous })
+	home, laptop := newServingApp(t), newServingApp(t)
+	if _, err := home.UseThisComputer(); err != nil {
+		t.Fatal(err)
+	}
+	made := openPairingForTest(t, home)
+	server, err := home.ownServer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := laptop.JoinServer(JoinServerInput{Code: made.Code, Address: server.URL()}); err != nil {
+		t.Fatal(err)
+	}
+	joinLike(t, home, pairing.KindPhone)
+	if _, steps := setupNow(t, laptop); steps[setupStepServer].Summary != "Connected to "+computerName() || !steps[setupStepPhone].Done {
+		t.Fatalf("with its server: %+v", steps)
+	}
+	home.stopOwnServer()
+	_, steps := setupNow(t, laptop)
+	if row := steps[setupStepServer]; !row.Done || !strings.HasPrefix(row.Summary, "Connected to "+computerName()+". ") {
+		t.Fatalf("without it: %+v", row)
 	}
 }
 

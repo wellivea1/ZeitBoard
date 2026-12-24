@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 
@@ -148,8 +149,13 @@ func (a *App) QuitApp() {
 	}
 }
 
+// onSecondInstance hears of another start, and of the setup file asking this one
+// to end.
 func (a *App) onSecondInstance(args []string) {
-	if !launchedInBackground(args) {
+	switch {
+	case slices.Contains(args, quitFlag):
+		a.leave(a.applicationContext())
+	case !launchedInBackground(args):
 		a.showDesktopWindow()
 	}
 }

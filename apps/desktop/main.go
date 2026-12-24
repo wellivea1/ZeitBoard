@@ -6,19 +6,20 @@ import (
 	"log"
 	"log/slog"
 	"os"
-	"slices"
+	"path/filepath"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
-	"non24.app/desktop/platform/firewall"
 )
 
 //go:embed all:frontend/dist
 var assets embed.FS
 
 func main() {
-	if slices.Contains(os.Args[1:], firewall.Flag) {
-		letDevicesIn()
+	if answered, err := answerCommandLine(os.Args[1:]); answered {
+		if err != nil {
+			os.Exit(1)
+		}
 		return
 	}
 	waitForPrevious(os.Args[1:])
@@ -33,10 +34,11 @@ func main() {
 		Assets:      application.AssetOptions{Handler: application.AssetFileServerFS(assets), DisableLogging: true},
 		// The toolkit logs every call with what it was given and what it
 		// answered: nights, doses and notes. None of that belongs in a log.
-		Logger: slog.New(slog.DiscardHandler),
+		Logger:       slog.New(slog.DiscardHandler),
+		ErrorHandler: sayWhyNoWindow,
 		// Closing the window hides it while there is an icon to bring it back;
 		// beforeClose decides, and quits by itself when there is none.
-		Windows:        application.WindowsOptions{DisableQuitOnLastWindowClosed: true},
+		Windows:        windowsOptions(),
 		Linux:          application.LinuxOptions{DisableQuitOnLastWindowClosed: true, ApplicationID: linuxApplicationID},
 		SingleInstance: desktop.singleInstance(),
 		Server:         developmentServer(),
@@ -83,19 +85,6 @@ func main() {
 	}
 }
 
-// letDevicesIn is all this program does when Windows has just asked whether it
-// may, and was told Yes: it then has an administrator's rights, and gives them
-// up again by ending.
-func letDevicesIn() {
-	program, err := os.Executable()
-	if err == nil {
-		err = firewall.Allow(program)
-	}
-	if err != nil {
-		os.Exit(1)
-	}
-}
-
 // filesDropped hands files dropped on the window to the part they fell on.
 func (a *App) filesDropped(target string, paths []string) {
 	if len(paths) == 0 {
@@ -119,6 +108,25 @@ func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) 
 func (a *App) ServiceShutdown() error {
 	a.shutdown(context.Background())
 	return nil
+}
+
+func windowsOptions() application.WindowsOptions {
+	options := application.WindowsOptions{DisableQuitOnLastWindowClosed: true}
+	if folder, err := webViewFolder(); err == nil {
+		options.WebviewUserDataPath = folder
+	}
+	return options
+}
+
+// webViewFolder is where Windows' web view keeps its cache, and what the window
+// itself remembers, such as how wide a pane is. No records are in it.
+func webViewFolder() (string, error) {
+	if os.Getenv("ZEITBOARD_DATA_DIR") != "" {
+		folder, err := desktopDataDir()
+		return filepath.Join(folder, "webview"), err
+	}
+	cache, err := os.UserCacheDir()
+	return filepath.Join(cache, "ZeitBoard", "webview"), err
 }
 
 // singleInstance has a second start bring this window forward instead. Two

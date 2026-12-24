@@ -8,7 +8,9 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
 	"fmt"
+	"io/fs"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -48,28 +50,57 @@ func (c Config) certificate() (tls.Certificate, error) {
 		}
 		return named, nil
 	}
-	if kept, err := tls.LoadX509KeyPair(c.OwnCertificatePath(), c.ownKeyPath()); err == nil {
+	// Every device knows this one certificate again, so it is replaced only
+	// where there is none, or none that works: never because it could not be
+	// read just now, or by this account.
+	key, keyErr := os.ReadFile(c.ownKeyPath())
+	certificate, err := os.ReadFile(c.OwnCertificatePath())
+	for _, err := range []error{keyErr, err} {
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return tls.Certificate{}, fmt.Errorf("read TLS certificate: %w", err)
+		}
+	}
+	if kept, err := tls.X509KeyPair(certificate, key); err == nil {
 		return kept, nil
 	}
-	certificate, key, err := makeCertificate(time.Now())
+	certificate, key, err = makeCertificate(time.Now())
 	if err != nil {
 		return tls.Certificate{}, fmt.Errorf("make TLS certificate: %w", err)
 	}
 	if err := os.MkdirAll(filepath.Dir(c.ownKeyPath()), 0o700); err != nil {
 		return tls.Certificate{}, fmt.Errorf("keep TLS certificate: %w", err)
 	}
-	for _, file := range []struct {
-		path string
-		data []byte
-	}{{c.ownKeyPath(), key}, {c.OwnCertificatePath(), certificate}} {
-		if err := os.WriteFile(file.path, file.data, 0o600); err != nil {
-			return tls.Certificate{}, fmt.Errorf("keep TLS certificate: %w", err)
-		}
-		if err := privatefile.Restrict(file.path); err != nil {
-			return tls.Certificate{}, fmt.Errorf("restrict TLS certificate: %w", err)
-		}
+	if err := os.WriteFile(c.ownKeyPath(), key, 0o600); err != nil {
+		return tls.Certificate{}, fmt.Errorf("keep TLS certificate: %w", err)
+	}
+	if err := privatefile.Restrict(c.ownKeyPath()); err != nil {
+		return tls.Certificate{}, fmt.Errorf("restrict TLS certificate: %w", err)
+	}
+	if err := os.WriteFile(c.OwnCertificatePath(), certificate, 0o644); err != nil { //nolint:gosec // It is what every connection is shown.
+		return tls.Certificate{}, fmt.Errorf("keep TLS certificate: %w", err)
 	}
 	return tls.X509KeyPair(certificate, key)
+}
+
+// Certificate is the one connections are shown, without its key, for an account
+// that may not read that. It makes none.
+func (c Config) Certificate() ([]byte, error) {
+	path := c.TLSCertPath
+	if path == "" {
+		path = c.OwnCertificatePath()
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) && c.TLSCertPath == "" {
+		return nil, errors.New("The server has not run yet. Start it, then try again.")
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read TLS certificate: %w", err)
+	}
+	block, _ := pem.Decode(data)
+	if block == nil || block.Type != "CERTIFICATE" {
+		return nil, fmt.Errorf("%s holds no certificate", path)
+	}
+	return block.Bytes, nil
 }
 
 // makeCertificate makes one that names no computer and no address, because a

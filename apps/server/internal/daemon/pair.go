@@ -19,6 +19,8 @@ var ErrCodeEnded = errors.New("nobody used the code within ten minutes")
 // Waiting is a code shown at a standing server for one new device. It is made
 // beside the running server, through the records both of them open.
 type Waiting struct {
+	// Name is this computer's, for people.
+	Name      string
 	Link      pairing.Link
 	ExpiresAt time.Time
 
@@ -32,7 +34,8 @@ func OpenPairing(ctx context.Context, configPath string) (*Waiting, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load config: %w", err)
 	}
-	tlsConfig, err := cfg.TLSConfig()
+	// Without the certificate's key, which only the server's own account reads.
+	certificate, err := cfg.Certificate()
 	if err != nil {
 		return nil, err
 	}
@@ -41,10 +44,11 @@ func OpenPairing(ctx context.Context, configPath string) (*Waiting, error) {
 		return nil, err
 	}
 	waiting := &Waiting{st: st}
-	host, err := newStanding(ctx, cfg, st, tlsConfig.Certificates[0].Certificate[0])
+	host, err := newStanding(ctx, cfg, st, certificate)
 	if err == nil {
 		var made store.Pairing
 		// Nobody here knows the home time zone. A new device uses its own.
+		waiting.Name = host.Self().Name
 		made, waiting.Link, err = api.MakeCode(ctx, st, host, "", time.Now())
 		waiting.id, waiting.ExpiresAt = made.ID, made.ExpiresAt
 	}

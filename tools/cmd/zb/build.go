@@ -15,6 +15,8 @@ func (t *tool) build(names []string) error {
 		"desktop": func() error { return t.buildDesktop(true) },
 		"server":  t.buildServer,
 		"android": func() error { return t.gradle("assembleDebug") },
+		"setup":   t.buildSetup,
+		"notices": t.buildNotices,
 	}
 	if len(names) == 0 {
 		return errors.New("say what to build: desktop, server, android, setup, appimage or notices")
@@ -73,11 +75,27 @@ func (t *tool) buildDesktop(window bool) error {
 // buildServer makes the server for a computer that only serves, and its
 // connector for other assistants, in apps/server/bin.
 func (t *tool) buildServer() error {
+	version, err := t.version()
+	if err != nil {
+		return err
+	}
 	server := t.in("apps/server", "CGO_ENABLED=0")
 	for _, name := range []string{"zeitboardd", "zeitboard-mcp"} {
 		file := name
 		if target() == "windows" {
 			file += ".exe"
+		}
+		if file == "zeitboardd.exe" {
+			// Windows shows its name when it asks for an administrator.
+			look := filepath.Join(t.root, "apps", "desktop", "build", "windows")
+			resources, err := winres.Write(filepath.Join(server.folder, "cmd", name), targetArch(), winres.Program{
+				Name: "ZeitBoard", File: file, Description: "ZeitBoard's server", Version: version,
+				Icon: filepath.Join(look, "icon.ico"), Manifest: filepath.Join(look, "app.manifest"),
+			})
+			if err != nil {
+				return err
+			}
+			defer os.Remove(resources)
 		}
 		args := append(append([]string{"build"}, smaller...), "-s -w", "-o", filepath.Join("bin", file), "./cmd/"+name)
 		if err := server.run("go", args...); err != nil {

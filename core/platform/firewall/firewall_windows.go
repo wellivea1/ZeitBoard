@@ -92,6 +92,30 @@ func opens(rules []string, program string) bool {
 }
 
 func ask(ctx context.Context, program string) error {
+	return elevated(ctx, program, AllowFlag, func() bool { return open(program) })
+}
+
+func askToForget(ctx context.Context, program string) error {
+	gone := func() bool { return !named(rules(), program) }
+	if gone() {
+		return nil
+	}
+	return elevated(ctx, program, ForgetFlag, gone)
+}
+
+// named says whether any rule is about the program.
+func named(rules []string, program string) bool {
+	for _, rule := range rules {
+		if strings.Contains(strings.ToLower(rule), strings.ToLower("|App="+program+"|")) {
+			return true
+		}
+	}
+	return false
+}
+
+// elevated starts the program with an administrator's rights, which Windows asks
+// about, and waits until what it was started for is done.
+func elevated(ctx context.Context, program, flag string, done func() bool) error {
 	started := make(chan error, 1)
 	go func() {
 		// The shell asks its question on a thread that keeps to one place.
@@ -106,7 +130,7 @@ func ask(ctx context.Context, program string) error {
 			started <- err
 			return
 		}
-		arguments, _ := windows.UTF16PtrFromString(Flag)
+		arguments, _ := windows.UTF16PtrFromString(flag)
 		started <- windows.ShellExecute(0, verb, file, arguments, nil, windows.SW_HIDE)
 	}()
 	select {
@@ -124,7 +148,7 @@ func ask(ctx context.Context, program string) error {
 	look := time.NewTicker(200 * time.Millisecond)
 	defer look.Stop()
 	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); {
-		if open(program) {
+		if done() {
 			return nil
 		}
 		select {

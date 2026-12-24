@@ -9,9 +9,12 @@ import (
 	"non24.app/core/pairing"
 )
 
-// Flag starts the program only to let devices in, with an administrator's
-// rights, and to end again.
-const Flag = "--let-devices-in"
+// AllowFlag and ForgetFlag start the program only to do that one thing, with an
+// administrator's rights, and to end again.
+const (
+	AllowFlag  = "--let-devices-in"
+	ForgetFlag = "--keep-devices-out"
+)
 
 // ErrRefused is the person answering No.
 var ErrRefused = errors.New("the system was told No")
@@ -23,7 +26,11 @@ func Open(program string) bool { return open(program) }
 // the answer to take effect.
 func Ask(ctx context.Context, program string) error { return ask(ctx, program) }
 
-// Allow lets devices in, for a program started with Flag.
+// AskToForget has the system ask whether that may be taken back, for a program
+// that is being removed. Without a rule there is nothing to ask.
+func AskToForget(ctx context.Context, program string) error { return askToForget(ctx, program) }
+
+// Allow lets devices in, for a program started with AllowFlag.
 func Allow(program string) error { return allow(program) }
 
 // Forget takes back what Allow did.
