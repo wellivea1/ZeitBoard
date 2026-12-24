@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -121,9 +122,10 @@ func TestAServerAnswersThoseItMayAndSaysNothingAboutThePerson(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server, allowed := listen(), true
-	stopped := make(chan struct{})
-	go func() { Answer(server, id, 47116, func(netip.Addr) bool { return allowed }); close(stopped) }()
+	server, stopped := listen(), make(chan struct{})
+	var allowed atomic.Bool
+	allowed.Store(true)
+	go func() { Answer(server, id, 47116, func(netip.Addr) bool { return allowed.Load() }); close(stopped) }()
 	target := []netip.AddrPort{server.LocalAddr().(*net.UDPAddr).AddrPort()}
 	places, err := find(context.Background(), listen(), target, 600*time.Millisecond)
 	if err != nil || len(places) != 1 || places[0] != (Place{Host: "127.0.0.1", Port: 47116, ID: id}) {
@@ -138,7 +140,7 @@ func TestAServerAnswersThoseItMayAndSaysNothingAboutThePerson(t *testing.T) {
 	if n, _, err := stranger.ReadFromUDPAddrPort(make([]byte, 64)); err == nil {
 		t.Fatalf("a stranger got %d bytes", n)
 	}
-	allowed = false
+	allowed.Store(false)
 	if places, _ := find(context.Background(), listen(), target, 300*time.Millisecond); len(places) != 0 {
 		t.Fatalf("an asker it may not answer got %+v", places)
 	}
