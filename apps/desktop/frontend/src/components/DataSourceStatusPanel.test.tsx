@@ -18,12 +18,10 @@ describe("DataSourceStatusPanel", () => {
   // Found in the running app: the row read "last Last synced Sep 27, 2:51 PM".
   it("says when sync last ran, once, as the app says times", () => {
     const { unmount } = render(<DataSourceStatusPanel syncStatus={sync} />);
-    expect(
-      screen.getByText("Your own server · 3 sent, 2 received · last synced today at 2:51 PM"),
-    ).toBeVisible();
+    expect(screen.getByText("Last synced today at 2:51 PM")).toBeVisible();
     unmount();
     render(<DataSourceStatusPanel syncStatus={{ ...sync, lastSyncAt: undefined }} />);
-    expect(screen.getByText("Your own server · 3 sent, 2 received · not synced yet")).toBeVisible();
+    expect(screen.getByText("Not synced yet")).toBeVisible();
   });
 
   it("counts sleep records only once it has read them", () => {
@@ -44,7 +42,9 @@ describe("DataSourceStatusPanel", () => {
         }}
       />,
     );
-    expect(screen.getByText("None yet. Log a night or import a file.")).toBeVisible();
+    expect(
+      screen.getByRole("heading", { name: "Sleep records" }).closest("article"),
+    ).toHaveTextContent("Empty");
   });
 
   it("says what the phone found when it last read Health Connect", () => {
@@ -90,15 +90,15 @@ describe("DataSourceStatusPanel", () => {
     expect(screen.queryByRole("heading", { name: "Desktop activity" })).toBeNull();
 
     rerender(<DataSourceStatusPanel activity={activity} />);
-    expect(row()).toHaveTextContent("Off unless you turn it on in Settings.");
-    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute(
+    expect(row()).toHaveTextContent(/Off$/);
+    expect(screen.getByRole("link", { name: "Turn it on" })).toHaveAttribute(
       "href",
       "#/settings/computer",
     );
 
     // Records kept are counted whatever the state, as Settings counts them.
     rerender(<DataSourceStatusPanel activity={{ ...activity, recordCount: 2140 }} />);
-    expect(row()).toHaveTextContent("Off unless you turn it on in Settings. 2140 records kept.");
+    expect(row()).toHaveTextContent("Turn it on 2140 records kept.");
 
     const running = { ...activity, enabled: true, running: true, recordCount: 1 };
     rerender(
@@ -106,9 +106,7 @@ describe("DataSourceStatusPanel", () => {
         activity={{ ...running, powerLog: { ...activity.powerLog, enabled: true } }}
       />,
     );
-    expect(row()).toHaveTextContent(
-      "Recording when this computer is active, idle or locked. 1 record kept. Sleep and wake are read from Windows' log.",
-    );
+    expect(row()).toHaveTextContent("1 record kept.");
     expect(row()).toHaveTextContent(/On$/);
 
     // Reading Windows' log is not claimed while it fails.

@@ -80,10 +80,6 @@ export function DataSourcesScreen() {
         />
         <SleepImportPanel />
         <ActivityExportPanel />
-        <p className="data-source-log-pointer">
-          Individual nights, their corrections, and deleting them are in{" "}
-          <a href="#/log/sleep">Log</a>.
-        </p>
       </section>
     </>
   );

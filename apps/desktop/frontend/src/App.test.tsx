@@ -127,7 +127,7 @@ describe("desktop navigation", () => {
     expect(screen.getAllByRole("button", { name: /^Decline the suggested time for/ })).toHaveLength(
       2,
     );
-    expect(container.querySelectorAll(".decision-queue .proposal-card")).toHaveLength(2);
+    expect(container.querySelectorAll(".decision-queue .decision-row")).toHaveLength(2);
     expect(container.querySelector(".proposal-stack > .panel")).toBeNull();
     // No filter chips: every origin is listed together.
     expect(screen.queryByRole("group", { name: "Filter approvals" })).toBeNull();
@@ -138,7 +138,7 @@ describe("desktop navigation", () => {
     const { container } = render(<App />);
 
     expect(await screen.findByText("Call service provider")).toBeVisible();
-    expect(container.querySelector(".decision-queue .proposal-card")).not.toBeNull();
+    expect(container.querySelector(".decision-queue .decision-row")).not.toBeNull();
     expect(container.querySelector(".decision-queue .unplaced-list")).not.toBeNull();
   });
 
@@ -163,7 +163,7 @@ describe("desktop navigation", () => {
 
     fireEvent.click(screen.getByText(/Past decisions/));
     expect(screen.getByText("Email Dr. Okafor")).toBeVisible();
-    expect(screen.getByText("accepted")).toBeVisible();
+    expect(screen.getByText("Accepted")).toBeVisible();
 
     // Named for what it undoes: the confirmation toast has its own Undo.
     fireEvent.click(screen.getByRole("button", { name: "Undo your answer on Email Dr. Okafor" }));
@@ -197,9 +197,6 @@ describe("desktop navigation", () => {
     // Actogram is the default tab; correction/source review lives under Sources.
     expect(
       await screen.findByRole("heading", { name: "Your sleep, night by night" }),
-    ).toBeVisible();
-    expect(
-      screen.getByText("Each forecast sleep is a range, and the range grows with distance."),
     ).toBeVisible();
     expect(screen.getByLabelText("Show forecast")).not.toBeChecked();
     expect(
@@ -276,7 +273,7 @@ describe("desktop navigation", () => {
     };
     window.location.hash = "#/log/context";
     render(<App />);
-    expect(await screen.findByText("Nothing noted yet")).toBeVisible();
+    expect(await screen.findByText("Nothing noted yet.")).toBeVisible();
 
     fireEvent.change(screen.getByLabelText("Started"), {
       target: { value: "2026-07-22T09:00" },
@@ -305,7 +302,7 @@ describe("desktop navigation", () => {
       target: { value: "DELETE" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-    expect(await screen.findByText("Nothing noted yet")).toBeVisible();
+    expect(await screen.findByText("Nothing noted yet.")).toBeVisible();
     expect(erase).toHaveBeenCalledWith({ markerId: "marker_local_01", confirmation: "DELETE" });
   });
 
@@ -420,9 +417,8 @@ describe("desktop navigation", () => {
     };
     render(<App />);
 
-    await screen.findByText("Your records on this computer");
     // The refusal is explained in plain words; its code is never shown.
-    expect(screen.getByRole("heading", { name: "No forecast just now" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "No forecast just now" })).toBeVisible();
     expect(
       screen.getByText("ZeitBoard needs 7 nights of main sleep to look ahead, and has 2 so far."),
     ).toBeVisible();
@@ -456,9 +452,6 @@ describe("desktop navigation", () => {
     expect(await screen.findByRole("heading", { name: "How your sleep moves" })).toBeVisible();
     expect(screen.getAllByText("about 48 minutes later each day").length).toBeGreaterThan(0);
     expect(screen.getByText("Trend")).toBeVisible();
-    expect(
-      screen.getByText("The hours run on past midnight, so the trend stays one line."),
-    ).toBeVisible();
     expect(
       screen.queryByText("The sleep-onset drift chart arrives with the sleep visualizer"),
     ).toBeNull();
@@ -569,7 +562,6 @@ describe("desktop navigation", () => {
                       reasonLabels: ["In a predicted waking window"],
                       createdLabel: "Proposed by Scheduler from local sleep entries",
                       expiresAt: "2099-01-01T00:00:00Z",
-                      expiresLabel: "valid for the current estimate",
                     },
                   ],
                   unplaced: [],
@@ -693,6 +685,7 @@ describe("desktop navigation", () => {
 
     expect(await screen.findByText("Sun, Mar 1")).toBeVisible();
     // Excluding keeps the night; deleting is the separate, confirmed step.
+    fireEvent.click(screen.getByRole("button", { name: /^More about Sun, Mar 1/ }));
     expect(
       screen.getByRole("button", {
         name: "Leave Sun, Mar 1, 10:00 PM – 6:00 AM out of the forecast",
@@ -761,7 +754,7 @@ describe("desktop navigation", () => {
       </AppearanceProvider>,
     );
 
-    const auto = await screen.findByRole("radio", { name: /Auto/ });
+    const auto = await screen.findByRole("radio", { name: "As this computer does" });
     const dark = screen.getByRole("radio", { name: /Dark/ });
     const paper = screen.getByRole("radio", { name: /Paper/ });
     const reduced = screen.getByRole("checkbox", { name: /Reduced stimulation/ });
@@ -926,9 +919,7 @@ describe("desktop navigation", () => {
       </AppearanceProvider>,
     );
 
-    expect(
-      await screen.findByText(/Needed only if your server made its own certificate/),
-    ).toBeVisible();
+    expect(await screen.findByText("Only if your server made its own")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Choose certificate" }));
     // Shown in two lines of sixteen bytes, and named whole for a screen reader.
     const shown = await screen.findByLabelText(`SHA-256 fingerprint ${fingerprint}`);
@@ -948,7 +939,9 @@ describe("desktop navigation", () => {
       expect.objectContaining({ insecureSkipVerify: false, serverCertificate: certificate.pem }),
     );
 
-    // Removed, it is no longer sent.
+    // Removed, it is no longer sent. Connected, the form waits behind Change.
+    expect(screen.queryByLabelText("Server address")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     expect(screen.queryByLabelText(`SHA-256 fingerprint ${fingerprint}`)).toBeNull();
     fireEvent.change(screen.getByLabelText("Enrollment secret"), {
@@ -991,17 +984,22 @@ describe("desktop navigation", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Export sleep data" }));
 
-    expect(await screen.findByText("Your sleep data is ready below.")).toBeVisible();
+    expect(await screen.findByText("Your sleep data is ready.")).toBeVisible();
     expect(screen.getByLabelText("The start of the file")).toHaveTextContent(
       '{"schema_version":"v1","observation_set":{"observations":[]},"correction_set":{"corrections":[]}}',
     );
-    expect(screen.getByText("zeitboard-sleep-export-20260302-060000.json")).toBeVisible();
-    expect(screen.getByText("Mar 2, 2026, 6:00 AM")).toBeVisible();
-    expect(screen.getByText("1 sleep, 1 correction")).toBeVisible();
-    const eraseAll = screen.getByRole("button", { name: "Delete all sleep data" });
+    expect(
+      screen.getByText(
+        "zeitboard-sleep-export-20260302-060000.json, 1 sleep and 1 correction, Mar 2, 2026, 6:00 AM",
+      ),
+    ).toBeVisible();
+    // Where it goes from is said on the row, and the word is typed after it.
+    expect(screen.getByText(/here, on your server and on your other devices/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Delete all sleep data" }));
+    const eraseAll = screen.getByRole("button", { name: "Delete it all" });
     expect(eraseAll).toBeDisabled();
 
-    fireEvent.change(screen.getByLabelText(/Type DELETE to delete all sleep data/), {
+    fireEvent.change(screen.getByLabelText("Type DELETE to confirm"), {
       target: { value: "DELETE" },
     });
     fireEvent.click(eraseAll);
@@ -1012,25 +1010,24 @@ describe("desktop navigation", () => {
 });
 
 describe("assistant rail", () => {
-  it("opens propose-only chat with honest offline state and disclaimer", async () => {
+  it("says what it needs where there is no server, and offers no box to write in", async () => {
     render(<App />);
 
     const toggle = screen.getByRole("button", { name: "Assistant", pressed: false });
     fireEvent.click(toggle);
 
     expect(await screen.findByRole("complementary", { name: "Assistant" })).toBeVisible();
-    expect(screen.getByText("It suggests, and you decide. Not medical advice.")).toBeVisible();
-    // Browser preview has no desktop bridge: the rail says so and disables input.
+    // Browser preview has no desktop bridge: the rail says so.
     expect(
       await screen.findByText(
         "The assistant works in the ZeitBoard app, once your own server is connected.",
       ),
     ).toBeVisible();
-    expect(screen.getByLabelText("Message the assistant")).toBeDisabled();
-    expect(screen.getByText("Offline")).toBeVisible();
+    expect(screen.queryByLabelText("Message the assistant")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Close assistant" }));
     expect(screen.queryByRole("complementary", { name: "Assistant" })).toBeNull();
+    expect(toggle).toHaveFocus();
   });
 
   it("sends a message and renders the propose-only action card with decisions", async () => {
@@ -1080,9 +1077,7 @@ describe("assistant rail", () => {
                 window: "Thu Jul 10, 11:00 AM to 11:45 AM EDT",
                 confidence: "Medium",
                 reasonLabels: ["Fits the predicted waking window", "Within the task's time bounds"],
-                createdLabel: "Proposed Jul 10, 8:00 AM",
                 expiresAt: "2099-01-01T00:00:00Z",
-                expiresLabel: "expires Jul 10, 8:15 AM",
                 decisionToken: "one-use-token",
               },
             ],
@@ -1094,7 +1089,8 @@ describe("assistant rail", () => {
     render(<App />);
 
     fireEvent.click(screen.getByRole("button", { name: "Assistant", pressed: false }));
-    expect(await screen.findByText("Using Anthropic")).toBeVisible();
+    // The service a key pays for is named where the plan's menu would be.
+    expect(await screen.findByText("Anthropic")).toBeVisible();
 
     // Example chips appear on the empty state; clicking one sends it.
     fireEvent.click(await screen.findByRole("button", { name: "When is my next free stretch?" }));
@@ -1104,17 +1100,13 @@ describe("assistant rail", () => {
     ).toBeVisible();
     expect(screen.getByText("Call clinic")).toBeVisible();
     expect(screen.getByText("Thu Jul 10, 11:00 AM to 11:45 AM EDT")).toBeVisible();
-    // Reasons read apart, as they do on every other card.
-    expect(
-      screen.getByText("Fits the predicted waking window · Within the task's time bounds"),
-    ).toBeVisible();
-    expect(screen.getByRole("link", { name: "View in Plan" })).toBeVisible();
 
     // Accepting goes through the same one-use-token queue decision. A refused
-    // one says why on its card, which stays to be decided.
-    fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+    // one says why on its row, which stays to be decided.
+    const accept = { name: "Accept the suggested time for Call clinic" };
+    fireEvent.click(screen.getByRole("button", accept));
     expect(await screen.findByText("Not accepted. That time has already begun.")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+    fireEvent.click(screen.getByRole("button", accept));
     await screen.findByText("accepted");
     expect(screen.queryByText("Not accepted. That time has already begun.")).toBeNull();
     expect(decide).toHaveBeenCalledWith({

@@ -88,7 +88,8 @@ describe("LogScreen marker ownership", () => {
       },
     };
     render(<LogScreen tab="context" onSelect={() => {}} />);
-    expect(await screen.findByText("Preview")).toBeVisible();
-    expect(screen.getByText("The marker store could not be opened.")).toBeVisible();
+    expect(await screen.findByText("The marker store could not be opened.")).toBeVisible();
+    // A list that could not be read is not an empty one.
+    expect(screen.queryByText("Nothing noted yet")).toBeNull();
   });
 });

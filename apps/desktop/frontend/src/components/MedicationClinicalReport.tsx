@@ -167,22 +167,21 @@ export function MedicationClinicalReport({ available }: { available: boolean }) 
 
   return (
     <section className="medication-report" aria-labelledby="medication-report-title">
-      <header className="medication-report-heading">
-        <div>
-          <h2 id="medication-report-title">Report for your clinician</h2>
-          <p>Your sleep, and what you choose to show beside it, to print or save.</p>
-        </div>
-        <button
-          className="button secondary compact"
-          type="button"
-          aria-expanded={expanded}
-          aria-controls="medication-report-workspace"
-          disabled={!serviceAvailable}
-          onClick={toggleExpanded}
-        >
-          {expanded ? "Close report" : "Make a report"}
-        </button>
-      </header>
+      <div className="plan-section-head">
+        <h2 id="medication-report-title">Report for your clinician</h2>
+        <span className="plan-section-tools">
+          <button
+            className="button secondary compact"
+            type="button"
+            aria-expanded={expanded}
+            aria-controls="medication-report-workspace"
+            disabled={!serviceAvailable}
+            onClick={toggleExpanded}
+          >
+            {expanded ? "Close report" : "Make a report"}
+          </button>
+        </span>
+      </div>
 
       {!serviceAvailable && (
         <p className="medication-report-unavailable">

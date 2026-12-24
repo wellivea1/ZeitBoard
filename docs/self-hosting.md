@@ -377,8 +377,8 @@ projections plus one direct display action (`set_appearance`, per ADR-0021).
 Scheduling requests are propose-only and need an enrolled backend. "I took my
 evening tablet" becomes a proposed dose, and "remind me to call the pharmacy"
 a proposed task; both wait on Home for you to accept (ADR-0051). There is no
-approve or apply tool. Settings shows the endpoint's
-status and the descriptor path.
+approve or apply tool. Settings › This computer shows the
+endpoint's address, and what an assistant can see.
 
 `scripts\smoke-local-mcp.ps1` checks this path end to end against the
 installed app:
@@ -418,7 +418,7 @@ relationship — the same BYOK posture as the in-app assistant.
 
 ### Packaged for Claude
 
-Settings › This computer › Use ZeitBoard with Claude writes two files (ADR-0061):
+Settings › This computer, under Other assistants, saves two files (ADR-0061):
 
 - **The Claude Desktop extension** (`ZeitBoard.mcpb`) holds the installed `zeitboard-local-mcp.exe`
   and a manifest listing its tools. Open it to add ZeitBoard to Claude Desktop instead of editing

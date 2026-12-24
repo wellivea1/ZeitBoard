@@ -164,7 +164,7 @@ class DialModelTest {
         assertEquals("AWAKE", dialCenter(wake, now, zone, use24HourTime = false, current = true).kicker)
         assertEquals("8 h 2 m", dialCenter(wake, now, zone, use24HourTime = false, current = true).figure)
         val stale = dialCenter(wake, now, zone, use24HourTime = false, current = false)
-        assertEquals("LAST WAKE RECORDED", stale.kicker)
+        assertEquals("LAST WAKE", stale.kicker)
         assertEquals("8 h 2 m ago", stale.figure)
     }
 

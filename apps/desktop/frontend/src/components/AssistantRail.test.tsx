@@ -56,14 +56,17 @@ function reply(reason: string, answer: string) {
   };
 }
 
-it("says the plan pays, and offers its usage page by the composer", async () => {
+it("says the plan pays, and offers its usage page, in the message box's menu", async () => {
   const openPage = vi.fn(async () => undefined);
   install({ GetAssistantStatus: async () => planStatus, OpenAssistantPage: openPage });
   render(<AssistantRail open onClose={() => undefined} />);
-  expect(await screen.findByText("ChatGPT plan")).toBeVisible();
-  expect(screen.getByText(/Using your ChatGPT plan/)).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Manage usage" }));
+  // A model whose levels could not be read still has its plan to show.
+  const button = await screen.findByRole("button", { name: "ChatGPT plan" });
+  expect(screen.queryByText(/Using ChatGPT plan/)).toBeNull();
+  fireEvent.click(button);
+  fireEvent.click(screen.getByRole("menuitem", { name: "Using ChatGPT plan Manage usage" }));
   expect(openPage).toHaveBeenCalledWith({ page: "usage" });
+  expect(screen.queryByRole("menu")).toBeNull();
 });
 
 it("answers a reply that could not be given with what to do about it", async () => {
@@ -83,10 +86,7 @@ it("answers a reply that could not be given with what to do about it", async () 
   fireEvent.change(composer, { target: { value: "Find 90 minutes for paperwork" } });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   expect(await screen.findByText("The assistant's service hit its usage limit.")).toBeVisible();
-  const usage = screen.getAllByRole("button", { name: "Manage usage" });
-  // One beside the reply, one by the composer.
-  expect(usage).toHaveLength(2);
-  fireEvent.click(usage[0]!);
+  fireEvent.click(screen.getByRole("button", { name: "Manage usage" }));
   expect(openPage).toHaveBeenCalledWith({ page: "usage" });
 
   fireEvent.change(composer, { target: { value: "Try again" } });
@@ -232,7 +232,13 @@ it("can stop an answer, and forgets that it was asked", async () => {
   );
 });
 
-it("chooses how hard the model thinks beside the message box", async () => {
+const reasoningModel = {
+  slug: "synthetic-fast",
+  displayName: "Synthetic Fast",
+  reasoning: ["low", "xhigh"],
+};
+
+it("chooses how hard the model thinks from the message box's menu", async () => {
   let status = { ...planStatus, reasoning: undefined as string | undefined };
   const choose = vi.fn(async (input: { model: string; reasoning: string }) => {
     status = { ...status, reasoning: input.reasoning };
@@ -240,22 +246,113 @@ it("chooses how hard the model thinks beside the message box", async () => {
   });
   install({
     GetAssistantStatus: async () => status,
-    ListAssistantModels: async () => [
-      { slug: "synthetic-fast", displayName: "Synthetic Fast", reasoning: ["low", "xhigh"] },
-    ],
+    ListAssistantModels: async () => [reasoningModel],
     ChooseAssistantModel: choose,
   });
   render(<AssistantRail open onClose={() => undefined} />);
-  const level = await screen.findByRole("combobox", { name: "Reasoning" });
-  expect(level).toHaveValue("");
-  expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
-    "Automatic (Low)",
+  const button = await screen.findByRole("button", { name: "Reasoning: Automatic" });
+  fireEvent.click(button);
+  const levels = screen.getAllByRole("menuitemradio");
+  expect(levels.map((level) => level.textContent?.trim())).toEqual([
+    "Automatic Low",
     "Low",
     "Extra high",
   ]);
-  fireEvent.change(level, { target: { value: "xhigh" } });
-  await waitFor(() => expect(level).toHaveValue("xhigh"));
+  // The one in use is where the keys begin, and they go round.
+  expect(levels[0]).toHaveFocus();
+  expect(levels[0]).toBeChecked();
+  const menu = screen.getByRole("menu");
+  fireEvent.keyDown(menu, { key: "ArrowUp" });
+  expect(screen.getByRole("menuitem", { name: /Manage usage/ })).toHaveFocus();
+  fireEvent.keyDown(menu, { key: "Home" });
+  expect(levels[0]).toHaveFocus();
+  // Escape chooses nothing, and gives the button its focus back.
+  fireEvent.keyDown(menu, { key: "Escape" });
+  expect(screen.queryByRole("menu")).toBeNull();
+  expect(button).toHaveFocus();
+  expect(choose).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "Extra high" }));
+  expect(await screen.findByRole("button", { name: "Reasoning: Extra high" })).toBeVisible();
   expect(choose).toHaveBeenCalledWith({ model: "synthetic-fast", reasoning: "xhigh" });
+});
+
+it("keeps its menu to itself until it is opened, and closes it for a click elsewhere", async () => {
+  install({
+    GetAssistantStatus: async () => planStatus,
+    ListAssistantModels: async () => [reasoningModel],
+    ChooseAssistantModel: async () => {
+      throw new Error("no");
+    },
+  });
+  render(<AssistantRail open onClose={() => undefined} />);
+  const button = await screen.findByRole("button", { name: "Reasoning: Automatic" });
+  fireEvent.click(button);
+  fireEvent.pointerDown(document.body);
+  expect(screen.queryByRole("menu")).toBeNull();
+  fireEvent.click(button);
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "Low" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("The level could not be changed.");
+});
+
+it("shows what testing found in place of the chat, and goes back to it", async () => {
+  install({
+    GetAssistantStatus: async () => ({ ...planStatus, model: "gpt-6.2-sol" }),
+    ListAssistantModels: async () => [{ ...reasoningModel, slug: "gpt-6.2-sol" }],
+  });
+  render(<AssistantRail open onClose={() => undefined} />);
+  const composer = await screen.findByRole("textbox", { name: "Message the assistant" });
+  fireEvent.change(composer, { target: { value: "Half a question" } });
+  fireEvent.click(await screen.findByRole("button", { name: "Reasoning: Automatic" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Help choosing" }));
+  expect(screen.getByRole("region", { name: "Choosing a model and a level" })).toBeVisible();
+  expect(screen.getByText(/^You use GPT-6.2-Sol, Low/)).toBeVisible();
+  const back = screen.getByRole("button", { name: "Back to the chat" });
+  expect(back).toHaveFocus();
+  fireEvent.click(back);
+  expect(screen.getByRole("textbox", { name: "Message the assistant" })).toHaveValue(
+    "Half a question",
+  );
+});
+
+// The card it replaces said "Thu Dec 24, 8:00 PM to 8:40 PM EST" and three
+// reasons that are true of every suggestion.
+it("puts a suggested time on one row, worded as the rest of the window words it", async () => {
+  const at = (hours: number, minutes: number) => {
+    const time = new Date();
+    time.setDate(time.getDate() + 1);
+    time.setHours(hours, minutes, 0, 0);
+    return time.toISOString();
+  };
+  install({
+    GetAssistantStatus: async () => planStatus,
+    SendAssistantMessage: async () => ({
+      ...reply("", "Tomorrow at noon fits."),
+      result: "proposal_pending",
+      proposals: [
+        {
+          proposalId: "proposal_01",
+          action: "propose_move_task",
+          status: "pending",
+          title: "Read the lease",
+          window: "the time in full",
+          startAt: at(12, 0),
+          endAt: at(12, 40),
+          confidence: "Medium",
+          reasonLabels: ["You are likely to be awake"],
+          expiresAt: "2099-01-01T00:00:00Z",
+          decisionToken: "one-use-token",
+        },
+      ],
+    }),
+  });
+  render(<AssistantRail open onClose={() => undefined} />);
+  const composer = await screen.findByRole("textbox", { name: "Message the assistant" });
+  fireEvent.change(composer, { target: { value: "Move the lease to tomorrow" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  const row = (await screen.findByText("Read the lease")).closest("li");
+  expect(row).toHaveTextContent("Read the leaseTomorrow 12:00 – 12:40 PMAcceptDecline");
+  expect(screen.queryByText("You are likely to be awake")).toBeNull();
 });
 
 // An API key's limit is the operator's to raise: nothing is offered, and
@@ -287,17 +384,33 @@ it("points an assistant not yet signed in to Settings › Sync", async () => {
     }),
   });
   render(<AssistantRail open onClose={() => undefined} />);
-  expect(await screen.findByText("ChatGPT · not signed in")).toBeVisible();
-  expect(screen.getByRole("link", { name: "Settings › Sync" })).toHaveAttribute(
+  expect(await screen.findByRole("link", { name: "Sign in to ChatGPT" })).toHaveAttribute(
     "href",
     "#/settings/sync",
   );
-  expect(screen.queryByText(/Using your ChatGPT plan/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "ChatGPT plan" })).toBeNull();
   // Examples are offered only where they can be answered.
   expect(screen.queryByRole("button", { name: "When is my next free stretch?" })).toBeNull();
 });
 
-// A reply does not say what a sign-in still needs, so the header keeps it.
+// Without a server there is nothing to write to.
+it("offers no message box until a server is connected", async () => {
+  install({
+    GetAssistantStatus: async () => ({
+      enabled: false,
+      configured: false,
+      message: "The assistant runs on your own server. Connect it under Settings › Sync to start.",
+    }),
+  });
+  render(<AssistantRail open onClose={() => undefined} />);
+  expect(await screen.findByRole("link", { name: "Settings › Sync" })).toHaveAttribute(
+    "href",
+    "#/settings/sync",
+  );
+  expect(screen.queryByRole("textbox")).toBeNull();
+});
+
+// A reply does not say what a sign-in still needs, so the box keeps it.
 it("keeps saying what the sign-in needs after a reply", async () => {
   install({
     GetAssistantStatus: async () => ({ ...planStatus, configured: false, problem: "model_needed" }),
@@ -312,7 +425,7 @@ it("keeps saying what the sign-in needs after a reply", async () => {
     }),
   });
   render(<AssistantRail open onClose={() => undefined} />);
-  expect(await screen.findByText("ChatGPT · choose a model")).toBeVisible();
+  expect(await screen.findByRole("link", { name: "Choose a model" })).toBeVisible();
   fireEvent.change(screen.getByRole("textbox", { name: "Message the assistant" }), {
     target: { value: "Find 90 minutes for paperwork" },
   });
@@ -320,7 +433,7 @@ it("keeps saying what the sign-in needs after a reply", async () => {
   expect(
     await screen.findByText("Choose a model for the assistant under Settings › Sync."),
   ).toBeVisible();
-  expect(screen.getByText("ChatGPT · choose a model")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Choose a model" })).toBeVisible();
 });
 
 it("reads the status again when the sign-in changes in Settings", async () => {
@@ -331,8 +444,8 @@ it("reads the status again when the sign-in changes in Settings", async () => {
   };
   install({ GetAssistantStatus: async () => status });
   render(<AssistantRail open onClose={() => undefined} />);
-  await screen.findByText("ChatGPT · not signed in");
+  await screen.findByRole("link", { name: "Sign in to ChatGPT" });
   status = planStatus;
   window.dispatchEvent(new Event("zeitboard:assistant-connection-changed"));
-  await waitFor(() => expect(screen.getByText("ChatGPT plan")).toBeVisible());
+  expect(await screen.findByRole("button", { name: "ChatGPT plan" })).toBeVisible();
 });

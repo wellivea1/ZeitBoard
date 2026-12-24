@@ -1,0 +1,379 @@
+/* The assistant's panel (ADR-0085): its name, the conversation, and one box to
+   write in. Nothing else is on it until it is asked for. */
+
+.app-shell[data-assistant-open] {
+  grid-template-columns: minmax(0, 1fr) var(--rail-right);
+}
+
+.assistant-rail {
+  position: sticky;
+  top: var(--masthead-height);
+  height: calc(100vh - var(--masthead-height));
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  border-left: 1px solid var(--line);
+}
+
+/* The page and the panel stand side by side at the size the window opens at.
+   Only a narrower window lays the panel over the page. */
+@media (max-width: 1079px) {
+  .app-shell[data-assistant-open] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .assistant-rail {
+    position: fixed;
+    right: 0;
+    z-index: 40;
+    width: min(360px, 92vw);
+    border-left-color: var(--ink);
+  }
+}
+
+.assistant-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 46px;
+  padding: 0 4px 0 18px;
+}
+
+.assistant-header h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-style: italic;
+  font-weight: 500;
+}
+
+.assistant-transcript,
+.assistant-help {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 18px 18px;
+  overflow-y: auto;
+  font-family: var(--font-serif);
+  font-size: 15.5px;
+  line-height: 1.5;
+}
+
+.assistant-transcript {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+/* What to ask, just above where it is written. */
+.assistant-empty {
+  margin: auto 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.assistant-empty li {
+  border-top: 1px solid var(--divider);
+}
+
+.assistant-empty button {
+  width: 100%;
+  padding: 10px 0;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.assistant-empty button:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* A question and its answer, as an interview is set: one left edge, the question
+   in italics, and a rule before the next. The last is as tall as the panel, so
+   that its question can always stand at the top. */
+.assistant-exchange {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  align-items: stretch;
+  padding: 10px 0 18px;
+}
+
+.assistant-exchange:last-child {
+  min-height: 100%;
+}
+
+.assistant-exchange + .assistant-exchange {
+  border-top: 1px solid var(--divider);
+}
+
+.assistant-question {
+  margin: 0;
+  color: var(--muted);
+  font-style: italic;
+  white-space: pre-wrap;
+}
+
+.assistant-reason-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.assistant-suggestion-note {
+  color: var(--danger-text);
+}
+
+/* Tasks in the panel close with the space under them, not with another rule. */
+.assistant-exchange .answer-tasks {
+  margin-block: 0;
+}
+
+.assistant-exchange .answer-tasks li:last-child {
+  border-bottom: 0;
+}
+
+.assistant-typing {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+}
+
+.assistant-typing i {
+  width: 6px;
+  height: 6px;
+  background: var(--subtle);
+  border-radius: var(--radius-dot);
+  animation: assistant-typing 1.1s infinite ease-in-out;
+}
+
+.assistant-typing i:nth-child(2) {
+  animation-delay: 0.18s;
+}
+
+.assistant-typing i:nth-child(3) {
+  animation-delay: 0.36s;
+}
+
+.assistant-typing > span {
+  margin-left: 6px;
+  color: var(--muted);
+  font-family: var(--font-sans);
+  font-size: var(--type-label);
+}
+
+@keyframes assistant-typing {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+
+  30% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+
+:root[data-reduced="true"] .assistant-typing i {
+  animation: none;
+}
+
+/* The box: the message, and under it what will answer and the button to send. */
+.assistant-composer {
+  position: relative;
+  flex: none;
+  margin: 0 14px 14px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+
+.assistant-composer:focus-within {
+  border-color: var(--ink);
+}
+
+.assistant-composer textarea {
+  display: block;
+  width: 100%;
+  min-height: 42px;
+  max-height: 168px;
+  padding: 11px 12px 4px;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  outline: 0;
+  font: inherit;
+  font-size: var(--type-body);
+  line-height: 1.45;
+  resize: none;
+  field-sizing: content;
+}
+
+.assistant-composer > div {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 4px 4px 12px;
+  color: var(--muted);
+  font-size: var(--type-label);
+}
+
+.assistant-send {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-left: auto;
+  padding: 0;
+  color: var(--button-primary-text);
+  background: var(--button-primary-bg);
+  border: 0;
+  cursor: pointer;
+}
+
+.assistant-send:disabled {
+  color: var(--subtle);
+  background: none;
+  cursor: default;
+}
+
+.assistant-send svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* How hard it thinks, and the plan that pays: one word until it is opened. */
+.assistant-menu-button {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  min-height: 32px;
+  margin-left: -4px;
+  padding: 0 4px;
+  color: inherit;
+  background: none;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.assistant-menu-button:hover,
+.assistant-menu-button[aria-expanded="true"] {
+  color: var(--ink);
+}
+
+.assistant-menu-button svg {
+  width: 13px;
+  height: 13px;
+  transform: rotate(90deg);
+}
+
+.assistant-menu [role="alert"] {
+  color: var(--danger-text);
+}
+
+.assistant-menu-list {
+  position: absolute;
+  z-index: 1;
+  right: -1px;
+  bottom: calc(100% + 6px);
+  left: -1px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--ink);
+}
+
+.assistant-menu-list p {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding: 10px 12px 4px;
+  color: var(--muted);
+}
+
+.assistant-menu-list button {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 12px;
+  color: inherit;
+  background: none;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.assistant-menu-list button:hover,
+.assistant-menu-list button:focus-visible {
+  background: var(--panel-alt);
+  outline: 0;
+}
+
+.assistant-menu-list button:disabled {
+  color: var(--subtle);
+  cursor: default;
+}
+
+.assistant-menu-list button > svg {
+  width: 14px;
+  height: 14px;
+  visibility: hidden;
+}
+
+.assistant-menu-list button[aria-checked="true"] {
+  font-weight: 700;
+}
+
+.assistant-menu-list button[aria-checked="true"] > svg {
+  visibility: visible;
+}
+
+.assistant-menu-list small {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--type-micro);
+  font-weight: 400;
+}
+
+.assistant-menu-list > [role="menuitem"] {
+  justify-content: space-between;
+  min-height: 38px;
+  border-top: 1px solid var(--divider);
+}
+
+.assistant-menu-list > [role="group"] {
+  padding-bottom: 6px;
+}
+
+.assistant-menu-plan > span {
+  color: var(--muted);
+}
+
+.assistant-menu-plan > strong {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.assistant-help > button {
+  margin-bottom: 14px;
+  padding: 4px 0;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  font-family: var(--font-sans);
+  font-size: var(--type-label);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}

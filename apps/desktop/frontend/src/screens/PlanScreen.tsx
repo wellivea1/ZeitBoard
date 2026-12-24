@@ -27,16 +27,19 @@ export function PlanScreen({ tab, onSelect }: { tab: PlanTab; onSelect: (tab: Pl
 
   return (
     <>
-      <PageHeader title="Plan" />
+      <PageHeader
+        title="Plan"
+        tabs={
+          <ScreenTabs
+            name="plan"
+            label="Plan views"
+            tabs={planTabs(pending)}
+            active={tab}
+            onSelect={onSelect}
+          />
+        }
+      />
       <section className="screen-tabbed" aria-label="Plan">
-        <ScreenTabs
-          name="plan"
-          label="Plan views"
-          tabs={planTabs(pending)}
-          active={tab}
-          onSelect={onSelect}
-        />
-
         <ScreenTabPanel name="plan" id="tasks" active={tab}>
           <TasksScreen embedded />
         </ScreenTabPanel>

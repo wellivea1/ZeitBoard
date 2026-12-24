@@ -44,7 +44,7 @@ function AdjustForm({
     }).then(
       () => {
         notifySleepDataChanged();
-        onDone("Times adjusted. The times first recorded are kept in the night's history.");
+        onDone("Times adjusted.");
       },
       (reason: unknown) => {
         setBusy(false);

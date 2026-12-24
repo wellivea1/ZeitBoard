@@ -94,9 +94,9 @@ describe("SharingScreen", () => {
   // "Sync is off" and "your server's portal is off" are different problems with
   // different fixes, and the screen has to say which.
   it.each([
-    ["off", "Connect it in Settings", "No server yet"],
-    ["unavailable", "Turn shared pages on there", "Shared pages are off"],
-  ])("distinguishes the %s state", async (status, message, transport) => {
+    ["off", "Connect it in Settings"],
+    ["unavailable", "Turn shared pages on there"],
+  ])("distinguishes the %s state", async (status, message) => {
     mount({
       GetBackendShareLinks: async () => ({
         status,
@@ -110,7 +110,6 @@ describe("SharingScreen", () => {
     render(<SharingScreen />);
 
     expect(await screen.findByText(new RegExp(message, "i"))).toBeVisible();
-    expect(screen.getByText(transport)).toBeVisible();
     // No create form when there is nowhere to create it.
     expect(screen.queryByRole("button", { name: "Create link" })).toBeNull();
   });
@@ -209,9 +208,9 @@ describe("SharingScreen", () => {
 
     const doses = await screen.findByRole("checkbox", { name: /doses you log as skipped/ });
     expect(doses).not.toBeChecked();
-    expect(
-      screen.getByText(/that you take a medication on a schedule.*never which medication/),
-    ).toBeVisible();
+    expect(screen.getByText(/that you take a medication.*Never which one/)).toBeVisible();
+    // What no choice here would show stays in view beside the choices.
+    expect(screen.getByText(/^Never shown: your medications by name, diagnoses/)).toBeVisible();
 
     fireEvent.change(screen.getByLabelText(/Name/), { target: { value: "My sister" } });
     fireEvent.change(screen.getByLabelText(/Passcode/), { target: { value: "long-enough" } });

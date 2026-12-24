@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { loadReachingHours, sameHours, type OpenHours } from "../data/reachingHours";
 import type { Task, TaskInput } from "../data/tasks";
 import { useLoaded } from "../state/useLoaded";
-import { localZone, zoneWords } from "../utils/civilTime";
+import { localZone } from "../utils/civilTime";
 
 function civilInput(instant?: string): string {
   if (!instant) return "";
@@ -48,6 +48,80 @@ function useHoursChoices(task: Task | null): HoursChoice[] {
   return choices;
 }
 
+interface Limits {
+  start: string;
+  finish: string;
+  afterWake: number;
+}
+
+function limitsOf(task: Task | null): Limits {
+  return {
+    start: civilInput(task?.earliestStartAt),
+    finish: civilInput(task?.latestFinishAt),
+    afterWake: task?.preferredAfterWakeMinutes ?? 0,
+  };
+}
+
+/** The limits to save. An unchanged instant is kept exactly, even in a repeated DST hour. */
+function limitsInput({ start, finish, afterWake }: Limits, task: Task | null) {
+  const before = limitsOf(task);
+  return {
+    ...(start && start === before.start
+      ? { earliestStartAt: task?.earliestStartAt }
+      : { earliestStartLocal: start }),
+    ...(finish && finish === before.finish
+      ? { latestFinishAt: task?.latestFinishAt }
+      : { latestFinishLocal: finish }),
+    preferredAfterWakeMinutes: afterWake,
+  };
+}
+
+function TaskLimits({
+  limits,
+  disabled,
+  onChange,
+}: {
+  limits: Limits;
+  disabled: boolean;
+  onChange: (limits: Limits) => void;
+}) {
+  return (
+    <div className="task-limits">
+      <label>
+        Not before
+        <input
+          type="datetime-local"
+          value={limits.start}
+          disabled={disabled}
+          onChange={(event) => onChange({ ...limits, start: event.target.value })}
+        />
+      </label>
+      <label>
+        Finish by
+        <input
+          type="datetime-local"
+          value={limits.finish}
+          min={limits.start || undefined}
+          disabled={disabled}
+          onChange={(event) => onChange({ ...limits, finish: event.target.value })}
+        />
+      </label>
+      <label>
+        Minutes after waking
+        <input
+          type="number"
+          min={0}
+          max={1440}
+          step={1}
+          value={limits.afterWake}
+          disabled={disabled}
+          onChange={(event) => onChange({ ...limits, afterWake: Number(event.target.value) })}
+        />
+      </label>
+    </div>
+  );
+}
+
 export function TaskEditor({
   task,
   busy,
@@ -63,41 +137,36 @@ export function TaskEditor({
 }) {
   const [title, setTitle] = useState(task?.title ?? "");
   const [duration, setDuration] = useState(task?.durationMinutes ?? 45);
-  const [start, setStart] = useState(civilInput(task?.earliestStartAt));
-  const [finish, setFinish] = useState(civilInput(task?.latestFinishAt));
-  const [afterWake, setAfterWake] = useState(task?.preferredAfterWakeMinutes ?? 0);
+  const [limits, setLimits] = useState(() => limitsOf(task));
   const [openHours, setOpenHours] = useState(task?.openHours);
+  const [limitsOpen, setLimitsOpen] = useState(Boolean(task));
   const choices = useHoursChoices(task);
   const chosen = openHours && choices.find((choice) => sameHours(choice.hours, openHours));
-  const zone = localZone();
   const submit = (event: FormEvent) => {
     event.preventDefault();
     onSave({
       ...(task ? { taskId: task.taskId, revision: task.revision } : {}),
       title: title.trim(),
       durationMinutes: duration,
-      zoneId: zone,
-      // Preserve an unchanged instant exactly, even in a repeated DST hour.
-      ...(start && start === civilInput(task?.earliestStartAt)
-        ? { earliestStartAt: task?.earliestStartAt }
-        : { earliestStartLocal: start }),
-      ...(finish && finish === civilInput(task?.latestFinishAt)
-        ? { latestFinishAt: task?.latestFinishAt }
-        : { latestFinishLocal: finish }),
-      preferredAfterWakeMinutes: afterWake,
+      zoneId: localZone(),
+      ...limitsInput(limits, task),
       minimumConfidence: task?.minimumConfidence ?? "",
       ...(openHours ? { openHours } : {}),
     });
   };
 
+  const limited = Boolean(limits.start || limits.finish || limits.afterWake > 0);
   return (
     <section className="task-editor" aria-labelledby="task-editor-title">
-      <h2 id="task-editor-title">{task ? "Edit task" : "Add a task"}</h2>
-      <form onSubmit={submit} className="sleep-entry-fields sheet">
-        <label>
-          Task
+      <h2 id="task-editor-title" className={task ? undefined : "sr-only"}>
+        {task ? "Edit task" : "Add a task"}
+      </h2>
+      <form onSubmit={submit}>
+        <div className="task-line">
           <input
             name="title"
+            aria-label="Task"
+            placeholder="Add a task"
             autoFocus={Boolean(task)}
             value={title}
             maxLength={120}
@@ -105,23 +174,22 @@ export function TaskEditor({
             disabled={busy}
             onChange={(event) => setTitle(event.target.value)}
           />
-        </label>
-        <label>
-          Minutes
-          <input
-            type="number"
-            min={5}
-            max={720}
-            step={1}
-            value={duration}
-            required
-            disabled={busy}
-            onChange={(event) => setDuration(Number(event.target.value))}
-          />
-        </label>
-        <label className="task-hours">
-          Can be done
+          <span className="task-minutes">
+            <input
+              type="number"
+              aria-label="Minutes"
+              min={5}
+              max={720}
+              step={1}
+              value={duration}
+              required
+              disabled={busy}
+              onChange={(event) => setDuration(Number(event.target.value))}
+            />
+            <span aria-hidden="true">min</span>
+          </span>
           <select
+            aria-label="Can be done"
             value={chosen?.id ?? ""}
             disabled={busy}
             onChange={(event) =>
@@ -135,64 +203,38 @@ export function TaskEditor({
               </option>
             ))}
           </select>
-        </label>
+          <button
+            type="button"
+            aria-label={limited ? "Dates and limits, set" : "Dates and limits"}
+            aria-expanded={limitsOpen}
+            onClick={() => setLimitsOpen(!limitsOpen)}
+          >
+            {limited ? "Dates set" : "Dates"}
+          </button>
+          <button
+            type="submit"
+            aria-label={task ? "Save changes" : "Add task"}
+            disabled={busy || !title.trim()}
+          >
+            {busy ? "Saving…" : task ? "Save" : "Add"}
+          </button>
+        </div>
         {chosen && (
-          <p className="sleep-entry-hint task-hours-words">
+          <p className="task-hours-words">
             {chosen.words}. <a href="#/settings/reaching">Change or add hours</a>
           </p>
         )}
-        <details className="task-timing fold" open={task ? true : undefined}>
-          <summary>Dates and limits (optional)</summary>
-          <p>In {zoneWords(zone)}. Leave these blank to let ZeitBoard choose.</p>
-          <div className="sleep-entry-fields">
-            <label>
-              Not before
-              <input
-                type="datetime-local"
-                value={start}
-                disabled={busy}
-                onChange={(event) => setStart(event.target.value)}
-              />
-            </label>
-            <label>
-              Finish by
-              <input
-                type="datetime-local"
-                value={finish}
-                min={start || undefined}
-                disabled={busy}
-                onChange={(event) => setFinish(event.target.value)}
-              />
-            </label>
-            <label>
-              Minutes after waking
-              <input
-                type="number"
-                min={0}
-                max={1440}
-                step={1}
-                value={afterWake}
-                disabled={busy}
-                onChange={(event) => setAfterWake(Number(event.target.value))}
-              />
-            </label>
-          </div>
-        </details>
+        {limitsOpen && <TaskLimits limits={limits} disabled={busy} onChange={setLimits} />}
         {error && (
           <p className="task-feedback" role="alert">
             {error}
           </p>
         )}
-        <div className="page-actions task-editor-actions">
-          <button className="button primary" type="submit" disabled={busy || !title.trim()}>
-            {busy ? "Saving…" : task ? "Save changes" : "Add task"}
+        {task && (
+          <button className="text-link" type="button" disabled={busy} onClick={onCancel}>
+            Cancel
           </button>
-          {task && (
-            <button className="button secondary" type="button" disabled={busy} onClick={onCancel}>
-              Cancel edit
-            </button>
-          )}
-        </div>
+        )}
       </form>
     </section>
   );

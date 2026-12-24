@@ -26,10 +26,8 @@ describe("what an existing link shows", () => {
     render(<ShareLinkShown link={link} busy={false} onSave={() => {}} onCancel={() => {}} />);
     expect(screen.getByLabelText("When you are likely awake")).toBeChecked();
     expect(screen.getByRole("combobox")).toHaveValue("");
-    expect(screen.getByText(/nothing you report/)).toBeVisible();
-
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "contact" } });
-    expect(screen.getByText(/Not which, and not since when/)).toBeVisible();
+    expect(screen.getByText(/Not a good time right now.*not why/)).toBeVisible();
   });
 
   it("saves the level chosen, with the rest as it stood", () => {

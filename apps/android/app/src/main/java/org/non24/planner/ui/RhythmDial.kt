@@ -134,7 +134,7 @@ internal fun RhythmDial(
                 val start = clockDegrees(segment.start, zone)
                 val sweep = sweepDegrees(segment.start, segment.end)
                 when (segment.state) {
-                    DialState.ASLEEP -> ringArc(forecastOuter, forecastInner, start, sweep, palette.sleepBlue)
+                    DialState.ASLEEP -> ringArc(forecastOuter, forecastInner, start, sweep, palette.sleepForecast)
                     DialState.UNCERTAIN -> hatchedArc(forecastOuter, forecastInner, start, sweep, palette.uncertainFill)
                     DialState.AWAKE -> Unit
                 }

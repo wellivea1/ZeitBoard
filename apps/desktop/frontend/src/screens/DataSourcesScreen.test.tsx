@@ -145,14 +145,14 @@ describe("DataSourcesScreen structure", () => {
     };
     render(<DataSourcesScreen />);
     const calendars = screen.getByRole("region", { name: "Calendars" });
-    expect(within(calendars).queryByText(/No calendars yet/)).toBeNull();
+    expect(within(calendars).queryByText("None yet")).toBeNull();
     expect(screen.queryByRole("heading", { name: "Calendars", level: 3 })).toBeNull();
 
     answer(calendarWith([]));
-    expect(await within(calendars).findByText(/No calendars yet/)).toBeVisible();
+    expect(await within(calendars).findByText("None yet")).toBeVisible();
     expect(
       screen.getByRole("heading", { name: "Calendars", level: 3 }).closest("article"),
-    ).toHaveTextContent("None added");
+    ).toHaveTextContent(/None$/);
   });
 
   it("says when the calendars could not be read", async () => {
@@ -168,10 +168,10 @@ describe("DataSourcesScreen structure", () => {
     render(<DataSourcesScreen />);
     const calendars = screen.getByRole("region", { name: "Calendars" });
     expect(await within(calendars).findByText("The calendars could not be read.")).toBeVisible();
-    expect(within(calendars).queryByText(/No calendars yet/)).toBeNull();
+    expect(within(calendars).queryByText("None yet")).toBeNull();
     const row = screen.getByRole("heading", { name: "Calendars", level: 3 }).closest("article");
     expect(row).toHaveTextContent("They could not be read.");
-    expect(row).not.toHaveTextContent("None added");
+    expect(row).not.toHaveTextContent(/None$/);
   });
 
   // The row read "Not connected" whatever Settings said.
@@ -194,17 +194,7 @@ describe("DataSourcesScreen structure", () => {
     const row = (await screen.findByRole("heading", { name: "Desktop activity" })).closest(
       "article",
     );
-    expect(row).toHaveTextContent(
-      "Recording when this computer is active, idle or locked. 14 records kept.",
-    );
+    expect(row).toHaveTextContent("14 records kept.");
     expect(row).toHaveTextContent(/On$/);
-  });
-
-  // Somebody who used to add an entry here must be told where it went rather
-  // than left hunting.
-  it("says where the sleep log went", () => {
-    render(<DataSourcesScreen />);
-    expect(screen.queryByRole("heading", { name: "Add a night" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Log" })).toHaveAttribute("href", "#/log/sleep");
   });
 });

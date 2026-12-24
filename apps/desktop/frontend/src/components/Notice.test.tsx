@@ -12,8 +12,7 @@ beforeEach(() => {
 function page() {
   return render(
     <>
-      <Notice id="markers.boundary">Markers are context only.</Notice>
-      <Notice id="import.how">Importing explained.</Notice>
+      <Notice id="home.setup">What is left to set up.</Notice>
       <HiddenNotesSettings />
     </>,
   );
@@ -22,38 +21,24 @@ function page() {
 describe("dismissible notes", () => {
   it("closes with its ×, stays closed, and comes back from Settings", () => {
     const { unmount } = page();
-    expect(
-      screen.getByRole("complementary", { name: "What noting a disruption does" }),
-    ).toBeVisible();
-    expect(screen.getByText("None are hidden.")).toBeVisible();
+    expect(screen.getByRole("complementary", { name: "More you can set up" })).toBeVisible();
+    // Settings says nothing of hidden notes while there are none.
+    expect(screen.queryByRole("heading", { name: "Hidden notes" })).toBeNull();
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Hide the note “What noting a disruption does”" }),
-    );
-    expect(screen.queryByText("Markers are context only.")).toBeNull();
-    const list = screen.getByRole("list");
-    expect(within(list).getByText("What noting a disruption does")).toBeVisible();
-    expect(within(list).getByText("Log › Disruptions")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Hide the note “More you can set up”" }));
+    expect(screen.queryByText("What is left to set up.")).toBeNull();
+    const list = screen.getByRole("region", { name: "Hidden notes" });
+    expect(within(list).getByText("More you can set up")).toBeVisible();
+    expect(within(list).getByText("Home")).toBeVisible();
 
     // Remembered across a reload of the page.
     unmount();
     page();
-    expect(screen.queryByText("Markers are context only.")).toBeNull();
+    expect(screen.queryByText("What is left to set up.")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Show again" }));
-    expect(screen.getByText("Markers are context only.")).toBeVisible();
-    expect(screen.getByText("None are hidden.")).toBeVisible();
-  });
-
-  it("shows every hidden note again at once", () => {
-    page();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Hide the note “What noting a disruption does”" }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Hide the note “How importing works”" }));
-    fireEvent.click(screen.getByRole("button", { name: "Show all 2 again" }));
-    expect(screen.getByText("Markers are context only.")).toBeVisible();
-    expect(screen.getByText("Importing explained.")).toBeVisible();
+    expect(screen.getByText("What is left to set up.")).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Hidden notes" })).toBeNull();
   });
 
   it("names every note in the catalogue with a title and a place", () => {

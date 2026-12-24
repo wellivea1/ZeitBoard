@@ -41,8 +41,8 @@ describe("the one-tap dose row", () => {
     render(
       <MedicationQuickTaps medications={[medication]} available busy={false} onLog={vi.fn()} />,
     );
-    expect(screen.getByText(/Usually at 9:00 PM Tokyo time/)).toBeVisible();
-    expect(screen.queryByText(/Last (taken|skipped)/)).toBeNull();
+    expect(screen.getByText(/Usually 9:00 PM Tokyo time/)).toBeVisible();
+    expect(screen.queryByText(/last (taken|skipped)/)).toBeNull();
   });
 
   // The desktop picks the newest dose, by its instant (the Go tests pin that);
@@ -63,7 +63,7 @@ describe("the one-tap dose row", () => {
         onLog={vi.fn()}
       />,
     );
-    expect(screen.getByText(/Last skipped/)).toBeVisible();
-    expect(screen.queryByText(/Last taken/)).toBeNull();
+    expect(screen.getByText(/last skipped/)).toBeVisible();
+    expect(screen.queryByText(/last taken/)).toBeNull();
   });
 });

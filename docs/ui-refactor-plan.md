@@ -604,6 +604,8 @@ out three ways.
   asleep in the sleep blue, the boundary the model cannot place hatched, likely
   awake left as paper. Ink, Black, Amber and High contrast are the same page at
   night; the contrast guard (`src/theme/contrast.test.ts`) still holds each pair.
+  *(ADR-0086, 2026-12-23: the sleep blue is two, a strong one for sleep that
+  happened and a faint one for the forecast.)*
 - **Two faces, bundled.** Newsreader for reading and Public Sans for controls,
   both variable and under the SIL Open Font License, shipped with each app and
   never fetched. The desktop carries Latin and Latin Extended WOFF2 (about
@@ -621,18 +623,21 @@ out three ways.
   folds out, a group of settings and a message about the data stand on a
   sheet: flat paper with a hairline edge, square, never nested. Without them,
   that text sat loose on the page with nothing to read it against.
+  *(ADR-0086: settings are rows, not sheets.)*
 - **Notes close for good.** An explanation that is useful once is a note with an
   × in its corner. Closed notes are listed in Settings › Display, one place to
   show them again, singly or all at once; they are remembered on this computer.
   A consent disclosure, a warning before deleting, what a share link reveals
   and anything else a decision depends on is not a note and never hides.
+  *(ADR-0085, 2026-12-23: nine of the ten notes explained the page they stood on
+  and are gone. Home's list of what else to set up is the one left.)*
 
 ### Three layouts
 
 | Surface | Layout |
 |---|---|
 | Desktop Home | A masthead replaces the sidebar. The page leads with a sentence ("You have been awake for about 8 hours. Sleep is likely to begin between 11:30 PM and 1:35 AM tonight…"), the Record buttons beside it. The next three days are Fig. 1. Three columns follow: *Waiting on you* (suggestions decided in place), *In the diary* (events, accepted times and doses by day, read from the calendar so they stay listed while the forecast is withheld) and *Doses and notes*. |
-| Plan › Week | Replaces Plan › Calendar (old addresses redirect). Days are columns on one vertical clock, one, four or seven at a time. Recorded sleep is painted behind the past and the forecast from now on; past the last forecast band the page is shaded. Events are ink, accepted times framed in ink, suggestions dashed in the accent with their decision on the block, or opened under the board with their reasons. Doses are marked at their times. When the records are too old for Home to draw a forecast, the board says the bands come from the last estimate. |
+| Plan › Week | Replaces Plan › Calendar (old addresses redirect). Days are columns on one vertical clock, one, four or seven at a time. Recorded sleep is painted behind the past and the forecast from now on; past the last forecast band the page is shaded. Events are quiet filled blocks (solid ink until ADR-0086), accepted times framed in ink, suggestions dashed in the accent with their decision on the block, or opened under the board with their reasons. Doses are marked at their times. When the records are too old for Home to draw a forecast, the board says the bands come from the last estimate. |
 | Android Now | The day as a 24-hour dial, midnight at the top: the next 24 hours as the outer ring, the last seven recorded nights stepping inwards, now as the accent hand. The centre says how long you have been awake only while the records are current; otherwise it gives the last recorded wake. The desktop's sentence sits under the dial. Tabs are words: Now, Plan, Log, Doses, Settings. |
 
 The other desktop screens (Log, Rhythm, Sharing, Data Sources, Settings, the
@@ -727,3 +732,24 @@ the same state shown differently from screen to screen.
   nothing; the assistant points to Settings › Sync, the name of the tab; the
   navigation no longer shifts between short and long pages; the self-signed
   TLS checkbox is a checkbox again.
+
+## 15. Rows, and one meaning for a colour, 2026-12-23
+
+The owner found the assistant too busy and the screens too full of prose, asked for sketches of what was weak,
+and chose from them. What changed and why is in [ADR-0085](decisions/0085-screens-say-only-what-is-needed.md)
+and [ADR-0086](decisions/0086-one-row-for-one-thing.md).
+
+| Page       | Before                                    | Now                                          |
+| ---------- | ----------------------------------------- | -------------------------------------------- |
+| Every page | a title, a rule, a row of tabs, a rule    | the title and its tabs on one line           |
+| Home       | seven controls for a status               | one line that opens them                     |
+| Plan       | three lines and two buttons a suggestion  | one row, in the columns of the task list     |
+| Log        | two lines and four buttons a night        | one row with a bar for when it fell          |
+| Doses      | a table, edited at its foot               | rows under their day, edited where they are  |
+| Settings   | boxes, each with its own Save             | rows, in force when ticked                   |
+| Phone      | four full-width status buttons, no bars   | a row for each thing, and the log's bars     |
+
+**Left open.** Both need more work, and the owner put them off: Home led by three figures (awake for, sleep
+likely, wake likely) in place of its sentence, and Rhythm on one page without tabs. Three questions have no
+answer yet: whether Data Sources belongs in Settings, whether small capitals suit tired eyes, and whether the
+assistant's menu should choose the model too.

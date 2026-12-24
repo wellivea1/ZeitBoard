@@ -58,8 +58,6 @@ const medicationResponse = {
   fixtureMode: false,
   disclaimer:
     "Medication timing shown here is user-entered or derived context, not medical advice.",
-  interactionDisclaimer:
-    "ZeitBoard records what you enter. It does not check medication interactions; ask a pharmacist or clinician.",
   reminderStatus: "disabled",
   reminderMessage: "Desktop reminders are off. Enable them only on a clock schedule you entered.",
   updatedLabel: "Updated Jul 22, 8:00 AM",

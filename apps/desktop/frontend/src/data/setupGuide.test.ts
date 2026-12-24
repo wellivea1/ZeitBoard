@@ -35,7 +35,7 @@ describe("normalizeSetupGuide", () => {
     for (const words of Object.values(setupStepWords)) {
       expect(words.title).not.toBe("");
       expect(words.body).toMatch(/\.$/);
-      expect(words.link.href).toMatch(/^#\//);
+      expect(words.href).toMatch(/^#\//);
     }
   });
 });

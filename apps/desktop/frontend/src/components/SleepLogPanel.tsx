@@ -1,6 +1,8 @@
 import { SleepEntryForm } from "./SleepEntryForm";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Loading } from "./Loading";
+import { NightAxis } from "./NightBar";
+import { Pager } from "./Pager";
 import { QuickLogBar } from "./QuickLogBar";
 import { useLoaded } from "../state/useLoaded";
 import { deleteWord } from "../data/deletion";
@@ -19,8 +21,10 @@ import {
   type SleepLogPage,
 } from "../data/sleepEntries";
 import { hasDesktopBridge } from "../data/wailsBridge";
+import { appLocale } from "../utils/appLocale";
 import { civilMinute, localZone } from "../utils/civilTime";
 import { correctionForm, sleepFormInput, type SleepForm } from "../utils/sleepForm";
+import { civilClock } from "../utils/sleepWording";
 
 /** The last eight hours, ending now, in this computer's zone. */
 function initialSleepForm(): SleepForm {
@@ -46,6 +50,29 @@ const noEntries: SleepLogPage = {
   pageSize: 0,
 };
 
+/** "December", or "December 2025" once it is another year's. */
+function monthName(entry: SleepEntry) {
+  const date = civilClock(entry.effectiveStartLocal);
+  if (!date) return "Undated";
+  const thisYear = date.getFullYear() === new Date().getFullYear();
+  return date.toLocaleDateString(appLocale, {
+    month: "long",
+    ...(thisYear ? {} : { year: "numeric" }),
+  });
+}
+
+/** The nights in the order they come, under the month each began in. */
+function byMonth(entries: SleepEntry[]) {
+  const months: { name: string; entries: SleepEntry[] }[] = [];
+  for (const entry of entries) {
+    const name = monthName(entry);
+    const last = months.at(-1);
+    if (last?.name === name) last.entries.push(entry);
+    else months.push({ name, entries: [entry] });
+  }
+  return months;
+}
+
 /** Log › Sleep with "Add a past night" already open. */
 const addNightHash = "#/log/sleep/add";
 
@@ -57,7 +84,7 @@ const addNightHash = "#/log/sleep/add";
 // sources; this is the log.
 export function SleepLogPanel() {
   const [entryPage, setEntryPage] = useState(0);
-  const { data: loadedEntries } = useLoaded(() => loadSleepLogPage(entryPage), {
+  const { data: loadedEntries, reload } = useLoaded(() => loadSleepLogPage(entryPage), {
     events: [sleepDataChangedEvent],
     fallback: sleepLogUnavailable,
     key: entryPage,
@@ -79,6 +106,7 @@ export function SleepLogPanel() {
   const [statusMessage, setStatusMessage] = useState("");
 
   const addRef = useRef<HTMLDetailsElement>(null);
+  const listRef = useRef<HTMLElement>(null);
 
   // "Add a past night" elsewhere (Home, before a forecast) arrives here with
   // the form open and its first field ready.
@@ -138,10 +166,13 @@ export function SleepLogPanel() {
       };
       await correctSleepEntry(correction);
       notifySleepDataChanged();
-      setStatusMessage("Correction saved. The original stays in its history.");
+      setStatusMessage("Correction saved.");
       setEditingId(null);
     } catch (error) {
       setEditError(error instanceof Error ? error.message : "The correction could not be saved.");
+      // A night that changed meanwhile is opened again from the list, so the
+      // list has to have the change.
+      reload();
     } finally {
       setBusy(false);
     }
@@ -154,9 +185,10 @@ export function SleepLogPanel() {
     try {
       await undoSleepCorrection(entry.observationId, entry.reviewToken);
       notifySleepDataChanged();
-      setStatusMessage("Edit undone. It stays in the night's history.");
+      setStatusMessage("Edit undone.");
     } catch (error) {
       setFormError(error instanceof Error ? error.message : "The edit could not be undone.");
+      reload();
     } finally {
       setBusy(false);
     }
@@ -172,6 +204,7 @@ export function SleepLogPanel() {
       setStatusMessage("Night left out of the forecast.");
     } catch (error) {
       setFormError(error instanceof Error ? error.message : "The night could not be left out.");
+      reload();
     } finally {
       setBusy(false);
     }
@@ -201,8 +234,7 @@ export function SleepLogPanel() {
   // The desktop says which page it read: one asked for past the end, as
   // after deleting the last page's only night, comes back as the last.
   const { page, pageSize, total } = entriesData;
-  const entryPageCount = pageSize > 0 ? Math.max(1, Math.ceil(total / pageSize)) : 1;
-  const entryStart = page * pageSize;
+  const months = byMonth(entriesData.entries);
 
   return (
     <section className="sleep-log-workspace" aria-label="Sleep log">
@@ -236,14 +268,10 @@ export function SleepLogPanel() {
         {statusMessage}
       </p>
 
-      <section className="sleep-entry-list-panel" aria-labelledby="sleep-log-title">
-        <div className="plan-section-head">
-          <h2 id="sleep-log-title">
-            Sleep log
-            {total > 0 && <span className="count">{total}</span>}
-          </h2>
-          <small>Edits keep the original. Delete removes a night for good.</small>
-        </div>
+      <section className="sleep-entry-list-panel" aria-labelledby="sleep-log-title" ref={listRef}>
+        <h2 id="sleep-log-title" className="sr-only">
+          Sleep log
+        </h2>
         {loadedEntries === undefined ? (
           <Loading />
         ) : entriesData.status === "unavailable" ? (
@@ -259,69 +287,68 @@ export function SleepLogPanel() {
         ) : total === 0 ? (
           <div className="sleep-log-empty">
             <h2>No sleep recorded yet</h2>
-            <p>
-              Use the buttons above when you go to sleep and wake up, or{" "}
-              <button
-                className="text-link"
-                type="button"
-                onClick={() => {
-                  if (addRef.current) addRef.current.open = true;
-                }}
-              >
-                add a past night
-              </button>
-              . Forecasts start once there are enough nights.
-            </p>
           </div>
         ) : (
           <>
-            {entryPageCount > 1 && (
-              <nav className="sleep-log-pagination" aria-label="Sleep log pages">
-                <span>
-                  Nights {entryStart + 1}-{entryStart + entriesData.entries.length} of {total}
-                </span>
-                <button
-                  className="button secondary compact"
-                  type="button"
-                  disabled={page === 0}
-                  onClick={() => setEntryPage(Math.max(0, page - 1))}
-                >
-                  Newer nights
-                </button>
-                <button
-                  className="button secondary compact"
-                  type="button"
-                  disabled={page >= entryPageCount - 1}
-                  onClick={() => setEntryPage(Math.min(entryPageCount - 1, page + 1))}
-                >
-                  Older nights
-                </button>
-              </nav>
+            {months.map((month, index) => (
+              // Siblings, so that the hours stay in sight down every month.
+              <Fragment key={month.name}>
+                <div className="plan-section-head">
+                  <h3>{month.name}</h3>
+                  {index === 0 && (
+                    <Pager
+                      noun="nights"
+                      total={total}
+                      page={page}
+                      pageSize={pageSize}
+                      shown={entriesData.entries.length}
+                      onPage={setEntryPage}
+                    />
+                  )}
+                </div>
+                {index === 0 && (
+                  <div className="sleep-night-line sleep-night-axis">
+                    <NightAxis />
+                  </div>
+                )}
+                <ul className="sleep-night-list">
+                  {month.entries.map((entry) => (
+                    <SleepNightRow
+                      key={entry.observationId}
+                      entry={entry}
+                      editing={editingId === entry.observationId}
+                      editForm={editForm}
+                      editError={editError}
+                      busy={busy}
+                      deleteConfirming={deletingId === entry.observationId}
+                      onBeginEdit={() => beginEdit(entry)}
+                      onCancelEdit={() => setEditingId(null)}
+                      onEditChange={setEditForm}
+                      onSaveEdit={saveEdit}
+                      editExcluded={editExcluded}
+                      onEditExcluded={setEditExcluded}
+                      onUndo={() => void undoEdit(entry)}
+                      onSuppress={() => void suppressEntry(entry)}
+                      onBeginDelete={() => beginDelete(entry)}
+                      onCancelDelete={() => setDeletingId(null)}
+                      onDelete={() => void deleteEntry(entry)}
+                    />
+                  ))}
+                </ul>
+              </Fragment>
+            ))}
+            {(page + 1) * pageSize < total && (
+              <button
+                className="text-link sleep-log-older"
+                type="button"
+                onClick={() => {
+                  setEntryPage(page + 1);
+                  listRef.current?.scrollIntoView?.();
+                }}
+              >
+                Go on to older nights
+              </button>
             )}
-            <ul className="sleep-night-list">
-              {entriesData.entries.map((entry) => (
-                <SleepNightRow
-                  key={entry.observationId}
-                  entry={entry}
-                  editing={editingId === entry.observationId}
-                  editForm={editForm}
-                  editError={editError}
-                  busy={busy}
-                  deleteConfirming={deletingId === entry.observationId}
-                  onBeginEdit={() => beginEdit(entry)}
-                  onCancelEdit={() => setEditingId(null)}
-                  onEditChange={setEditForm}
-                  onSaveEdit={saveEdit}
-                  editExcluded={editExcluded}
-                  onEditExcluded={setEditExcluded}
-                  onUndo={() => void undoEdit(entry)}
-                  onSuppress={() => void suppressEntry(entry)}
-                  onBeginDelete={() => beginDelete(entry)}
-                  onCancelDelete={() => setDeletingId(null)}
-                  onDelete={() => void deleteEntry(entry)}
-                />
-              ))}
-            </ul>
           </>
         )}
       </section>

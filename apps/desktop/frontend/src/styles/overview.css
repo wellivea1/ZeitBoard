@@ -3,8 +3,9 @@
    columns under small-capital titles. One continuous sheet; rules divide it,
    nothing is boxed. */
 
+/* Its columns follow the room it has, which the assistant beside it shares. */
 .almanac {
-  display: block;
+  container-type: inline-size;
 }
 
 .home-now {
@@ -66,10 +67,6 @@
   font-size: 13px;
 }
 
-.lead-meta .sync-dot {
-  margin-right: -8px;
-}
-
 .home-record {
   display: grid;
   gap: 8px;
@@ -102,38 +99,39 @@
   flex-direction: column;
 }
 
+/* What it is over when it is, and its answer at the end of the row. */
 .home-entry {
   display: grid;
-  gap: 5px;
-  padding: 12px 0 14px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1px 14px;
+  padding: 8px 0 9px;
   border-bottom: 1px solid var(--divider);
 }
 
 .home-entry h3 {
   margin: 0;
   font-family: var(--font-serif);
-  font-size: 20px;
+  font-size: 17px;
   font-weight: 500;
-  line-height: 1.22;
+  line-height: 1.25;
 }
 
 .home-entry p {
   margin: 0;
   color: var(--muted);
   font-family: var(--font-serif);
-  font-size: 15.5px;
-  line-height: 1.4;
+  font-size: 14.5px;
+  font-variant-numeric: lining-nums tabular-nums;
+  line-height: 1.35;
 }
 
-.home-entry p strong {
-  color: var(--ink);
-  font-weight: 600;
+.home-entry .row-words {
+  grid-area: 1 / 2 / span 2;
 }
 
-.home-entry-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 18px;
+.home-entry h3:has(+ .row-words) {
+  grid-row: span 2;
 }
 
 .diary-day h3 {
@@ -193,48 +191,44 @@
   font-style: italic;
 }
 
-/* After the first forecast, the steps that let Home say more stand on a note
-   under the figure until every one is done or the note is closed. A done step
-   keeps its place with a mark in ink instead of its number. */
-.almanac > .notice.home-setup-guide {
-  max-width: none;
+/* What is not yet set up, on one line under the page. */
+.almanac > .home-setup-guide {
   margin: 30px 0 0;
-  gap: 10px;
+  padding: 10px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 22px;
+  background: none;
+  border-width: 1px 0 0;
 }
 
-.home-setup-guide .home-ways {
-  gap: 0 32px;
-}
-
-.home-setup-guide .home-way {
-  padding: 4px 0 6px;
-}
-
-.home-setup-guide .home-way h3 {
-  font-size: 18px;
-}
-
-.home-setup-guide .home-way p {
-  font-size: 14.5px;
-}
-
-.home-way[data-done] h3 {
+.home-setup-guide .notice-title {
   color: var(--muted);
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
-.home-way[data-done] .home-way-number {
+.home-setup-guide .notice-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 22px;
+}
+
+.home-setup-guide a {
   color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--type-label);
+  font-weight: 600;
+  line-height: 30px;
 }
 
-.home-way-number svg {
-  width: 16px;
-  height: 16px;
-}
-
-/* The note about what the forecast is sits under the columns until closed. */
-.almanac > .notice {
-  max-width: 72ch;
-  margin: 44px 0 0;
+.home-setup-guide .notice-hide {
+  position: static;
+  align-self: center;
 }
 
 .home-sharing {
@@ -278,8 +272,8 @@
 }
 
 .nights-tally li[data-recorded] {
-  background: var(--state-asleep);
-  border-color: var(--state-asleep);
+  background: var(--sleep-recorded);
+  border-color: var(--sleep-recorded);
 }
 
 .nights-tally figcaption {
@@ -473,16 +467,28 @@
   gap: var(--space-2);
 }
 
-@media (max-width: 1100px) {
+@container (max-width: 960px) {
+  .home-now {
+    column-gap: 40px;
+  }
   .home-columns {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto 1fr;
+    column-gap: 40px;
+  }
+  /* The diary is the long one: the other two stand beside it. */
+  .home-column:nth-child(2) {
+    grid-row: span 2;
   }
 }
 
-@media (max-width: 760px) {
+@container (max-width: 640px) {
   .home-now,
   .home-columns {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .home-column:nth-child(2) {
+    grid-row: auto;
   }
 }
 
@@ -504,73 +510,123 @@
   font-size: var(--type-label);
 }
 
-/* What the owner reports about now, under the buttons that record sleep: a
-   small-capital title, the status as a word, and its actions as underlined
-   words on one line. */
+/* What the owner reports about now, on one line under the buttons that record
+   sleep. It opens a sheet over the page, so nothing below moves. */
 .status-bar {
-  margin-top: 14px;
-  padding-top: 12px;
+  position: relative;
+  margin-top: 6px;
+  padding-top: 6px;
   display: grid;
-  gap: 8px;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0 12px;
   border-top: 1px solid var(--divider);
 }
 
-.status-bar .section-kicker {
-  margin: 0;
+.status-line {
+  min-height: 32px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-self: end;
+  gap: 6px;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  font-size: var(--type-label);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.status-line svg {
+  width: 13px;
+  height: 13px;
+  transform: rotate(90deg);
+}
+
+.status-line[data-set] {
+  font-weight: 700;
 }
 
 .status-standing {
+  grid-column: 1 / -1;
   margin: 0;
-  display: grid;
-  gap: 2px;
-}
-
-.status-standing strong {
-  font-family: var(--font-serif);
-  font-size: 17px;
-  font-weight: 600;
-}
-
-.status-standing small,
-.status-share,
-.status-lasting,
-.status-choices-link {
   color: var(--muted);
   font-size: var(--type-label);
   line-height: 1.45;
 }
 
-.status-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
+/* Straight under the line and over the words there, which it says itself: they
+   grow and shrink with what is chosen, and would move it under the pointer. */
+.status-panel {
+  position: absolute;
+  z-index: var(--z-strip);
+  top: 38px;
+  right: 0;
+  width: 280px;
+  padding: 6px 16px 10px;
+  background: var(--paper);
+  border: 1px solid var(--ink);
 }
 
-.status-actions .button[aria-pressed="true"] {
+.status-panel > button {
+  width: 100%;
+  min-height: 38px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   color: var(--ink);
-  font-weight: 700;
+  background: none;
+  border: 0;
+  font-family: var(--font-serif);
+  font-size: 17px;
+  text-align: left;
+  cursor: pointer;
 }
 
-.status-share {
+.status-panel > button:hover:not(:disabled) {
+  background: var(--chrome-hover);
+}
+
+.status-panel > button svg {
+  width: 15px;
+  height: 15px;
+}
+
+.status-panel > button[aria-pressed="false"] svg {
+  visibility: hidden;
+}
+
+.status-panel > button[aria-pressed="true"] {
+  font-weight: 600;
+}
+
+.status-panel > label {
+  min-height: 34px;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-}
-
-.status-lasting {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.status-lasting select {
-  width: auto;
-  min-height: 0;
-  padding: 2px 6px;
+  gap: 8px;
+  color: var(--muted);
   font-size: var(--type-label);
 }
 
-.status-choices-link {
-  justify-self: start;
+.status-panel > button + label {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--divider);
+}
+
+.status-panel input {
+  margin: 0;
+}
+
+.status-panel select {
+  min-height: 28px;
+  padding: 0 6px;
+  font-size: var(--type-label);
+}
+
+.status-panel .form-error {
+  margin: 4px 0;
 }

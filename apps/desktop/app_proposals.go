@@ -346,7 +346,6 @@ func (a *App) buildLocalProposals(now time.Time) (localProposalBuild, error) {
 			ExplanationCodes: append([]string(nil), proposal.ExplanationCodes...),
 			ReasonLabels:     reasonLabels(proposal.ExplanationCodes),
 			CreatedLabel:     "Suggested from your sleep and your calendar",
-			ExpiresLabel:     "Worked out again at " + displayClock().Format(expiresAt.In(locationOrUTC(zoneID)), "3:04 PM MST"),
 			Decision:         "pending",
 			CanUndo:          false,
 		})
@@ -419,7 +418,6 @@ func decidedProposalDTO(record storage.ProposalDecisionRecord) (ProposalDTO, err
 		ExplanationCodes: append([]string(nil), record.ExplanationCodes...),
 		ReasonLabels:     reasonLabels(record.ExplanationCodes),
 		CreatedLabel:     decisionTitle + " " + displayClock().Format(record.DecidedAt.In(locationOrUTC(record.ZoneID)), "Jan 2, 3:04 PM MST"),
-		ExpiresLabel:     "Stays until you undo it",
 		Decision:         record.Decision,
 		CanUndo:          true,
 	}, nil

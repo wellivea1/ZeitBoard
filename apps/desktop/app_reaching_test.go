@@ -343,7 +343,7 @@ func TestForeignHoursNameTheirZone(t *testing.T) {
 		foreign = "Asia/Tokyo"
 	}
 	summary := reachingSummary(ReachingContactDTO{Label: "My sister", ZoneID: foreign, Hours: weekdayHours("18:00", "22:00", 0, 6)})
-	if !strings.Contains(summary, "("+foreign+" time)") {
+	if !strings.Contains(summary, "("+zoneWords(foreign)+")") {
 		t.Errorf("summary %q does not say whose clock these hours are on", summary)
 	}
 	if strings.Contains(reachingSummary(ReachingContactDTO{Label: "Local", ZoneID: local, Hours: weekdayHours("09:00", "17:00", 1)}), local) {

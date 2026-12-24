@@ -5,17 +5,13 @@ export type EffectiveTheme = Exclude<ThemePreference, "auto">;
 // palette for dark amber eyewear. RGB tokens cannot make a spectral or
 // treatment claim; the regression only checks blue-channel minimization and
 // simulated through-lens contrast.
-export const themePresets: { id: ThemePreference; label: string; hint: string }[] = [
-  { id: "auto", label: "Auto", hint: "Follows Windows' light or dark setting." },
-  { id: "light", label: "Paper", hint: "Warm and light, for daytime." },
-  { id: "dark", label: "Dark", hint: "Dim, for the evening." },
-  { id: "black", label: "Pitch black", hint: "Fully black, for the middle of the night." },
-  {
-    id: "amber",
-    label: "Amber (glasses)",
-    hint: "Almost no blue, and readable through dark amber glasses.",
-  },
-  { id: "contrast", label: "High contrast", hint: "Strongest contrast, with clear borders." },
+export const themePresets: { id: ThemePreference; label: string }[] = [
+  { id: "auto", label: "As this computer does" },
+  { id: "light", label: "Paper" },
+  { id: "dark", label: "Dark" },
+  { id: "black", label: "Pitch black" },
+  { id: "amber", label: "Amber, for amber glasses" },
+  { id: "contrast", label: "High contrast" },
 ];
 
 const STORAGE_KEY = "zeitboard-theme";

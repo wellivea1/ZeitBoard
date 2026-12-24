@@ -89,8 +89,6 @@ const base: OutlookData = {
       needsApproval: true,
     },
   ],
-  awakeLabel: "30 hours 0 minutes",
-  uncertainLabel: "9 hours 0 minutes",
   disclaimer: "This application does not provide medical advice.",
 };
 

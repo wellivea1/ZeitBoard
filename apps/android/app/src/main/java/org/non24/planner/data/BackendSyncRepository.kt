@@ -198,18 +198,32 @@ class BackendSyncRepository(
      * at once as waiting, and uploads with the next sync.
      */
     suspend fun reportStatus(status: String, shared: Boolean, minutes: Int = 0): Result<Unit> = locked {
+        syncResult { reportStatusLocked(status, shared, minutes) }
+    }
+
+    /**
+     * Changes whether the owner's links may show the status that stands, which
+     * still ends when it was going to. Gives whether there was one to change.
+     */
+    suspend fun shareStatus(shared: Boolean): Result<Boolean> = locked {
         syncResult {
-            val config = configuration() ?: error("Not enrolled")
-            // The newest report stands, so this one is made later than any the
-            // phone already knows of, however the two clocks compare.
-            val newest = replica.state().reportedStatus
-            var at = now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS)
-            if (newest != null && !at.isAfter(newest.reportedAt)) at = newest.reportedAt.plusMillis(1)
-            val record = statusRecord("status-" + UUID.randomUUID().toString().replace("-", "").take(24), status, at, shared, minutes)
-            outbox.enqueue(listOf(record))
-            companionState.value = replica.state()
-            publishIdle(config)
+            val standing = replica.state().reportedStatus?.takeIf { it.standsAt(now()) && it.shared != shared }
+            if (standing != null) reportStatusLocked(standing.status, shared, until = standing.expiresAt)
+            standing != null
         }
+    }
+
+    private suspend fun reportStatusLocked(status: String, shared: Boolean, minutes: Int = 0, until: Instant? = null) {
+        val config = configuration() ?: error("Not enrolled")
+        // The newest report stands, so this one is made later than any the
+        // phone already knows of, however the two clocks compare.
+        val newest = replica.state().reportedStatus
+        var at = now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS)
+        if (newest != null && !at.isAfter(newest.reportedAt)) at = newest.reportedAt.plusMillis(1)
+        val record = statusRecord("status-" + UUID.randomUUID().toString().replace("-", "").take(24), status, at, shared, minutes, until)
+        outbox.enqueue(listOf(record))
+        companionState.value = replica.state()
+        publishIdle(config)
     }
 
     /** Marks going to sleep now, or with [on] false takes the mark back. Nothing is recorded either way. */

@@ -11,7 +11,7 @@ export interface Refusal {
 
 export interface NextStep {
   title: string;
-  body: string;
+  body?: string;
   link?: { href: string; label: string };
 }
 
@@ -22,13 +22,8 @@ export interface RefusalExplanation {
   next: NextStep;
 }
 
-export function estimateSourceLabel(source: EstimateSource, hasEstimate: boolean): string {
-  if (source === "synced")
-    return hasEstimate ? "Your server's forecast" : "Your records, from your server";
-  if (source === "local")
-    return hasEstimate ? "This computer's forecast" : "Your records on this computer";
-  return "Sample data";
-}
+/** Said wherever what is shown is not the owner's. */
+export const sampleDataLabel = "Sample data";
 
 // The service says why there is no forecast in a sentence of its own, which
 // every screen shows as it is. What to do about it depends on the reason.
@@ -47,13 +42,13 @@ function nextStep(code: string): NextStep {
     case "ambiguous_cycle_index":
       return {
         title: "Fill the gap",
-        body: "Add any nights you remember from it. If you cannot, the forecast returns as you record more.",
+        body: "Add any nights you remember from it, or keep recording.",
         link: { href: "#/log/sleep/add", label: "Add a past night" },
       };
     case "unsettled_rhythm":
       return {
         title: "Keep recording",
-        body: "Nothing is missing from your records, and the forecast returns as your nights settle. If a date or time was typed wrongly, correcting it brings it back at once.",
+        body: "The forecast returns as your nights settle. A date or time typed wrongly can also cause this.",
         link: { href: "#/log/sleep", label: "Check recent nights" },
       };
     case "conflicting_observations":

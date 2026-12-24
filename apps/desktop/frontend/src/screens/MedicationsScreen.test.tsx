@@ -46,8 +46,6 @@ const response = {
   fixtureMode: false,
   disclaimer:
     "Medication timing shown here is user-entered or derived context, not medical advice.",
-  interactionDisclaimer:
-    "ZeitBoard records what you enter. It does not check medication interactions; ask a pharmacist or clinician.",
   reminderStatus: "disabled",
   reminderMessage: "Desktop reminders are off. Enable them only on a clock schedule you entered.",
   updatedLabel: "Updated Jul 22, 8:00 AM",
@@ -118,13 +116,14 @@ describe("MedicationsScreen", () => {
   it("shows an honest disabled workspace without a desktop service", async () => {
     render(<MedicationsScreen />);
 
-    expect(await screen.findByText("Preview")).toBeInTheDocument();
-    expect(screen.queryByText(/sample preview/i)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Export medications" })).toBeDisabled();
-    // The boundary is a note until closed: it still says interactions are not checked.
     expect(
-      screen.getByRole("complementary", { name: "What ZeitBoard does with medications" }),
-    ).toHaveTextContent(/does not check medication interactions/);
+      await screen.findByText("Doses are recorded in the ZeitBoard app, not in a preview."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Export medications" })).toBeDisabled();
+    // Said where a medication is added, because someone may count on it.
+    expect(screen.getByRole("form", { name: "Add medication" })).toHaveTextContent(
+      "ZeitBoard does not check doses, or medications against each other.",
+    );
   });
 
   // The everyday case is one tap: this medication, now, taken or skipped.
@@ -193,7 +192,7 @@ describe("MedicationsScreen", () => {
     render(<MedicationsScreen />);
 
     expect(await screen.findByText("Original factual note")).toBeInTheDocument();
-    expect(screen.getByText("1 h 45 min before predicted sleep")).toBeInTheDocument();
+    expect(screen.getByText(/1 h 45 min before predicted sleep/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^Edit Evening record, / }));
 
     const correctionForm = screen.getByRole("form", { name: /^Edit Evening record, / });
@@ -204,13 +203,12 @@ describe("MedicationsScreen", () => {
 
     await waitFor(() => expect(correct).toHaveBeenCalledTimes(1));
     expect(await screen.findByText("Corrected factual note")).toBeInTheDocument();
-    expect(screen.getByText("1 correction")).toBeInTheDocument();
 
-    const ledgerRow = screen.getByText("Corrected factual note").closest("article");
-    expect(ledgerRow).not.toBeNull();
-    fireEvent.click(
-      within(ledgerRow as HTMLElement).getByRole("button", { name: /^Delete Evening record, / }),
-    );
+    // Editing it again says that it was changed, and is where it can be deleted.
+    fireEvent.click(await screen.findByRole("button", { name: /^Edit Evening record, / }));
+    const again = screen.getByRole("form", { name: /^Edit Evening record, / });
+    expect(again).toHaveTextContent("changed once since. An edit keeps the original.");
+    fireEvent.click(within(again).getByRole("button", { name: /^Delete Evening record, / }));
 
     const eraseRegion = screen.getByRole("group", {
       name: /^Delete Evening record, .*, for good\?$/,
@@ -231,7 +229,7 @@ describe("MedicationsScreen", () => {
         confirmation: "DELETE",
       }),
     );
-    expect(await screen.findByText("No doses recorded yet")).toBeInTheDocument();
+    expect(await screen.findByText("No doses recorded yet.")).toBeInTheDocument();
     expect(getMedications).toHaveBeenCalledTimes(1);
   });
 
@@ -322,11 +320,11 @@ describe("MedicationsScreen", () => {
 
     render(<MedicationsScreen />);
 
-    expect(await screen.findByText(/Started Jun 20/)).toBeInTheDocument();
+    expect(await screen.findByText(/started Jun 20/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^Edit Evening record$/ }));
     const editor = screen.getByRole("region", { name: "Edit medication" });
-    expect(within(editor).getByText(/does not show what caused a change/)).toBeInTheDocument();
-    fireEvent.change(within(editor).getByLabelText("Date and time"), {
+    expect(within(editor).getByText(/your sleep before and after/)).toBeInTheDocument();
+    fireEvent.change(within(editor).getByLabelText("Started (optional)"), {
       target: { value: "2026-06-21T02:30" },
     });
     fireEvent.change(within(editor).getByLabelText("Time zone"), {
@@ -345,6 +343,6 @@ describe("MedicationsScreen", () => {
       startedLocal: "2026-06-21T02:30",
       startedZoneId: "America/New_York",
     });
-    expect(await screen.findByText(/Started Jun 21/)).toBeInTheDocument();
+    expect(await screen.findByText(/started Jun 21/)).toBeInTheDocument();
   });
 });

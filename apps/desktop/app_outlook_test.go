@@ -34,9 +34,6 @@ func TestOutlookAnswersTheNextThreeDays(t *testing.T) {
 	if view.SleepOnset == nil || view.Wake == nil {
 		t.Error("no range for the next sleep's onset and waking")
 	}
-	if view.AwakeLabel == "" || view.UncertainLabel == "" {
-		t.Error("the awake/uncertain summary is missing")
-	}
 	if len(view.Days) == 0 {
 		t.Error("no day marks for the timeline")
 	}

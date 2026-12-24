@@ -45,10 +45,6 @@ export function StatusChoices() {
       <h2 id="status-choices-title" className="section-title">
         Your status
       </h2>
-      <p className="status-choices-lead">
-        On Home you can say you are awake, trying to sleep, or not to be disturbed. A link shows it
-        only if you allowed that for the link.
-      </p>
       <label className="status-choice">
         <input
           type="checkbox"
@@ -56,10 +52,7 @@ export function StatusChoices() {
           disabled={busy}
           onChange={(event) => save({ ...loaded.settings, shareByDefault: event.target.checked })}
         />
-        <span>
-          Let my share links show it
-          <small>You can still choose each time. Your phone uses the same choice.</small>
-        </span>
+        <span>Let my share links show it</span>
       </label>
       <label className="status-choice">
         <input
@@ -68,13 +61,7 @@ export function StatusChoices() {
           disabled={busy}
           onChange={(event) => save({ ...loaded.settings, followSleepTaps: event.target.checked })}
         />
-        <span>
-          Set it with the sleep buttons too
-          <small>
-            “I am going to sleep” sets Trying to sleep, and “I woke up” sets Awake. The night is
-            recorded the same either way.
-          </small>
-        </span>
+        <span>Set it with the sleep buttons too</span>
       </label>
       {error && (
         <p className="form-error" role="alert">

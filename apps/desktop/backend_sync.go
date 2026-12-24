@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"non24.app/core/domain"
 	"non24.app/core/estimation"
 	"non24.app/core/platform/privatefile"
 	"non24.app/core/recompute"
@@ -698,15 +699,18 @@ func (a *App) serverRhythm(ctx context.Context, now time.Time) (estimation.Rhyth
 		a.recordBackendSyncError(cfg, err)
 		return estimation.RhythmProjection{}, false
 	}
+	state, stateErr := a.localEstimate(ctx, now)
 	if response.Projection != nil {
 		projection := *response.Projection
 		projection.FixtureMode = false
 		projection.EstimateSource = "synced"
+		if stateErr == nil {
+			zoneServerRhythm(&projection, state.Sessions)
+		}
 		return projection, true
 	}
 	// The server says why it gives no forecast. The nights are the same ones
 	// recorded here, and are drawn from here.
-	state, stateErr := a.localEstimate(ctx, now)
 	if stateErr != nil {
 		return estimation.RhythmProjection{}, false
 	}
@@ -715,6 +719,41 @@ func (a *App) serverRhythm(ctx context.Context, now time.Time) (estimation.Rhyth
 		message = response.Refusal.Message
 	}
 	return rhythmWithoutEstimate(state, "synced", fallbackStatus(response.Status), response.Refusal, message, now), true
+}
+
+// zoneServerRhythm gives a chart from the server the time zones of its nights.
+// The server leaves them out of what it sends, and the window places now and the
+// owner's disruptions by them, so a chart without them lost both. The nights are
+// recorded here too. One that is not here yet, the forecast and now are in the
+// latest night's zone, as they are on a chart worked out here.
+func zoneServerRhythm(projection *estimation.RhythmProjection, sessions []domain.SleepSession) {
+	began := func(civilDate string, hour float64) string { return fmt.Sprintf("%s %05.2f", civilDate, hour) }
+	zones, latest, latestZone := map[string]string{}, "", localZoneID()
+	for _, row := range (estimation.RobustEstimator{Clock: displayClock()}).RecordedRows(sessions) {
+		at := began(row.CivilDate, row.StartHour)
+		zones[at], zones[row.CivilDate] = row.ZoneID, row.ZoneID
+		if at > latest {
+			latest, latestZone = at, row.ZoneID
+		}
+	}
+	zoneOf := func(keys ...string) string {
+		for _, key := range keys {
+			if zone := zones[key]; zone != "" {
+				return zone
+			}
+		}
+		return latestZone
+	}
+	for index, row := range projection.ObservedRows {
+		projection.ObservedRows[index].ZoneID = zoneOf(began(row.CivilDate, row.StartHour), row.CivilDate)
+	}
+	for index, point := range projection.DriftPoints {
+		projection.DriftPoints[index].ZoneID = zoneOf(point.CivilDate)
+	}
+	for index := range projection.ForecastRows {
+		projection.ForecastRows[index].ZoneID = latestZone
+	}
+	projection.Now.ZoneID = latestZone
 }
 
 func overviewDTOFromServer(response serverOverviewResponse, now time.Time) OverviewDTO {
@@ -813,11 +852,10 @@ type BackendProposalDTO struct {
 	Status        string   `json:"status"`
 	Title         string   `json:"title"`
 	Window        string   `json:"window"`
+	StartAt       string   `json:"startAt,omitempty"`
+	EndAt         string   `json:"endAt,omitempty"`
 	Confidence    string   `json:"confidence"`
 	ReasonLabels  []string `json:"reasonLabels"`
-	Answer        string   `json:"answer,omitempty"`
-	CreatedLabel  string   `json:"createdLabel"`
-	ExpiresLabel  string   `json:"expiresLabel"`
 	DecisionToken string   `json:"decisionToken,omitempty"`
 	// UndoneHere is an approval whose time was written here and then undone,
 	// which the server still records as approved.
@@ -921,7 +959,7 @@ func (a *App) DecideBackendProposal(input BackendProposalDecisionInput) (Backend
 	result.DecisionRecorded, result.DecisionNote = true, unwritten
 	if result.Status != "ok" {
 		result.Status = "error"
-		result.Message = "Your answer is recorded, but the list could not be reloaded. Reload it before you answer another."
+		result.Message = "Your answer is recorded, but the list could not be read again. ZeitBoard tries again shortly."
 	}
 	return result, nil
 }
@@ -1023,21 +1061,19 @@ func backendProposalDTO(record backendProposalRecord, titles map[string]string) 
 		Window:        "No time given",
 		Confidence:    "Low",
 		ReasonLabels:  []string{},
-		CreatedLabel:  "Suggested " + displayClock().Format(record.CreatedAt.Local(), "Jan 2, 3:04 PM"),
-		ExpiresLabel:  "expires " + displayClock().Format(record.ExpiresAt.Local(), "Jan 2, 3:04 PM"),
 		DecisionToken: record.DecisionToken,
 	}
 	var payload backendProposalPayload
 	if err := json.Unmarshal(record.Payload, &payload); err != nil {
 		return dto
 	}
-	dto.Answer = plainAnswer(payload.Answer, titles)
 	if len(payload.ScheduleProposals.Proposals) == 0 {
 		return dto
 	}
 	item := payload.ScheduleProposals.Proposals[0]
 	dto.Title = suggestionTitle(titles[item.TaskID])
 	dto.Window = civilWindow(item.StartAt, item.EndAt, item.ZoneID)
+	dto.StartAt, dto.EndAt = item.StartAt.UTC().Format(time.RFC3339), item.EndAt.UTC().Format(time.RFC3339)
 	dto.Confidence = titleConfidence(item.Confidence.Level)
 	dto.ReasonLabels = reasonLabels(item.ExplanationCodes)
 	return dto

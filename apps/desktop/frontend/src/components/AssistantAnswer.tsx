@@ -2,13 +2,13 @@ import { Fragment, useState, type ReactNode } from "react";
 import { answerBlocks, placedFigure, tableRule, type AnswerBlock } from "../data/answerBlocks";
 import type { AssistantFigure } from "../data/assistantFigures";
 import { calendarDataChangedEvent } from "../data/calendar";
-import { decisionButton, decisionLabel, decisionState } from "../data/decisionWords";
+import { decisionState } from "../data/decisionWords";
 import { sleepDataChangedEvent } from "../data/sleepDataEvents";
 import { loadTasks, type Task } from "../data/tasks";
 import { useApprovals, type DecidedProposal, type ProposalDecision } from "../state/approvals";
 import { useLoaded } from "../state/useLoaded";
 import { blockWording } from "../utils/relativeTime";
-import { Icon } from "./Icon";
+import { DecideWords } from "./DecideWords";
 import { InkDrawing } from "./InkDrawing";
 import { DayStrips } from "./WeeksAhead";
 
@@ -135,7 +135,7 @@ function TaskRow({
       ? task.scheduled
       : undefined;
   const time = placed ? blockWording(placed.startAt, placed.endAt, placed.label) : "";
-  const state = suggestion ? "suggested" : task.status === "done" ? "done" : "";
+  const state = task.status === "done" ? "done" : "";
   return (
     <li>
       <span className="answer-task">
@@ -143,29 +143,11 @@ function TaskRow({
         <small>{[time, state].filter(Boolean).join(" · ") || "No time yet"}</small>
       </span>
       {suggestion ? (
-        <span className="answer-decide">
-          <button
-            className="week-decide"
-            data-decision="accept"
-            type="button"
-            disabled={busy}
-            title={decisionButton("approved")}
-            aria-label={decisionLabel("approved", task.title)}
-            onClick={() => onDecide(suggestion, "approved")}
-          >
-            <Icon name="check" />
-          </button>
-          <button
-            className="week-decide"
-            type="button"
-            disabled={busy}
-            title={decisionButton("rejected")}
-            aria-label={decisionLabel("rejected", task.title)}
-            onClick={() => onDecide(suggestion, "rejected")}
-          >
-            <Icon name="close" />
-          </button>
-        </span>
+        <DecideWords
+          title={task.title}
+          disabled={busy}
+          onDecide={(decision) => onDecide(suggestion, decision)}
+        />
       ) : (
         decided && (
           <span className="answer-decided">

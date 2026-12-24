@@ -128,11 +128,6 @@ export function QuickLogBar({
       {state.pending && (
         <p className="quick-log-pending" data-stale={state.pendingStale || undefined}>
           <strong>{state.pendingLabel}</strong>
-          <small>
-            {state.pendingStale
-              ? "That was a while ago, so “I woke up” will ask when you woke."
-              : "Tap “I woke up” when you get up and the night is recorded."}
-          </small>
         </p>
       )}
 
@@ -192,10 +187,7 @@ export function QuickLogBar({
               Fell asleep
               {question.isPrediction && (
                 /* Never let a forecast pass for a record. */
-                <em className="quick-log-predicted">
-                  {" "}
-                  (from the forecast; change it if it is wrong)
-                </em>
+                <em className="quick-log-predicted"> (from the forecast)</em>
               )}
             </span>
             <input

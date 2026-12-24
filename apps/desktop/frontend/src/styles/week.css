@@ -166,9 +166,9 @@
   min-width: 0;
   padding: 2px 6px;
   overflow: hidden;
-  color: var(--paper);
-  background: var(--ink);
-  border: 0;
+  color: var(--ink);
+  background: var(--event-fill);
+  border: 1px solid var(--event-line);
   cursor: pointer;
   font-family: var(--font-serif);
   font-size: 13px;
@@ -239,11 +239,11 @@
 }
 
 .week-band[data-kind="asleep"] {
-  background: var(--sleep-wash);
+  background: var(--sleep-forecast);
 }
 
 .week-band[data-kind="recorded"] {
-  background: var(--sleep-wash-recorded);
+  background: var(--sleep-recorded-wash);
 }
 
 /* Hatched, as on Home: not solid knowledge. */
@@ -261,12 +261,16 @@
   left: 7px;
   right: 4px;
   overflow: hidden;
-  color: var(--state-asleep);
+  color: var(--actogram-forecast-text);
   font-family: var(--font-serif);
   font-size: 12.5px;
   font-style: italic;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.week-band[data-kind="recorded"] span {
+  color: var(--sleep-recorded-text);
 }
 
 .week-band[data-kind="uncertain"] span {
@@ -337,10 +341,12 @@
   container-type: inline-size;
 }
 
+/* An appointment is a filled block, a time the owner accepted an outlined one,
+   and a suggestion a dashed one. */
 .week-block[data-kind="event"] {
-  color: var(--paper);
-  background: var(--ink);
-  border: 1px solid var(--ink);
+  color: var(--ink);
+  background: var(--event-fill);
+  border: 1px solid var(--event-line);
 }
 
 .week-block[data-kind="accepted"] {
@@ -425,11 +431,6 @@ button.week-block-text {
   cursor: pointer;
 }
 
-.week-decide[data-decision="accept"] {
-  color: var(--paper);
-  background: var(--ink);
-}
-
 .week-decide svg {
   width: 14px;
   height: 14px;
@@ -508,11 +509,11 @@ button.week-block-text {
 }
 
 .week-legend [data-key="asleep"]::before {
-  background: var(--sleep-wash);
+  background: var(--sleep-forecast);
 }
 
 .week-legend [data-key="recorded"]::before {
-  background: var(--sleep-wash-recorded);
+  background: var(--sleep-recorded-wash);
 }
 
 .week-legend [data-key="uncertain"]::before {
@@ -524,7 +525,8 @@ button.week-block-text {
 }
 
 .week-legend [data-key="event"]::before {
-  background: var(--ink);
+  background: var(--event-fill);
+  border: 1px solid var(--event-line);
 }
 
 .week-legend [data-key="accepted"]::before {

@@ -8,27 +8,42 @@ import {
 } from "../data/medications";
 import { MedicationScheduleEditor } from "./MedicationScheduleEditor";
 import { localZone } from "../utils/civilTime";
+import { sentence } from "../utils/words";
 
 const emptyMedication: MedicationInput = { label: "", form: "", strengthLabel: "" };
+
+/** A medication as it is saved back. */
+function updateOf(medication: MedicationDefinition): MedicationUpdateInput {
+  return {
+    medicationId: medication.medicationId,
+    revision: medication.revision,
+    label: medication.label.trim(),
+    form: medication.form?.trim() ?? "",
+    strengthLabel: medication.strengthLabel?.trim() ?? "",
+    active: medication.active,
+    startedLocal: medication.startedLocal ?? "",
+    startedZoneId: medication.startedZoneId ?? "",
+  };
+}
 
 function MedicationErasurePanel({
   medication,
   busy,
   onDelete,
-  onCancel,
+  onClose,
 }: {
   medication: MedicationDefinition;
   busy: boolean;
   onDelete: (medicationId: string) => Promise<void>;
-  onCancel: () => void;
+  onClose: () => void;
 }) {
   return (
     <ConfirmDelete
       question={`Delete ${medication.label} for good?`}
       action="Delete medication"
       busy={busy}
-      onConfirm={() => void onDelete(medication.medicationId).then(onCancel, () => undefined)}
-      onCancel={onCancel}
+      onConfirm={() => void onDelete(medication.medicationId).then(onClose, () => undefined)}
+      onCancel={onClose}
     >
       <p>
         This deletes it and every dose recorded for it, on all your devices. To stop using it but
@@ -41,124 +56,195 @@ function MedicationErasurePanel({
 function MedicationEditor({
   medication,
   busy,
-  onChange,
-  onSave,
-  onCancel,
+  onUpdate,
+  onClose,
 }: {
   medication: MedicationDefinition;
   busy: boolean;
-  onChange: (medication: MedicationDefinition) => void;
-  onSave: (event: FormEvent) => void;
-  onCancel: () => void;
+  onUpdate: (input: MedicationUpdateInput) => Promise<void>;
+  onClose: () => void;
 }) {
-  const changeStart = (startedLocal: string) => {
-    onChange({
-      ...medication,
+  const [draft, setDraft] = useState(medication);
+  const set = (change: Partial<MedicationDefinition>) =>
+    setDraft((current) => ({ ...current, ...change }));
+  const changeStart = (startedLocal: string) =>
+    set({
       startedLocal: startedLocal || undefined,
-      startedZoneId: startedLocal ? medication.startedZoneId || localZone() : undefined,
+      startedZoneId: startedLocal ? draft.startedZoneId || localZone() : undefined,
     });
+  const save = (event: FormEvent) => {
+    event.preventDefault();
+    if (!draft.label.trim() || busy) return;
+    void onUpdate(updateOf(draft)).then(onClose, () => undefined);
   };
 
   return (
-    <section
-      className="medication-rail-section medication-rail-editor"
-      aria-label="Edit medication"
-    >
-      <header>
-        <h2>Edit medication</h2>
-      </header>
-      <form className="medication-definition-form" onSubmit={onSave}>
+    <form className="sleep-entry-fields" role="region" aria-label="Edit medication" onSubmit={save}>
+      <label>
+        Name
+        <input
+          value={draft.label}
+          maxLength={120}
+          disabled={busy}
+          onChange={(event) => set({ label: event.target.value })}
+        />
+      </label>
+      <label>
+        Form
+        <input
+          value={draft.form ?? ""}
+          maxLength={80}
+          disabled={busy}
+          onChange={(event) => set({ form: event.target.value })}
+        />
+      </label>
+      <label>
+        Strength
+        <input
+          value={draft.strengthLabel ?? ""}
+          maxLength={80}
+          disabled={busy}
+          onChange={(event) => set({ strengthLabel: event.target.value })}
+        />
+      </label>
+      <label>
+        Started (optional)
+        <input
+          type="datetime-local"
+          value={draft.startedLocal ?? ""}
+          disabled={busy}
+          onChange={(event) => changeStart(event.target.value)}
+        />
+      </label>
+      {draft.startedLocal && (
         <label>
-          <span>Name</span>
+          Time zone
           <input
-            value={medication.label}
-            maxLength={120}
+            value={draft.startedZoneId ?? ""}
             disabled={busy}
-            onChange={(event) => onChange({ ...medication, label: event.target.value })}
+            placeholder="America/New_York"
+            onChange={(event) => set({ startedZoneId: event.target.value })}
           />
         </label>
-        <label>
-          <span>Form</span>
-          <input
-            value={medication.form ?? ""}
-            maxLength={80}
+      )}
+      <p className="sleep-entry-hint">
+        With a start, a report can show your sleep before and after.{" "}
+        {draft.startedLocal && (
+          <button
+            className="text-link"
+            type="button"
             disabled={busy}
-            onChange={(event) => onChange({ ...medication, form: event.target.value })}
-          />
-        </label>
-        <label>
-          <span>Strength</span>
-          <input
-            value={medication.strengthLabel ?? ""}
-            maxLength={80}
-            disabled={busy}
-            onChange={(event) => onChange({ ...medication, strengthLabel: event.target.value })}
-          />
-        </label>
-        <label className="medication-check-row">
+            onClick={() => changeStart("")}
+          >
+            Clear the start
+          </button>
+        )}
+      </p>
+      <div className="sleep-entry-submit">
+        <button className="button primary" type="submit" disabled={busy || !draft.label.trim()}>
+          Save changes
+        </button>
+        <button className="button ghost" type="button" disabled={busy} onClick={onClose}>
+          Cancel
+        </button>
+        <label className="check-row">
           <input
             type="checkbox"
-            checked={medication.active}
+            checked={draft.active}
             disabled={busy}
-            onChange={(event) => onChange({ ...medication, active: event.target.checked })}
+            onChange={(event) => set({ active: event.target.checked })}
           />
-          <span>Offer it when I record a dose</span>
+          Offer it when I record a dose
         </label>
-        <fieldset className="medication-start-fields">
-          <legend>When you started it (optional)</legend>
-          <label>
-            <span>Date and time</span>
-            <input
-              type="datetime-local"
-              value={medication.startedLocal ?? ""}
-              disabled={busy}
-              onChange={(event) => changeStart(event.target.value)}
-            />
-          </label>
-          <label>
-            <span>Time zone</span>
-            <input
-              value={medication.startedZoneId ?? ""}
-              disabled={busy || !medication.startedLocal}
-              placeholder="America/New_York"
-              onChange={(event) => onChange({ ...medication, startedZoneId: event.target.value })}
-            />
-          </label>
-          <small>
-            Used in a report, to show your sleep before and after. That does not show what caused a
-            change.
-          </small>
-          {medication.startedLocal && (
-            <button
-              className="text-button"
-              type="button"
-              disabled={busy}
-              onClick={() =>
-                onChange({
-                  ...medication,
-                  startedLocal: undefined,
-                  startedZoneId: undefined,
-                })
-              }
-            >
-              Clear the start
-            </button>
-          )}
-        </fieldset>
-        <div className="medication-editor-actions">
-          <button className="button ghost compact" type="button" disabled={busy} onClick={onCancel}>
-            Cancel
-          </button>
-          <button
-            className="button primary compact"
-            type="submit"
-            disabled={busy || !medication.label.trim()}
-          >
-            Save changes
-          </button>
-        </div>
-      </form>
-    </section>
+      </div>
+    </form>
+  );
+}
+
+/** One medication on one row, and what one of its words opens under it. */
+function MedicationRow({
+  medication,
+  busy,
+  onUpdate,
+  onSchedule,
+  onDelete,
+}: {
+  medication: MedicationDefinition;
+  busy: boolean;
+  onUpdate: (input: MedicationUpdateInput) => Promise<void>;
+  onSchedule: (input: MedicationScheduleInput) => Promise<void>;
+  onDelete: (medicationId: string) => Promise<void>;
+}) {
+  const [open, setOpen] = useState<"Edit" | "Schedule" | "Delete" | "">("");
+  const close = () => setOpen("");
+  const opens = (what: "Edit" | "Schedule" | "Delete") => (
+    <button
+      type="button"
+      data-quiet
+      disabled={busy}
+      aria-label={`${what} ${medication.label}`}
+      aria-expanded={open === what}
+      onClick={() => setOpen(open === what ? "" : what)}
+    >
+      {what}
+    </button>
+  );
+  const archive = medication.active ? "Archive" : "Bring back";
+  return (
+    <article data-active={medication.active || undefined}>
+      <strong>{medication.label}</strong>
+      <span>
+        {sentence(
+          [
+            !medication.active && "archived",
+            medication.detailLabel,
+            medication.schedule?.summary ?? "no set times",
+            `${medication.eventCount} ${medication.eventCount === 1 ? "dose" : "doses"} recorded`,
+            medication.startedLabel && `started ${medication.startedLabel}`,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        )}
+      </span>
+      <span className="row-words">
+        {opens("Edit")}
+        {opens("Schedule")}
+        <button
+          type="button"
+          data-quiet
+          disabled={busy}
+          aria-label={`${archive} ${medication.label}`}
+          onClick={() =>
+            void onUpdate(updateOf({ ...medication, active: !medication.active })).catch(
+              () => undefined,
+            )
+          }
+        >
+          {archive}
+        </button>
+        {opens("Delete")}
+      </span>
+      {open === "Edit" && (
+        <MedicationEditor medication={medication} busy={busy} onUpdate={onUpdate} onClose={close} />
+      )}
+      {open === "Schedule" && (
+        <MedicationScheduleEditor
+          key={medication.revision}
+          medication={medication}
+          busy={busy}
+          onSave={onSchedule}
+          onCancel={close}
+        />
+      )}
+      {open === "Delete" && (
+        <MedicationErasurePanel
+          medication={medication}
+          busy={busy}
+          onDelete={onDelete}
+          onClose={close}
+        />
+      )}
+    </article>
   );
 }
 
@@ -180,12 +266,7 @@ export function MedicationSetupPanel({
   onDelete: (medicationId: string) => Promise<void>;
 }) {
   const [draft, setDraft] = useState<MedicationInput>(emptyMedication);
-  const [editing, setEditing] = useState<MedicationDefinition | null>(null);
-  const [schedulingID, setSchedulingID] = useState("");
-  const [erasing, setErasing] = useState<MedicationDefinition | null>(null);
   const [addOpen, setAddOpen] = useState(false);
-  const scheduling =
-    medications.find((medication) => medication.medicationId === schedulingID) ?? null;
 
   const add = (event: FormEvent) => {
     event.preventDefault();
@@ -200,156 +281,43 @@ export function MedicationSetupPanel({
     );
   };
 
-  const save = (event: FormEvent) => {
-    event.preventDefault();
-    if (!editing || !editing.label.trim() || busy) return;
-    void onUpdate({
-      medicationId: editing.medicationId,
-      revision: editing.revision,
-      label: editing.label.trim(),
-      form: editing.form?.trim() ?? "",
-      strengthLabel: editing.strengthLabel?.trim() ?? "",
-      active: editing.active,
-      startedLocal: editing.startedLocal ?? "",
-      startedZoneId: editing.startedZoneId ?? "",
-    }).then(
-      () => setEditing(null),
-      () => undefined,
-    );
-  };
-
   return (
     <section className="medication-definition-rail" aria-label="Your medications">
-      <section className="medication-rail-section" aria-labelledby="medication-list-title">
+      <section aria-labelledby="medication-list-title">
         <div className="plan-section-head">
           <h2 id="medication-list-title">
             Your medications <span className="count">{medications.length}</span>
           </h2>
         </div>
         {medications.length === 0 ? (
-          <p className="medication-rail-empty">
-            None yet. Name one below. The name stays on your own devices and server.
-          </p>
+          <p className="plan-empty">None yet.</p>
         ) : (
           <div className="medication-definition-list">
             {medications.map((medication) => (
-              <article data-active={medication.active || undefined} key={medication.medicationId}>
-                <div className="medication-definition-title">
-                  <strong>{medication.label}</strong>
-                  <span>{medication.active ? "Active" : "Archived"}</span>
-                </div>
-                <p>{medication.detailLabel}</p>
-                <small>
-                  {medication.schedule?.summary ?? "No set times"} · {medication.eventCount}{" "}
-                  {medication.eventCount === 1 ? "dose recorded" : "doses recorded"}
-                </small>
-                {medication.startedLabel && <small>Started {medication.startedLabel}</small>}
-                <div className="medication-row-actions">
-                  <button
-                    className="text-button"
-                    type="button"
-                    disabled={busy}
-                    aria-label={`Edit ${medication.label}`}
-                    onClick={() => {
-                      setEditing({ ...medication });
-                      setSchedulingID("");
-                      setErasing(null);
-                    }}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    className="text-button"
-                    type="button"
-                    disabled={busy}
-                    aria-label={`Schedule ${medication.label}`}
-                    onClick={() => {
-                      setSchedulingID(medication.medicationId);
-                      setEditing(null);
-                      setErasing(null);
-                    }}
-                  >
-                    Schedule
-                  </button>
-                  <button
-                    className="text-button"
-                    type="button"
-                    disabled={busy}
-                    aria-label={`${medication.active ? "Archive" : "Bring back"} ${medication.label}`}
-                    onClick={() =>
-                      void onUpdate({
-                        medicationId: medication.medicationId,
-                        revision: medication.revision,
-                        label: medication.label,
-                        form: medication.form ?? "",
-                        strengthLabel: medication.strengthLabel ?? "",
-                        active: !medication.active,
-                        startedLocal: medication.startedLocal ?? "",
-                        startedZoneId: medication.startedZoneId ?? "",
-                      }).catch(() => undefined)
-                    }
-                  >
-                    {medication.active ? "Archive" : "Bring back"}
-                  </button>
-                  <button
-                    className="text-button danger"
-                    type="button"
-                    disabled={busy}
-                    aria-label={`Delete ${medication.label}`}
-                    onClick={() => {
-                      setErasing(medication);
-                      setEditing(null);
-                      setSchedulingID("");
-                    }}
-                  >
-                    Delete
-                  </button>
-                </div>
-              </article>
+              <MedicationRow
+                medication={medication}
+                busy={busy}
+                onUpdate={onUpdate}
+                onSchedule={onSchedule}
+                onDelete={onDelete}
+                key={medication.medicationId}
+              />
             ))}
           </div>
         )}
       </section>
 
-      {scheduling && (
-        <MedicationScheduleEditor
-          key={`${scheduling.medicationId}-${scheduling.revision}`}
-          medication={scheduling}
-          busy={busy}
-          onSave={onSchedule}
-          onCancel={() => setSchedulingID("")}
-        />
-      )}
-
-      {editing && (
-        <MedicationEditor
-          medication={editing}
-          busy={busy}
-          onChange={setEditing}
-          onSave={save}
-          onCancel={() => setEditing(null)}
-        />
-      )}
-
-      {erasing && (
-        <MedicationErasurePanel
-          medication={erasing}
-          busy={busy}
-          onDelete={onDelete}
-          onCancel={() => setErasing(null)}
-        />
-      )}
       {/* With none listed, adding one is the only thing to do here, so the
           form is already open. */}
       <details
-        className="medication-rail-section medication-add fold"
+        className="medication-add fold"
         open={medications.length === 0 || addOpen}
         onToggle={(event) => setAddOpen(event.currentTarget.open)}
       >
         <summary>Add a medication</summary>
-        <form className="medication-definition-form" aria-label="Add medication" onSubmit={add}>
+        <form className="sleep-entry-fields" aria-label="Add medication" onSubmit={add}>
           <label>
-            <span>Name</span>
+            Name
             <input
               value={draft.label}
               maxLength={120}
@@ -361,43 +329,43 @@ export function MedicationSetupPanel({
               }
             />
           </label>
-          <div className="medication-field-pair">
-            <label>
-              <span>Form</span>
-              <input
-                value={draft.form}
-                maxLength={80}
-                disabled={!available || busy}
-                placeholder="Optional"
-                onChange={(event) =>
-                  setDraft((current) => ({ ...current, form: event.target.value }))
-                }
-              />
-            </label>
-            <label>
-              <span>Strength</span>
-              <input
-                value={draft.strengthLabel}
-                maxLength={80}
-                disabled={!available || busy}
-                placeholder="Optional"
-                onChange={(event) =>
-                  setDraft((current) => ({ ...current, strengthLabel: event.target.value }))
-                }
-              />
-            </label>
+          <label>
+            Form
+            <input
+              value={draft.form}
+              maxLength={80}
+              disabled={!available || busy}
+              placeholder="Optional"
+              onChange={(event) =>
+                setDraft((current) => ({ ...current, form: event.target.value }))
+              }
+            />
+          </label>
+          <label>
+            Strength
+            <input
+              value={draft.strengthLabel}
+              maxLength={80}
+              disabled={!available || busy}
+              placeholder="Optional"
+              onChange={(event) =>
+                setDraft((current) => ({ ...current, strengthLabel: event.target.value }))
+              }
+            />
+          </label>
+          {/* Said where one is added, because someone may count on it. */}
+          <p className="sleep-entry-hint">
+            ZeitBoard does not check doses, or medications against each other.
+          </p>
+          <div className="sleep-entry-submit">
+            <button
+              className="button primary"
+              type="submit"
+              disabled={!available || busy || !draft.label.trim()}
+            >
+              Add medication
+            </button>
           </div>
-          <small>
-            The name is kept on this computer, and on your own server if you connect one. ZeitBoard
-            works nothing out from it.
-          </small>
-          <button
-            className="button primary compact"
-            type="submit"
-            disabled={!available || busy || !draft.label.trim()}
-          >
-            Add medication
-          </button>
         </form>
       </details>
     </section>

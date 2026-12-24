@@ -6,6 +6,7 @@ import type {
 } from "../data/medications";
 import { localZone, zoneWords } from "../utils/civilTime";
 import { clockTime, relativeDay } from "../utils/relativeTime";
+import { sentence } from "../utils/words";
 
 // One tap per dose. Recording "taken now" used to mean choosing the medication
 // from a list, checking a time and a zone already filled in, and pressing a
@@ -23,7 +24,7 @@ function lastEventWording(event: MedicationLog | undefined, now: Date) {
   // The instant, read on this computer's clock: a dose recorded in another
   // zone is still "today at 12:41 AM" here, not its own zone's 4:41 AM.
   const at = new Date(event.doseAt);
-  const status = event.status === "taken" ? "Last taken" : "Last skipped";
+  const status = event.status === "taken" ? "last taken" : "last skipped";
   if (Number.isNaN(at.getTime())) return `${status} ${event.civilTime}`;
   const day = relativeDay(at, now);
   // "yesterday", but "Monday" and "Tue, Jul 21" keep their capitals.
@@ -41,7 +42,7 @@ function civilClock(value: string) {
 function usualWording(medication: MedicationDefinition) {
   const schedule = medication.schedule;
   if (!schedule) return "";
-  if (schedule.kind === "as_needed") return "As needed";
+  if (schedule.kind === "as_needed") return "as needed";
   const times = schedule.civilTimes.map(civilClock);
   if (times.length === 0) return schedule.summary;
   const list =
@@ -53,20 +54,20 @@ function usualWording(medication: MedicationDefinition) {
   // The schedule keeps its own zone; say so when this computer is elsewhere.
   const zone =
     schedule.zoneId && schedule.zoneId !== localZone() ? ` ${zoneWords(schedule.zoneId)}` : "";
-  return `Usually at ${list}${zone}${cycle}`;
+  return `usually ${list}${zone}${cycle}`;
 }
 
-/** "Tablet, 5 mg. Usually at 10:00 PM. Last taken yesterday at 10:05 PM." */
-function doseSentence(medication: MedicationDefinition, last: MedicationLog | undefined) {
-  const form = medication.detailLabel.replace(/ · /g, ", ");
-  return [
-    form && form.charAt(0).toUpperCase() + form.slice(1),
-    usualWording(medication),
-    lastEventWording(last, new Date()),
-  ]
-    .filter(Boolean)
-    .map((part) => `${part}.`)
-    .join(" ");
+/** "Tablet, 5 mg · usually 10:00 PM · last taken yesterday at 10:05 PM" */
+function doseWording(medication: MedicationDefinition, last: MedicationLog | undefined) {
+  return sentence(
+    [
+      medication.detailLabel.replace(/ · /g, ", "),
+      usualWording(medication),
+      lastEventWording(last, new Date()),
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  );
 }
 
 export function MedicationQuickTaps({
@@ -85,7 +86,7 @@ export function MedicationQuickTaps({
     return (
       <p className="plan-empty">
         {available
-          ? "Add a medication, and its doses are recorded here with one tap."
+          ? "No medications yet."
           : "Doses are recorded in the ZeitBoard app, not in a preview."}
       </p>
     );
@@ -103,16 +104,15 @@ export function MedicationQuickTaps({
   return (
     <ul className="medication-taps">
       {active.map((medication) => {
-        const details = doseSentence(medication, medication.lastDose);
+        const details = doseWording(medication, medication.lastDose);
         return (
           <li key={medication.medicationId}>
             <div>
               <strong>{medication.label}</strong>
               {details && <small>{details}</small>}
             </div>
-            <div className="medication-tap-actions">
+            <div className="row-words">
               <button
-                className="button ghost"
                 type="button"
                 disabled={!available || busy}
                 aria-label={`Record ${medication.label} taken now`}
@@ -121,7 +121,6 @@ export function MedicationQuickTaps({
                 Taken
               </button>
               <button
-                className="button ghost"
                 type="button"
                 data-quiet
                 disabled={!available || busy}

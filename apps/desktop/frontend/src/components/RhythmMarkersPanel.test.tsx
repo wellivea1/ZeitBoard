@@ -51,14 +51,10 @@ function renderPanel(
 }
 
 describe("RhythmMarkersPanel", () => {
-  it("states the non-causal boundary and submits a dense append-only entry", async () => {
+  it("says the forecast does not use them, and submits a dense append-only entry", async () => {
     const { onAdd } = renderPanel();
-    const boundary = screen.getByRole("complementary", { name: "What noting a disruption does" });
-    expect(boundary).toHaveTextContent(
-      /do not change the forecast, and do not show what caused what/i,
-    );
-    expect(boundary).toHaveTextContent(/delete it and add it again/i);
-    expect(screen.getByText("The file includes your notes.")).toBeVisible();
+    expect(screen.getByText("The forecast does not use these.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Export, with your notes" })).toBeEnabled();
 
     fireEvent.change(screen.getByLabelText("What it was"), {
       target: { value: "illness" },
@@ -111,8 +107,8 @@ describe("RhythmMarkersPanel", () => {
       updatedLabel: "Preview",
     };
     renderPanel(unavailable);
-    expect(screen.getByText("A preview keeps none.")).toBeVisible();
+    expect(screen.queryByText("Nothing noted yet")).toBeNull();
     expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Export disruptions" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Export, with your notes" })).toBeDisabled();
   });
 });

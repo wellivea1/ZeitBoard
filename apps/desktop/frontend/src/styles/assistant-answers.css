@@ -1,11 +1,6 @@
 /* An assistant's answer: words set out as the rest of the page is, and figures
    that sit under them without boxes, in the ink of the theme. */
 
-.assistant-message.is-assistant .assistant-bubble {
-  max-width: 100%;
-  white-space: normal;
-}
-
 .assistant-bubble > * + * {
   margin-top: 9px;
 }
@@ -96,12 +91,6 @@
   font-style: italic;
 }
 
-.assistant-typing > span {
-  margin-left: 6px;
-  color: var(--muted);
-  font-size: var(--type-label);
-}
-
 .answer-figure {
   margin-inline: 0;
   font-family: var(--font-sans);
@@ -152,7 +141,7 @@
 
 .answer-tasks {
   padding: 0;
-  border-top: 1px solid var(--ink);
+  border-top: 1px solid var(--line);
   list-style: none;
 }
 
@@ -183,19 +172,9 @@
 
 .answer-task small {
   color: var(--muted);
+  font-family: var(--font-sans);
   font-size: 12px;
   font-variant-numeric: lining-nums tabular-nums;
-}
-
-.answer-decide {
-  flex: none;
-  display: flex;
-  gap: 6px;
-}
-
-.answer-decide .week-decide {
-  width: 28px;
-  height: 28px;
 }
 
 .answer-decided {
@@ -340,65 +319,9 @@
   stroke: color-mix(in srgb, currentColor 30%, transparent);
 }
 
-/* The level of reasoning, under the message box. */
-.assistant-reasoning {
-  flex: none;
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  margin: 0;
-  padding: 0 16px 4px;
-  color: var(--subtle);
-  font-size: var(--type-micro);
-}
-
-.assistant-reasoning label {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-}
-
-.assistant-reasoning select {
-  min-height: 24px;
-  padding: 0 2px;
-  color: var(--ink);
-  background: var(--paper);
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  font: inherit;
-}
-
-.assistant-tabs .assistant-queue-link {
-  align-self: center;
-}
-
-.assistant-header > .icon-button {
-  margin-right: -14px;
-}
-
-.assistant-header > .assistant-backend {
-  margin-right: auto;
-}
-
-.assistant-plan-choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 20px;
-  align-items: end;
-}
-
-.data-control-card .assistant-plan-choices p {
-  flex: 1 1 100%;
-  max-width: 56ch;
-  margin: 0;
-}
-
-/* A "?" in a corner, and the note it opens, which hangs from the header it is in. */
-.assistant-header {
-  position: relative;
-}
-
+/* A "?" in a corner, and the note it opens. */
 .help-note {
+  position: relative;
   flex: none;
 }
 
@@ -425,21 +348,28 @@
 .help-panel {
   position: absolute;
   z-index: var(--z-rail);
-  top: calc(100% + 1px);
-  right: 0;
+  top: calc(100% + 8px);
   left: 0;
+  width: min(420px, 80vw);
   max-height: calc(100vh - var(--masthead-height) - 80px);
   padding: 16px;
   overflow-y: auto;
   color: var(--ink);
   background: var(--paper);
-  border-bottom: 1px solid var(--ink);
+  border: 1px solid var(--ink);
   font-family: var(--font-serif);
   font-size: 15px;
   line-height: 1.5;
 }
 
-.help-panel h2 {
+/* From a corner on the right the note opens to the left. */
+.page-actions .help-panel {
+  right: 0;
+  left: auto;
+}
+
+.help-panel h2,
+.assistant-help h2 {
   margin: 0 0 8px;
   padding: 0;
   border: 0;
@@ -451,11 +381,13 @@
   text-transform: none;
 }
 
-.help-panel p {
+.help-panel p,
+.assistant-help p {
   margin: 10px 0 0;
 }
 
-.help-panel table {
+.help-panel table,
+.assistant-help table {
   width: 100%;
   margin-top: 12px;
   border-collapse: collapse;
@@ -466,7 +398,9 @@
 }
 
 .help-panel th,
-.help-panel td {
+.help-panel td,
+.assistant-help th,
+.assistant-help td {
   padding: 5px 0 5px 10px;
   border-bottom: 1px solid var(--divider);
   font-weight: 400;
@@ -474,46 +408,27 @@
   white-space: nowrap;
 }
 
-.help-panel th:first-child {
+.help-panel th:first-child,
+.assistant-help th:first-child {
   padding-left: 0;
   text-align: left;
 }
 
-.help-panel thead th {
+.help-panel thead th,
+.assistant-help thead th {
   color: var(--muted);
   font-size: 12px;
 }
 
-.help-panel tr[data-yours] th,
-.help-panel tr[data-yours] td {
+.help-panel tr[data-yours] > *,
+.assistant-help tr[data-yours] > * {
   font-weight: 700;
 }
 
-.help-panel .help-source {
+.help-panel .help-source,
+.assistant-help .help-source {
   color: var(--muted);
   font-size: 13.5px;
 }
 
 /* In Settings the note opens over the card whose corner it is in. */
-.assistant-plan-card {
-  position: relative;
-}
-
-.assistant-plan-card .help-note {
-  position: absolute;
-  top: 12px;
-  right: 14px;
-}
-
-.assistant-plan-card .help-panel {
-  top: calc(100% + 8px);
-  right: 0;
-  left: auto;
-  width: min(420px, 80vw);
-  border: 1px solid var(--ink);
-}
-
-.assistant-plan-card .help-panel p {
-  color: var(--ink);
-  font-size: 15px;
-}

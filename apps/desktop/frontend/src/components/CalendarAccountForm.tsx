@@ -293,10 +293,7 @@ function SignInForm({
         </ol>
         <p>{registrationNotes[provider]}</p>
       </details>
-      <small>
-        ZeitBoard signs in through the app you register, asks only to read your calendars, and keeps
-        the sign-in on this computer. It is never shown, synced or exported.
-      </small>
+      <small>It asks only to read your calendars. The sign-in stays on this computer.</small>
       {waiting ? (
         <div className="calendar-account-waiting" role="status">
           <span>Finish signing in in your browser. ZeitBoard waits five minutes.</span>

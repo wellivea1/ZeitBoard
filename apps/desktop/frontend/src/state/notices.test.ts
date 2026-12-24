@@ -34,21 +34,22 @@ describe("closed notes", () => {
   // cleared gets its closed notes back from it, where they used to return.
   it("takes the desktop's list as the window opens", async () => {
     const { root, SaveClosedNotices } = desktop({
-      hidden: ["home.setup", "sharing.how", "a.note.this.build.dropped"],
+      hidden: ["home.setup", "sharing.how"],
       revision: 4,
       stored: true,
     });
     await syncNoticesWithDesktop(root);
-    expect(remembered()).toEqual(["home.setup", "sharing.how"]);
+    // Notes this build no longer has are dropped.
+    expect(remembered()).toEqual(["home.setup"]);
     expect(SaveClosedNotices).not.toHaveBeenCalled();
   });
 
   it("hands over what the window remembers when the desktop has no list", async () => {
-    window.localStorage.setItem(storageKey, JSON.stringify(["rhythm.corrections"]));
+    window.localStorage.setItem(storageKey, JSON.stringify(["home.setup"]));
     const { root, state } = desktop({ hidden: [], revision: 0, stored: false });
     await syncNoticesWithDesktop(root);
-    expect(state).toEqual({ hidden: ["rhythm.corrections"], revision: 1, stored: true });
-    expect(remembered()).toEqual(["rhythm.corrections"]);
+    expect(state).toEqual({ hidden: ["home.setup"], revision: 1, stored: true });
+    expect(remembered()).toEqual(["home.setup"]);
   });
 
   // An empty stored list means the owner chose to see every note again.
@@ -61,22 +62,17 @@ describe("closed notes", () => {
   });
 
   it("tells the desktop when a note is closed or all are shown again", async () => {
-    const { root, state, SaveClosedNotices } = desktop({
-      hidden: ["home.setup"],
-      revision: 7,
-      stored: true,
-    });
+    const { root, state, SaveClosedNotices } = desktop({ hidden: [], revision: 7, stored: true });
     Object.assign(globalThis, { go: root.go });
-    window.localStorage.setItem(storageKey, JSON.stringify(["home.setup"]));
 
-    hideNotice("sharing.how");
+    hideNotice("home.setup");
     // Closed at once in the window, whatever the desktop says later.
-    expect(remembered()).toEqual(["home.setup", "sharing.how"]);
+    expect(remembered()).toEqual(["home.setup"]);
     await vi.waitFor(() => expect(SaveClosedNotices).toHaveBeenCalledTimes(1));
     // Saved against the revision the desktop holds, not one the window guessed.
     expect(SaveClosedNotices).toHaveBeenLastCalledWith({
       baseRevision: 7,
-      hidden: ["home.setup", "sharing.how"],
+      hidden: ["home.setup"],
     });
 
     showAllNotices();
@@ -86,7 +82,7 @@ describe("closed notes", () => {
 
   it("works without a desktop, on the window's own copy", async () => {
     await syncNoticesWithDesktop({} as WailsRoot);
-    hideNotice("home.estimate");
-    expect(remembered()).toEqual(["home.estimate"]);
+    hideNotice("home.setup");
+    expect(remembered()).toEqual(["home.setup"]);
   });
 });

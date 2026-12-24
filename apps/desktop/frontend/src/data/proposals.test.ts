@@ -19,7 +19,6 @@ const backendProposals = {
       explanationCodes: ["within_predicted_waking_window", "avoids_fixed_event"],
       reasonLabels: ["In a predicted waking window", "Avoids a fixed event"],
       createdLabel: "Proposed by Scheduler",
-      expiresLabel: "valid for the current estimate",
     },
   ],
   unplaced: [

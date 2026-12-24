@@ -285,7 +285,7 @@ export function BackendProposalsProvider({ children }: { children: ReactNode }) 
         return {
           ...dataRef.current,
           status: "error",
-          message: "This suggestion is no longer waiting. Reload the list.",
+          message: "This suggestion is no longer waiting for an answer.",
         };
       if (busyRef.current) {
         return {

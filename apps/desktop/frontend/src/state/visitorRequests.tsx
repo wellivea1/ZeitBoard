@@ -204,7 +204,7 @@ export function VisitorRequestsProvider({ children }: { children: ReactNode }) {
           };
           dataRef.current = retained;
           setData(retained);
-          setDecisionError(result.message ?? "Your answer is recorded. Reload the list.");
+          setDecisionError(result.message ?? "Your answer is recorded.");
           if (decision === "approved") notifyCalendarDataChanged();
         } else if (result.status !== "ok") {
           setDecisionError(result.message ?? "Your answer could not be saved. Try again.");

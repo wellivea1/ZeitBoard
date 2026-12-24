@@ -246,7 +246,7 @@ export function ApprovalsProvider({ children }: { children: ReactNode }) {
         setDecisionError(
           reason instanceof Error
             ? reason.message
-            : "ZeitBoard could not tell whether your choice was saved. Reload the list to see.",
+            : "ZeitBoard could not tell whether your choice was saved. If the task is still listed, choose again.",
         );
         await refresh();
       }

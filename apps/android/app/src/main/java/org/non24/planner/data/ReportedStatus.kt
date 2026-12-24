@@ -115,9 +115,10 @@ internal fun newestStatus(reports: List<CompanionStatus>): CompanionStatus? =
 
 /**
  * A report made on this phone, ready to queue for the owner's server.
- * [minutes] is how long it stands; zero is the status's usual length.
+ * [minutes] is how long it stands; zero is the status's usual length. One that
+ * takes the place of another for the same status ends with it, at [until].
  */
-internal fun statusRecord(statusId: String, status: String, at: Instant, shared: Boolean, minutes: Int = 0): OutboxRecord {
+internal fun statusRecord(statusId: String, status: String, at: Instant, shared: Boolean, minutes: Int = 0, until: Instant? = null): OutboxRecord {
     require(validSyncId(statusId) && status in StatusReporting.STATUSES)
     require(minutes == 0 || (status != StatusReporting.CLEARED && minutes in 5..StatusReporting.MAX_LIFETIME.toMinutes().toInt()))
     val lifetime = if (minutes == 0) StatusReporting.defaultLifetime(status) else Duration.ofMinutes(minutes.toLong())
@@ -127,7 +128,7 @@ internal fun statusRecord(statusId: String, status: String, at: Instant, shared:
         put("status", status)
         put("reported_at", reported.toString())
         if (status != StatusReporting.CLEARED) {
-            put("expires_at", reported.plus(lifetime).toString())
+            put("expires_at", (until ?: reported.plus(lifetime)).toString())
         }
         put("shared", status != StatusReporting.CLEARED && shared)
     }

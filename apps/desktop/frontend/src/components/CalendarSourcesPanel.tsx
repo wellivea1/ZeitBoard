@@ -1,6 +1,5 @@
 import { ConfirmDelete } from "./ConfirmDelete";
 import { useState } from "react";
-import { Notice } from "./Notice";
 import { CalendarImportPanel, type CalDAVRefill } from "./CalendarImportPanel";
 import { CalendarWriteBackForm, CalendarWriteBackStatus } from "./CalendarWriteBack";
 import {
@@ -91,6 +90,9 @@ export function CalendarSourcesPanel({
   available: boolean;
   onChanged: () => void;
 }) {
+  // ZeitBoard's own two, of accepted times and the owner's events, are not
+  // calendars anyone added, and there is nothing to do with them here.
+  const added = sources?.filter((source) => source.readOnly);
   const [removing, setRemoving] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -167,20 +169,13 @@ export function CalendarSourcesPanel({
           </button>
         )}
       </div>
-      <Notice id="calendars.ownership">
-        Suggested times stay clear of busy events. The times you accept are kept in ZeitBoard, and
-        can also be written to one of your calendars, by CalDAV or from a Google or Microsoft
-        account, as ZeitBoard’s own events. Your own events are never changed.
-      </Notice>
       {sources === null && (
         <p className="calendar-source-empty">The calendars could not be read.</p>
       )}
-      {sources?.length === 0 && (
-        <p className="calendar-source-empty">No calendars yet. Adding one is optional.</p>
-      )}
-      {sources && sources.length > 0 && (
+      {added?.length === 0 && <p className="calendar-source-empty">None yet</p>}
+      {added && added.length > 0 && (
         <ul className="calendar-source-list">
-          {sources.map((source) => {
+          {added.map((source) => {
             const writingHere = writingTo === source.sourceId;
             const canOffer =
               available &&

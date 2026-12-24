@@ -17,7 +17,7 @@ afterEach(() => {
   delete (globalThis as unknown as { go?: unknown }).go;
 });
 
-it("only saves startup after the owner chooses and submits it", async () => {
+it("starts at sign-in once the owner ticks it, and never before", async () => {
   const save = vi.fn(async (input: { enabled: boolean; startHidden: boolean }) => ({
     ...initial,
     registered: input.enabled,
@@ -26,17 +26,39 @@ it("only saves startup after the owner chooses and submits it", async () => {
   }));
   install({ GetStartupSettings: async () => initial, SetStartupSettings: save });
   render(<StartupSettings />);
-  await screen.findByText("Off");
+  const start = screen.getByLabelText("Start when I sign in");
+  // Until it is known, it can be neither read as off nor changed.
+  expect(start).toBeDisabled();
+  await waitFor(() => expect(start).toBeEnabled());
   expect(save).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByLabelText("Start ZeitBoard when I sign in"));
-  expect(save).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  await screen.findByText("On");
-  expect(save).toHaveBeenCalledWith({ enabled: true, startHidden: true });
-  expect(screen.getByRole("status")).toHaveTextContent("Saved. ZeitBoard starts when you sign in.");
+  expect(screen.getByLabelText("Start with the window hidden")).toBeDisabled();
+
+  fireEvent.click(start);
+  await waitFor(() => expect(start).toBeChecked());
+  expect(save).toHaveBeenLastCalledWith({ enabled: true, startHidden: true });
+
+  const hidden = screen.getByLabelText("Start with the window hidden");
+  fireEvent.click(hidden);
+  await waitFor(() => expect(hidden).not.toBeChecked());
+  expect(save).toHaveBeenLastCalledWith({ enabled: true, startHidden: false });
 });
 
-it("allows explicit quit when the tray is unavailable and prevents hiding", async () => {
+it("says when another copy starts, and offers this one instead", async () => {
+  const save = vi.fn(async () => ({ ...initial, registered: true, matchesCurrent: true }));
+  install({
+    GetStartupSettings: async () => ({ ...initial, registered: true }),
+    SetStartupSettings: save,
+  });
+  render(<StartupSettings />);
+  await screen.findByText("Another copy of ZeitBoard starts now");
+  fireEvent.click(screen.getByRole("button", { name: "Start this one instead" }));
+  await waitFor(() =>
+    expect(screen.queryByText("Another copy of ZeitBoard starts now")).toBeNull(),
+  );
+  expect(save).toHaveBeenCalledWith({ enabled: true, startHidden: true });
+});
+
+it("allows explicit quit when the tray is unavailable and does not offer hiding", async () => {
   const quit = vi.fn(async () => undefined);
   install({
     GetStartupSettings: async () => ({ ...initial, trayAvailable: false }),
@@ -45,8 +67,8 @@ it("allows explicit quit when the tray is unavailable and prevents hiding", asyn
   render(<StartupSettings />);
   await screen.findByText(/could not put its icon beside the clock/);
   // Not also told, beside it, that closing hides the window in the tray.
-  expect(screen.queryByText(/leaves ZeitBoard running beside the clock/)).toBeNull();
-  expect(screen.getByRole("button", { name: "Hide the window" })).toBeDisabled();
+  expect(screen.queryByText(/goes on beside the clock/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Hide the window" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Quit ZeitBoard" }));
   await waitFor(() => expect(quit).toHaveBeenCalledOnce());
 });
@@ -59,22 +81,20 @@ it("says what starts ZeitBoard where it cannot start itself", async () => {
   install({ GetStartupSettings: async () => ({ ...initial, available: false, message }) });
   render(<StartupSettings />);
   await screen.findByText(message);
-  expect(screen.getByText("Not offered here")).toBeInTheDocument();
   expect(screen.getAllByText(message)).toHaveLength(1);
-  expect(screen.queryByLabelText("Start ZeitBoard when I sign in")).toBeNull();
-  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  expect(screen.queryByRole("checkbox")).toBeNull();
   expect(screen.queryByText(/Windows/)).toBeNull();
 });
 
 it("does not disguise missing startup services as an off registration", async () => {
   render(<StartupSettings />);
   await screen.findByText(/ZeitBoard app, not in a preview/);
+  expect(screen.queryByRole("checkbox")).toBeNull();
   // Nor is a tray claimed, or denied, before it is known whether there is one.
-  expect(screen.queryByText(/leaves ZeitBoard running beside the clock/)).toBeNull();
-  expect(screen.queryByText(/could not put its icon beside the clock/)).toBeNull();
-  expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  expect(screen.queryByText("Closing the window")).toBeNull();
+  // It is read again by itself, as on coming back to the window.
   install({ GetStartupSettings: async () => initial });
-  fireEvent.click(screen.getByRole("button", { name: "Check again" }));
-  await screen.findByText("Off");
-  expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+  window.dispatchEvent(new Event("focus"));
+  await waitFor(() => expect(screen.getByLabelText("Start when I sign in")).toBeEnabled());
+  expect(screen.queryByRole("alert")).toBeNull();
 });

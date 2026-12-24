@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { LocalAgentStatus } from "../../data/localAgent";
 import { LocalAgentSettings } from "./LocalAgentSettings";
@@ -14,25 +14,22 @@ const readyStatus: LocalAgentStatus = {
   appearanceStatus: "ready",
 };
 
-describe("LocalAgentSettings", () => {
-  it("uses a consistent loading state until status arrives", () => {
-    render(<LocalAgentSettings status={null} error="" />);
+const whatTheySee = () => fireEvent.click(screen.getByRole("button", { name: "What they see" }));
 
-    expect(screen.getAllByText("Checking")).toHaveLength(5);
-    expect(screen.queryByText("Not available")).not.toBeInTheDocument();
-    expect(screen.queryByText("Ready")).not.toBeInTheDocument();
+describe("LocalAgentSettings", () => {
+  it("does not say where the connection stands until it is known", () => {
+    render(<LocalAgentSettings status={null} error="" />);
+    expect(screen.getByText("Checking…")).toBeInTheDocument();
+    expect(screen.queryByText(/Ready|Not running/)).not.toBeInTheDocument();
   });
 
-  it("discloses endpoint and proposal availability without a credential", () => {
+  it("gives the address, and what an assistant may do and is never given", () => {
     render(<LocalAgentSettings status={readyStatus} error="" />);
-
-    expect(screen.getByText("http://127.0.0.1:43123/mcp")).toBeInTheDocument();
-    expect(screen.getByText("Only with your own server connected")).toBeInTheDocument();
-    expect(screen.getByText("Ready for another assistant to connect.")).toHaveAttribute(
-      "role",
-      "status",
-    );
-    expect(screen.getByText(/a key that changes every time ZeitBoard starts/)).toBeInTheDocument();
+    expect(screen.getByText("Ready to connect at http://127.0.0.1:43123/mcp")).toBeInTheDocument();
+    expect(screen.queryByText("They are never given")).toBeNull();
+    whatTheySee();
+    expect(screen.getByText(/only with your own server connected/)).toBeInTheDocument();
+    expect(screen.getByText("Your sleep records, night by night.")).toBeInTheDocument();
     expect(screen.queryByText(/token/i)).not.toBeInTheDocument();
   });
 
@@ -50,9 +47,10 @@ describe("LocalAgentSettings", () => {
       />,
     );
 
-    expect(screen.getByText("Not running")).toBeInTheDocument();
-    expect(screen.getByText("Not just now")).toBeInTheDocument();
-    expect(screen.getByText("None just now")).toBeInTheDocument();
+    expect(screen.getByText("The endpoint is not running.")).toBeInTheDocument();
+    expect(screen.queryByText(/Ready to connect/)).toBeNull();
+    whatTheySee();
+    expect(screen.getByText("Change how ZeitBoard looks. Not just now.")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Could not read desktop-local agent status.",
     );

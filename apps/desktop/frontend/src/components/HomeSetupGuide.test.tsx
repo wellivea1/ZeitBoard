@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { HomeSetupGuide } from "./HomeSetupGuide";
 
@@ -17,7 +17,7 @@ afterEach(() => {
 });
 
 describe("HomeSetupGuide", () => {
-  it("lists each step with where it is done, and marks the ones that are", async () => {
+  it("links to each step still to do, and leaves out the ones that are done", async () => {
     install([
       { id: "phone", done: false },
       { id: "reaching", done: true },
@@ -27,20 +27,15 @@ describe("HomeSetupGuide", () => {
     render(<HomeSetupGuide />);
 
     const note = await screen.findByRole("complementary", { name: "More you can set up" });
-    expect(note).toHaveTextContent("1 of 4 done.");
-    expect(screen.getByRole("link", { name: "Set up sync" })).toHaveAttribute(
-      "href",
-      "#/settings/sync",
-    );
-    expect(screen.getByRole("heading", { name: "Who you need to reach, done" })).toBeVisible();
-    // A done step drops its explanation; what is left keeps one.
-    expect(note).not.toHaveTextContent("Home marks when a clinic");
-    expect(note).toHaveTextContent("The Android app has the same two sleep buttons");
-    expect(screen.getByRole("link", { name: "Change" })).toHaveAttribute(
-      "href",
-      "#/settings/reaching",
-    );
-    expect(screen.getByRole("link", { name: "Start at sign-in" })).toBeInTheDocument();
+    expect(
+      within(note)
+        .getAllByRole("link")
+        .map((link) => [link.textContent, link.getAttribute("href")]),
+    ).toEqual([
+      ["Nights from your phone", "#/settings/sync"],
+      ["Your calendar", "#/data-sources"],
+      ["Start with Windows", "#/settings/computer"],
+    ]);
   });
 
   it("goes by itself once every step is done", async () => {

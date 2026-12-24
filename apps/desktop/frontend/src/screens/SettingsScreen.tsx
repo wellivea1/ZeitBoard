@@ -12,13 +12,6 @@ import {
   type ServerCertificate,
 } from "../data/backendSync";
 import { loadLocalAgentStatus, type LocalAgentStatus } from "../data/localAgent";
-import {
-  deleteConfirmationToken,
-  saveSleepDataExport,
-  type SleepDataExportSummary,
-} from "../data/sleepDataControl";
-import { notifySleepDataChanged } from "../data/sleepDataEvents";
-import { deleteAllSleepData } from "../data/sleepEntries";
 import { AppearanceSettings } from "./settings/AppearanceSettings";
 import { HiddenNotesSettings } from "./settings/HiddenNotesSettings";
 import { ActivityCollectionSettings } from "./settings/ActivityCollectionSettings";
@@ -28,6 +21,7 @@ import { BackendSyncSettings } from "./settings/BackendSyncSettings";
 import { LocalAgentSettings } from "./settings/LocalAgentSettings";
 import { ReachingHoursSettings } from "./settings/ReachingHoursSettings";
 import { ClockSettings } from "./settings/ClockSettings";
+import { SettingsGroup } from "./settings/SettingRow";
 import { SleepDataSettings } from "./settings/SleepDataSettings";
 import { createCoalescedRefresh, type CoalescedRefresh } from "../utils/coalescedRefresh";
 import type { SettingsTab } from "../types";
@@ -74,13 +68,9 @@ export function SettingsScreen({
   tab = "display",
   onSelect = () => {},
 }: { tab?: SettingsTab; onSelect?: (tab: SettingsTab) => void } = {}) {
-  const [exportedSleepData, setExportedSleepData] = useState<SleepDataExportSummary | null>(null);
-  const [dataControlStatus, setDataControlStatus] = useState("");
-  const [dataControlError, setDataControlError] = useState("");
-  const [deleteAllConfirmation, setDeleteAllConfirmation] = useState("");
-  const [dataControlBusy, setDataControlBusy] = useState(false);
   const [backendSyncStatus, setBackendSyncStatus] =
     useState<BackendSyncStatus>(initialBackendSyncStatus);
+  const [backendSyncRead, setBackendSyncRead] = useState(false);
   // Unset until the status says what is kept; null once the owner removes it.
   const [serverCertificate, setServerCertificate] = useState<
     ServerCertificate | null | undefined
@@ -133,6 +123,7 @@ export function SettingsScreen({
     const refresh = createCoalescedRefresh(
       loadBackendSyncStatus,
       (status) => {
+        setBackendSyncRead(true);
         setBackendSyncStatus(status);
         setBackendSyncForm((form) => ({
           ...form,
@@ -146,6 +137,7 @@ export function SettingsScreen({
         );
       },
       (error) => {
+        setBackendSyncRead(true);
         setBackendSyncError(
           error instanceof Error
             ? error.message
@@ -160,50 +152,6 @@ export function SettingsScreen({
       refresh.dispose();
     };
   }, []);
-
-  const handleExportSleepData = async () => {
-    setDataControlBusy(true);
-    setDataControlError("");
-    try {
-      const exported = await saveSleepDataExport();
-      setExportedSleepData(exported);
-      if (exported.canceled) {
-        setDataControlStatus("Nothing was exported.");
-        return;
-      }
-      setDataControlStatus(
-        exported.saved ? `Saved to ${exported.fileName}.` : "Your sleep data is ready below.",
-      );
-    } catch (error) {
-      setDataControlError(
-        error instanceof Error ? error.message : "Your sleep could not be exported. Try again.",
-      );
-    } finally {
-      setDataControlBusy(false);
-    }
-  };
-
-  const handleDeleteAllSleepData = async () => {
-    if (deleteAllConfirmation !== deleteConfirmationToken) {
-      setDataControlError("Type DELETE to confirm.");
-      return;
-    }
-    setDataControlBusy(true);
-    setDataControlError("");
-    try {
-      await deleteAllSleepData(deleteAllConfirmation);
-      notifySleepDataChanged();
-      setExportedSleepData(null);
-      setDeleteAllConfirmation("");
-      setDataControlStatus("All the sleep on this computer is deleted.");
-    } catch (error) {
-      setDataControlError(
-        error instanceof Error ? error.message : "Your sleep could not be deleted. Try again.",
-      );
-    } finally {
-      setDataControlBusy(false);
-    }
-  };
 
   const runBackendSyncAction = async (
     action: () => Promise<BackendSyncStatus>,
@@ -272,19 +220,25 @@ export function SettingsScreen({
 
   return (
     <>
-      <PageHeader title="Settings" />
+      <PageHeader
+        title="Settings"
+        tabs={
+          <ScreenTabs
+            name="settings"
+            label="Settings sections"
+            tabs={settingsTabs}
+            active={tab}
+            onSelect={onSelect}
+          />
+        }
+      />
       <section className="screen-tabbed" aria-label="Settings">
-        <ScreenTabs
-          name="settings"
-          label="Settings sections"
-          tabs={settingsTabs}
-          active={tab}
-          onSelect={onSelect}
-        />
         <ScreenTabPanel name="settings" id="display" active={tab}>
           <div className="settings-stack">
-            <AppearanceSettings />
-            <ClockSettings />
+            <SettingsGroup title="Look">
+              <AppearanceSettings />
+              <ClockSettings />
+            </SettingsGroup>
             <HiddenNotesSettings />
           </div>
         </ScreenTabPanel>
@@ -296,6 +250,9 @@ export function SettingsScreen({
         <ScreenTabPanel name="settings" id="sync" active={tab}>
           <div className="settings-stack">
             <BackendSyncSettings
+              // A new connection closes the form that made it.
+              key={`${backendSyncStatus.backendUrl} ${backendSyncStatus.deviceId}`}
+              read={backendSyncRead}
               status={backendSyncStatus}
               form={backendSyncForm}
               certificate={serverCertificate ?? undefined}
@@ -323,16 +280,7 @@ export function SettingsScreen({
         </ScreenTabPanel>
         <ScreenTabPanel name="settings" id="data" active={tab}>
           <div className="settings-stack">
-            <SleepDataSettings
-              exported={exportedSleepData}
-              confirmation={deleteAllConfirmation}
-              busy={dataControlBusy}
-              error={dataControlError}
-              message={dataControlStatus}
-              onConfirmationChange={setDeleteAllConfirmation}
-              onExport={() => void handleExportSleepData()}
-              onErase={() => void handleDeleteAllSleepData()}
-            />
+            <SleepDataSettings />
           </div>
         </ScreenTabPanel>
       </section>

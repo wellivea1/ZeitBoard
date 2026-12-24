@@ -18,18 +18,13 @@
  * copies would have drifted apart the first time one of them was adjusted.
  * Small capitals, the chosen one underlined, as the masthead marks its page. */
 .screen-tabs {
-  min-height: 44px;
   display: flex;
-  align-items: center;
-  gap: 26px;
-  border-bottom: 1px solid var(--divider);
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 26px;
 }
 
-.screen-tab-panel {
-  margin-top: 22px;
-}
-
-/* The tab bar's rule already opens the panel; a section's own rule under it
+/* The header's rule already opens the panel; a section's own rule under it
    would draw two lines a few pixels apart. */
 .screen-tab-panel > .panel:first-child {
   padding-top: 0;
@@ -125,10 +120,6 @@
 }
 
 @media (max-width: 700px) {
-  .screen-tabs {
-    overflow-x: auto;
-  }
-
   .rhythm-visual-surface .panel-heading {
     align-items: flex-start;
   }

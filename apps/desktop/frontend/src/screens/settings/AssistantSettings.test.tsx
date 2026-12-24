@@ -45,7 +45,8 @@ it("signs in through the browser, waits for it, and says once that the plan now 
   render(<AssistantSettings syncKey="true device" />);
 
   // What is sent is said before signing in, not behind a fold.
-  expect(await screen.findByText(/the facts it needs to plan: the time/)).toBeVisible();
+  expect(await screen.findByText(/what you write.*how long each task takes/)).toBeVisible();
+  expect(screen.getByText(/the names of your tasks, events or medications/)).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Continue with ChatGPT" }));
   expect(connect).toHaveBeenCalledOnce();
   expect(await screen.findByText(/Finish signing in to ChatGPT in your browser/)).toBeVisible();
@@ -60,8 +61,8 @@ it("signs in through the browser, waits for it, and says once that the plan now 
   expect(welcome).toHaveTextContent("count against your plan's limits");
   fireEvent.click(gotIt);
   expect(screen.queryByRole("dialog")).toBeNull();
-  // The button that began the sign-in is gone; the card takes the focus.
-  expect(screen.getByRole("heading", { name: "Your ChatGPT plan" })).toHaveFocus();
+  // The button that began the sign-in is gone; the row it became takes the focus.
+  expect(screen.getByText("Your ChatGPT plan")).toHaveFocus();
   expect(screen.getByRole("status")).toHaveTextContent(
     "The assistant is signed in to owner@example.com.",
   );
@@ -156,14 +157,16 @@ it("turns figures off for whoever wants words only", async () => {
     ListAssistantModels: async () => models,
   });
   const { unmount } = render(<AssistantSettings syncKey="true device" />);
-  const figures = await screen.findByRole("checkbox", { name: "Show figures with answers" });
+  const figures = await screen.findByRole("checkbox", {
+    name: /day strips, task lists and drawings/,
+  });
   expect(figures).toBeChecked();
   fireEvent.click(figures);
   expect(figuresWanted()).toBe(false);
   unmount();
   render(<AssistantSettings syncKey="true device" />);
   expect(
-    await screen.findByRole("checkbox", { name: "Show figures with answers" }),
+    await screen.findByRole("checkbox", { name: /day strips, task lists and drawings/ }),
   ).not.toBeChecked();
 });
 

@@ -5,11 +5,13 @@ import {
   saveClaudeSkill,
   type SavedPackage,
 } from "../../data/claudePackages";
+import { SettingRow } from "./SettingRow";
 
-// Two files that add ZeitBoard to Claude (ADR-0061). Where the data goes once
-// they are used is said here, before either is saved.
+// Two files that add ZeitBoard to Claude (ADR-0061): the extension connects the
+// two, and the skill tells Claude how to use it. Where the data goes once they
+// are used is said here, before either is saved.
 
-export function ClaudePackagesCard() {
+export function ClaudePackagesRow() {
   const available = canSaveClaudePackages();
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
@@ -30,33 +32,28 @@ export function ClaudePackagesCard() {
   };
 
   return (
-    <section className="data-control-card" aria-labelledby="claude-packages-title">
-      <div>
-        <h3 id="claude-packages-title">Use ZeitBoard with Claude</h3>
-        <p>
-          Two files add ZeitBoard to Claude Desktop: an extension that connects the two on this
-          computer, and a skill that tells Claude how to use it. Neither holds your records or a
-          password.
-        </p>
-      </div>
-      <p className="settings-copy">
-        Once they are added, what Claude reads from ZeitBoard goes to Anthropic&apos;s cloud, under
-        your Anthropic account. It never includes what is listed above.
-      </p>
-      <div className="claude-package-actions">
+    <>
+      <SettingRow
+        title="Claude Desktop"
+        about={
+          available
+            ? "What Claude reads from ZeitBoard goes to Anthropic, under your Anthropic account"
+            : "Its files are saved from the ZeitBoard app, not from a preview"
+        }
+      >
         <button
           type="button"
-          className="button secondary"
+          className="button secondary compact"
           disabled={!available || busy}
           onClick={() =>
             void run(saveClaudeExtension, "Open it to add ZeitBoard to Claude Desktop.")
           }
         >
-          Save the Claude Desktop extension
+          Save the extension
         </button>
         <button
           type="button"
-          className="button secondary"
+          className="button secondary compact"
           disabled={!available || busy}
           onClick={() =>
             void run(
@@ -67,8 +64,7 @@ export function ClaudePackagesCard() {
         >
           Save the skill
         </button>
-      </div>
-      {!available && <p>Saving them needs the ZeitBoard app.</p>}
+      </SettingRow>
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -79,6 +75,6 @@ export function ClaudePackagesCard() {
           {status}
         </p>
       )}
-    </section>
+    </>
   );
 }

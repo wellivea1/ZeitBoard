@@ -1,15 +1,13 @@
 .sharing-workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1.65fr) minmax(260px, 0.75fr);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .sharing-state {
   grid-column: 1 / -1;
   padding: var(--space-4) 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-6);
+  grid-template-columns: minmax(0, 1fr);
   border-bottom: 1px solid var(--divider);
 }
 
@@ -28,14 +26,11 @@
   color: var(--ink);
 }
 
-.sharing-state h2,
-.sharing-section-heading h2,
-.sharing-guardrails h2 {
+.sharing-state h2 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 24px;
-  font-weight: 400;
-  letter-spacing: -0.01em;
+  font-size: 21px;
+  font-weight: 500;
 }
 
 .sharing-state-copy p {
@@ -47,192 +42,21 @@
   line-height: 1.5;
 }
 
-.sharing-state-facts {
-  margin: 0;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(92px, auto));
-}
-
-.sharing-state-facts div {
-  padding: 0 var(--space-4);
-  border-left: 1px solid var(--divider);
-}
-
-.sharing-state-facts dt {
-  color: var(--muted);
-  font-size: var(--type-micro);
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-}
-
-.sharing-state-facts dd {
-  margin: var(--space-1) 0 0;
-  color: var(--ink);
-  font-family: var(--font-serif);
-  font-size: 20px;
-  font-variant-numeric: lining-nums tabular-nums;
-}
-
 .sharing-template-section {
-  min-width: 0;
-  padding: var(--space-5) var(--space-6) var(--space-5) 0;
-  border-right: 1px solid var(--divider);
-}
-
-.sharing-section-heading {
-  padding-bottom: var(--space-3);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(180px, 0.8fr);
-  align-items: end;
-  gap: var(--space-4);
-}
-
-.sharing-section-heading > p {
-  margin: 0;
-  color: var(--muted);
-  font-family: var(--font-serif);
-  font-size: 15px;
-  font-style: italic;
-  line-height: 1.45;
-  text-align: right;
-}
-
-.sharing-guardrails {
-  padding: var(--space-5) 0 var(--space-5) var(--space-6);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.sharing-guardrails summary {
-  cursor: pointer;
-}
-
-.sharing-guardrails summary h2 {
-  display: inline;
-  font-family: var(--font-serif);
-  font-size: 18px;
-  font-weight: 500;
-  letter-spacing: 0;
-  line-height: 1.4;
-}
-
-.sharing-guardrails details[open] summary {
-  margin-bottom: var(--space-3);
+  max-width: 680px;
+  padding: var(--space-2) 0 var(--space-5);
 }
 
 .sharing-state-copy .button {
   margin-top: var(--space-3);
 }
 
-.sharing-guardrails ol {
-  margin: 0;
-  padding: 0;
-  display: grid;
-  list-style: none;
-  counter-reset: guardrail;
-}
-
-.sharing-guardrails li {
-  min-height: 48px;
-  padding: var(--space-3) 0;
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
-  align-items: start;
-  gap: var(--space-2);
-  color: var(--muted);
-  border-top: 1px solid var(--divider);
-  counter-increment: guardrail;
-  font-family: var(--font-serif);
-  font-size: 15.5px;
-  line-height: 1.45;
-}
-
-.sharing-guardrails li::before {
-  content: counter(guardrail, decimal-leading-zero);
-  color: var(--accent);
-  font-family: var(--font-serif);
-  font-size: 15px;
-  font-style: italic;
-}
-
-.sharing-private-boundary {
-  display: grid;
-  gap: var(--space-1);
-  color: var(--muted);
-  font-family: var(--font-serif);
-  font-size: 15px;
-  line-height: 1.5;
-}
-
-.sharing-private-boundary strong {
-  color: var(--ink);
-  font-family: var(--font-sans);
-  font-size: var(--type-micro);
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-@media (max-width: 1100px) {
-  .sharing-workspace {
-    grid-template-columns: 1fr;
-  }
-
-  .sharing-template-section {
-    padding-right: 0;
-    border-right: 0;
-  }
-
-  .sharing-guardrails {
-    padding-left: 0;
-    border-top: 1px solid var(--divider);
-  }
-}
-
 @media (max-width: 720px) {
-  .sharing-state,
-  .sharing-section-heading {
+  .sharing-state {
     grid-template-columns: 1fr;
     align-items: start;
     gap: var(--space-3);
   }
-
-  .sharing-state-facts {
-    width: 100%;
-    grid-template-columns: 1fr;
-  }
-
-  .sharing-state-facts div {
-    min-height: 46px;
-    padding: var(--space-2) 0;
-    display: grid;
-    grid-template-columns: 94px minmax(0, 1fr);
-    align-items: baseline;
-    border-top: 1px solid var(--divider);
-    border-left: 0;
-  }
-
-  .sharing-state-facts dd {
-    margin: 0;
-  }
-
-  .sharing-section-heading > p {
-    text-align: left;
-  }
-}
-
-/* Real share links (roadmap slice 12a). The screen used to be a static
-   capability preview; these carry the list, the create form, and the one
-   showing of a new link's address. */
-
-.sharing-empty {
-  margin: var(--space-4) 0 0;
-  color: var(--muted);
-  font-family: var(--font-serif);
-  font-size: 16px;
-  font-style: italic;
 }
 
 .sharing-link-list {
@@ -307,11 +131,15 @@
 }
 
 .sharing-create {
-  margin-top: var(--space-5);
-  padding-top: var(--space-4);
+  margin-top: var(--space-4);
   display: grid;
   gap: var(--space-3);
-  border-top: 1px solid var(--ink);
+}
+
+.sharing-never {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--type-label);
 }
 
 .sharing-create h3,
@@ -467,14 +295,6 @@
 
 .status-choices .section-title {
   margin: 0;
-}
-
-.status-choices-lead {
-  margin: 0;
-  max-width: 60ch;
-  font-family: var(--font-serif);
-  font-size: 15px;
-  line-height: 1.45;
 }
 
 .status-choice,

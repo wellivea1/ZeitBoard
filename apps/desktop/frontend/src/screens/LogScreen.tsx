@@ -26,10 +26,19 @@ export function LogScreen({ tab, onSelect }: { tab: LogTab; onSelect: (tab: LogT
 
   return (
     <>
-      <PageHeader title="Log" />
+      <PageHeader
+        title="Log"
+        tabs={
+          <ScreenTabs
+            name="log"
+            label="Log views"
+            tabs={logTabs}
+            active={tab}
+            onSelect={onSelect}
+          />
+        }
+      />
       <section className="screen-tabbed" aria-label="Log">
-        <ScreenTabs name="log" label="Log views" tabs={logTabs} active={tab} onSelect={onSelect} />
-
         <ScreenTabPanel name="log" id="sleep" active={tab}>
           <SleepLogPanel />
         </ScreenTabPanel>

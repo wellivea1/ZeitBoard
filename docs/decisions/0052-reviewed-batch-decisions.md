@@ -5,6 +5,9 @@
 - Implements C2's "batch review preserves each proposal's evidence and authority".
 - Builds on [ADR-0046](0046-unified-review-queue-and-exact-request-times.md) (the review
   queue) and the planner's reservations (completion plan, C2, 2026-09-24).
+- Amended by [ADR-0085](0085-screens-say-only-what-is-needed.md) and
+  [ADR-0086](0086-one-row-for-one-thing.md): the step is called "Decide together", and the reasons are in
+  the Week board's inspector.
 
 ## Context
 

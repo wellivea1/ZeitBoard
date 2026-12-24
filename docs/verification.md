@@ -4508,3 +4508,42 @@ rhythm. The backtest is compared, forecast by forecast, with an estimate asked f
 
 **Not known.** This is one person's history. Whether other rhythms are forecast as well waits for other
 people's nights.
+
+## Fewer words, one menu, and one look for fields, 2026-12-23
+
+The decision is [ADR-0085](decisions/0085-screens-say-only-what-is-needed.md). Every sentence the window
+can show was listed from its source, about 700, with the phone's, and each was read against the rule.
+
+- **Looked at in the running window**, on a made-up profile connected to a throwaway server and a stand-in
+  for ChatGPT: each screen before and after, light and dark, and the panel empty, with its menu open, with
+  its test results, and with day strips, tasks, a drawing and a suggested time in it.
+- **Tests that held an old sentence** were changed one at a time. Those that held what is said before a
+  choice still do, in fewer words.
+- **A fault found on the way.** Once a server was connected, Rhythm lost its now line and said that every
+  disruption was outside the days shown: the server leaves time zones out of the chart it sends, and the
+  window places both by them. The desktop now fills them in from its own nights
+  (`TestAChartFromTheServerIsInItsNightsTimeZones`).
+- **Not checked:** the phone's screens were compiled and tested, and not looked at on a phone.
+
+## Rows, one meaning for a colour, and settings at once, 2026-12-23
+
+The decision is [ADR-0086](decisions/0086-one-row-for-one-thing.md). Its sketches were drawn from the screens
+as they were and chosen by the owner.
+
+- **Looked at in the running window**, on a made-up profile connected to a throwaway server: every page with
+  what its rows open, light and dark; the Week board and the log in all five themes; and three pages at 900
+  pixels wide. Requests of every kind were drawn from made-up answers, since the profile has few of them.
+- **Looked at on an emulator**: the phone's Now and Log screens with a server's nights, light and dark, and at
+  twice the text size, where the bars go under the hours.
+- **Contrast** is held for the two sleep blues and the appointment's fill and edge in all five themes
+  (`contrast.test.ts`).
+- **Tests that held the old layout** were changed one at a time. Each still holds what it was for: what is said
+  before a choice, the typed word before a deletion, and a state that cannot be read never shown as off.
+- **A status can be taken off share links at once.** The tick for that, and how long a status lasts, were for
+  the next one, as both apps said. Each now changes the status that stands
+  (`TestSharingAStandingStatusStopsAtOnceAndKeepsItsEnd`, `BackendSyncRepositoryTest`).
+- **Faults found on the way**, each with a test that fails without its fix:
+  - a night that had changed before its correction was saved could not be corrected for up to a minute, because
+    the log still held the old one (`SleepLogPanel.test.tsx`);
+  - why a setting could not be changed was wiped by the next reading of it (`useSystemStatus.test.tsx`).
+- **Not checked:** a real phone, a real ChatGPT sign-in, and a screen reader.

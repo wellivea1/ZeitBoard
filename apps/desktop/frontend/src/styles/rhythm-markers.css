@@ -2,199 +2,65 @@
   min-width: 0;
 }
 
-.rhythm-marker-heading {
-  padding-bottom: 10px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: var(--space-5);
-  border-bottom: 1px solid var(--ink);
-}
-
-.rhythm-marker-heading h2 {
-  margin: 0 0 var(--space-2);
-  font-family: var(--font-sans);
-  font-size: 12.5px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.rhythm-marker-heading p:last-child {
-  max-width: 70ch;
-  margin: 0;
-  color: var(--muted);
-  font-family: var(--font-serif);
-  font-size: 15.5px;
-  line-height: 1.5;
-}
-
-.rhythm-marker-export {
-  display: grid;
-  justify-items: end;
-  align-content: start;
-  gap: var(--space-1);
-}
-
-.rhythm-marker-export small {
-  color: var(--muted);
-  font-size: var(--type-label);
-}
-
-/* The recorded markers first; adding one folds out beneath them. */
-.rhythm-marker-layout {
-  display: grid;
-  gap: var(--space-5);
-}
-
+/* Something is noted first; what was noted is listed under it. */
 .rhythm-marker-add {
-  border-top: 1px solid var(--divider);
+  margin-bottom: 14px;
 }
 
-.rhythm-marker-add > summary {
-  padding: var(--space-3) 0;
-  cursor: pointer;
-  font-weight: 600;
-}
-
-.rhythm-marker-add[open] > summary {
-  border-bottom: 1px solid var(--divider);
-}
-
-.rhythm-marker-add .rhythm-marker-entry {
-  max-width: 560px;
-  padding: var(--space-3) 0 var(--space-4);
-  border: 0;
-}
-
-.rhythm-marker-entry {
-  padding: var(--space-4) 0;
-  display: grid;
-  gap: var(--space-3);
-  border-block: 1px solid var(--divider);
-}
-
-.rhythm-marker-entry label > span,
-.rhythm-marker-entry label > small {
-  color: var(--muted);
-  font-size: var(--type-label);
-}
-
-.rhythm-marker-entry label {
-  display: grid;
-  gap: var(--space-1);
-  font-weight: 700;
-}
-
-.rhythm-marker-entry input,
-.rhythm-marker-entry select,
-.rhythm-marker-entry textarea {
-  width: 100%;
-  min-height: 40px;
-  padding: var(--space-2) var(--space-3);
-  color: var(--ink);
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  font-size: var(--type-body);
-}
-
-.rhythm-marker-entry textarea {
-  min-height: 72px;
-  resize: vertical;
-}
-
-.rhythm-marker-entry .button {
-  justify-self: start;
-}
-
-.rhythm-marker-ledger {
-  min-width: 0;
-}
-
-.rhythm-marker-row {
-  display: grid;
-  grid-template-columns: minmax(170px, 1fr) minmax(190px, 1.2fr) minmax(120px, 1fr) 58px;
-  gap: var(--space-3);
-}
-
-.rhythm-marker-row {
-  position: relative;
-  min-height: 72px;
-  padding: var(--space-3) 0;
-  align-items: center;
-  border-bottom: 1px solid var(--divider);
-}
-
-.rhythm-marker-kind {
-  min-width: 0;
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr);
-  gap: var(--space-2);
-  align-items: center;
-}
-
-.rhythm-marker-kind span:last-child,
-.rhythm-marker-range {
-  min-width: 0;
-  display: grid;
-  gap: 2px;
-}
-
-.rhythm-marker-kind strong,
-.rhythm-marker-range time {
-  overflow-wrap: anywhere;
-  font-family: var(--font-serif);
-  font-size: 17px;
-  font-weight: 500;
-}
-
-.rhythm-marker-kind small,
-.rhythm-marker-range small {
-  color: var(--subtle);
-  font-size: var(--type-label);
-}
-
-.rhythm-marker-row > p {
-  margin: 0;
-  overflow-wrap: anywhere;
-  color: var(--muted);
-  font-family: var(--font-serif);
-  font-size: 15px;
-  font-style: italic;
-  line-height: 1.45;
-}
-
-.rhythm-marker-erase-link {
-  min-height: 40px;
-  padding: 0;
-  color: var(--danger-text);
-  background: transparent;
-  border: 0;
-  cursor: pointer;
-  font-size: var(--type-label);
-  font-weight: 800;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.rhythm-marker-empty {
-  min-height: 96px;
-  display: grid;
-  place-content: center start;
-  gap: var(--space-1);
-  color: var(--muted);
-  border-bottom: 1px solid var(--divider);
-  font-family: var(--font-serif);
-  font-size: 15.5px;
-}
-
-.rhythm-marker-empty strong {
-  color: var(--ink);
+.rhythm-marker-workspace > .form-error {
+  margin: 0 0 14px;
 }
 
 .rhythm-marker-workspace > .form-error:empty {
   display: none;
+}
+
+.sleep-entry-fields > .rhythm-marker-note {
+  flex-grow: 3;
+}
+
+.rhythm-marker-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rhythm-marker-list li {
+  padding: 3px 0 4px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.2fr) auto;
+  gap: 0 14px;
+  align-items: baseline;
+  border-bottom: 1px solid var(--divider);
+  color: var(--muted);
+  font-family: var(--font-serif);
+  font-size: 15.5px;
+  font-variant-numeric: lining-nums tabular-nums;
+  line-height: 1.35;
+}
+
+.rhythm-marker-list strong {
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 500;
+}
+
+.rhythm-marker-list strong .rhythm-marker-glyph {
+  margin-right: 8px;
+  vertical-align: -2px;
+}
+
+.rhythm-marker-list strong + span {
+  color: var(--ink);
+}
+
+.rhythm-marker-list em {
+  overflow-wrap: anywhere;
+}
+
+.rhythm-marker-list .confirm-delete {
+  grid-column: 1 / -1;
+  margin: 6px 0 12px;
 }
 
 .rhythm-marker-glyph {
@@ -282,24 +148,15 @@
 }
 
 @media (max-width: 760px) {
-  .rhythm-marker-heading {
-    grid-template-columns: 1fr;
-  }
-
-  .rhythm-marker-export {
-    justify-items: start;
-  }
-
-  .rhythm-marker-erase-link {
-    justify-self: start;
-  }
-
-  .rhythm-marker-row {
+  .rhythm-marker-list li {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
-  .rhythm-marker-range,
-  .rhythm-marker-row > p {
-    grid-column: 1 / -1;
+  .rhythm-marker-list li > :not(.row-words, .confirm-delete) {
+    grid-column: 1;
+  }
+
+  .rhythm-marker-list .row-words {
+    grid-area: 1 / 2 / span 3;
   }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   assistantConnectionChangedEvent,
@@ -17,10 +17,11 @@ import {
 import { AssistantAdvice } from "../../components/AssistantAdvice";
 import { levelName, reasoningOptions } from "../../data/assistantReasoning";
 import { useLoaded } from "../../state/useLoaded";
+import { SettingRow, SettingsGroup, SettingSwitch } from "./SettingRow";
 
 // The assistant on the owner's ChatGPT plan (ADR-0066), in Settings › Sync
 // because the assistant runs on the server. Signing in opens ChatGPT in the
-// browser; this card only ever learns where the sign-in stands.
+// browser; these rows only ever learn where the sign-in stands.
 
 const unreadable: AssistantConnection = {
   reachable: false,
@@ -58,8 +59,8 @@ function PlanWelcome({ onClose }: { onClose: () => void }) {
     const active = document.activeElement;
     const previous = active instanceof HTMLElement && active !== document.body ? active : null;
     button.current?.focus();
-    // The button that began the sign-in is gone by now; the card it became
-    // takes the focus instead.
+    // The button that began the sign-in is gone by now; the row it became takes
+    // the focus instead.
     return () =>
       (previous?.isConnected
         ? previous
@@ -84,8 +85,8 @@ function PlanWelcome({ onClose }: { onClose: () => void }) {
       >
         <h2 id="plan-welcome-title">You're using your ChatGPT plan.</h2>
         <p id="plan-welcome-body">
-          The assistant's messages now count against your plan's limits. ZeitBoard sends it what you
-          write and the facts it needs to plan, never your notes or records.
+          The assistant's messages count against your plan's limits, which you can manage in
+          ChatGPT's settings.
         </p>
         <button ref={button} className="button primary" type="button" onClick={onClose}>
           Got it
@@ -99,16 +100,127 @@ function PlanWelcome({ onClose }: { onClose: () => void }) {
 /** What reaches OpenAI, said before the owner signs in. */
 function WhatIsSent() {
   return (
-    <p className="assistant-plan-disclosure">
-      OpenAI is sent what you write to the assistant and the facts it needs to plan: the time, when
-      you are likely to be awake or asleep, when you are busy, and how long each task takes. It is
-      never sent the names of your tasks, events or medications, your notes or your sleep records.
-      The last few messages go along with a new one, for an hour. When ZeitBoard recognises a
-      question about medication or a disruption, this computer answers it or your server refuses it,
-      and OpenAI is not sent it. What is sent falls under your ChatGPT account and its terms.
-      OpenAI's sign-in documentation does not say how long it keeps such requests; ZeitBoard asks it
-      to keep none.
-    </p>
+    <dl className="setting-more setting-disclosure">
+      <dt>OpenAI is sent</dt>
+      <dd>
+        what you write, your last few messages, when you are likely to be awake or asleep, when you
+        are busy, and how long each task takes. ZeitBoard asks it to keep none of this; OpenAI does
+        not say whether it does.
+      </dd>
+      <dt>It is never sent</dt>
+      <dd>
+        the names of your tasks, events or medications, your notes, your sleep records, or a
+        question ZeitBoard recognises as medical.
+      </dd>
+    </dl>
+  );
+}
+
+function PlanRow({ about, children }: { about: string; children?: ReactNode }) {
+  return (
+    <SettingRow
+      title={
+        <span id="assistant-plan-card-title" tabIndex={-1}>
+          Your ChatGPT plan
+        </span>
+      }
+      about={about}
+    >
+      {children}
+    </SettingRow>
+  );
+}
+
+/** Where the sign-in stands, and what can be done about it. */
+function Plan({
+  connection,
+  waiting,
+  busy,
+  onConnect,
+  onDisconnect,
+  onOpen,
+}: {
+  connection: AssistantConnection | null | undefined;
+  /** The browser has the sign-in page open. */
+  waiting: boolean;
+  busy: boolean;
+  onConnect: () => void;
+  onDisconnect: () => void;
+  onOpen: (page: "usage" | "help") => void;
+}) {
+  if (connection === undefined) return <PlanRow about="Checking…" />;
+  if (connection === null) {
+    return <PlanRow about="Signing in works in the ZeitBoard app, not in a preview" />;
+  }
+  if (!connection.reachable) {
+    return <PlanRow about={connection.message ?? "The server could not be reached just now"} />;
+  }
+  if (!connection.offered) {
+    // Said by the desktop for a server too old to offer a sign-in; otherwise
+    // the server's configuration does not name ChatGPT (ADR-0066).
+    return (
+      <PlanRow
+        about={
+          connection.message ??
+          "Your server does not offer signing in to ChatGPT. To offer it, set the assistant's provider to chatgpt in the server's configuration."
+        }
+      />
+    );
+  }
+  const leave = (
+    <button type="button" data-quiet disabled={busy || waiting} onClick={onDisconnect}>
+      Disconnect
+    </button>
+  );
+  if (connection.state === "connected") {
+    return (
+      <PlanRow about={`Signed in as ${connection.email ?? "your ChatGPT account"}`}>
+        <button className="button secondary compact" type="button" onClick={() => onOpen("usage")}>
+          Manage usage
+        </button>
+        <span className="row-words">{leave}</span>
+      </PlanRow>
+    );
+  }
+  const ended = connection.state === "sign_in_ended";
+  return (
+    <>
+      <PlanRow
+        about={
+          ended
+            ? `The sign-in to ${connection.email ?? "ChatGPT"} has ended. Sign in again to keep using the assistant.`
+            : "Use your ChatGPT Plus or Pro plan for the assistant, with no API key."
+        }
+      >
+        <span className="row-words">
+          {ended && !waiting && leave}
+          <button type="button" data-quiet onClick={() => onOpen("help")}>
+            Learn more
+          </button>
+        </span>
+      </PlanRow>
+      {connection.problem === "plan_not_shared" && (
+        <p className="form-error">
+          ChatGPT did not share your plan with ZeitBoard. When ChatGPT asks, allow ZeitBoard to use
+          it.
+        </p>
+      )}
+      <WhatIsSent />
+      {waiting ? (
+        <div className="setting-submit" role="status">
+          <span>Finish signing in to ChatGPT in your browser. ZeitBoard waits ten minutes.</span>
+          <button className="button ghost" type="button" onClick={() => void cancelChatGPTSignIn()}>
+            Cancel
+          </button>
+        </div>
+      ) : (
+        <div className="setting-submit">
+          <button className="button primary" type="button" disabled={busy} onClick={onConnect}>
+            {ended ? "Sign in again" : "Continue with ChatGPT"}
+          </button>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -126,13 +238,16 @@ function ModelChoice({
   onChoose: (slug: string) => void;
   onReason: (level: string) => void;
 }) {
-  if (models === undefined) return <p>Reading your plan's models…</p>;
-  if (models === null) {
+  if (!models) {
     return (
-      <p>
-        {connection.model ? `The assistant asks ${connection.model}. ` : ""}Your plan's models could
-        not be read just now.
-      </p>
+      <SettingRow
+        title="Model"
+        about={
+          models === undefined
+            ? "Reading your plan's models…"
+            : `${connection.model ? `${connection.model}. ` : ""}Your plan's models could not be read just now.`
+        }
+      />
     );
   }
   // A model the server's configuration chose may not be listed by name.
@@ -143,48 +258,48 @@ function ModelChoice({
   const levels = options.find((model) => model.slug === connection.model)?.reasoning ?? [];
   const level = connection.reasoning ?? "";
   return (
-    <div className="assistant-plan-choices">
-      <label htmlFor="assistant-plan-model">
-        Model
-        <select
-          id="assistant-plan-model"
-          value={connection.model ?? ""}
-          disabled={busy}
-          onChange={(event) => onChoose(event.target.value)}
-        >
-          {!connection.model && <option value="">Choose a model</option>}
-          {options.map((model) => (
-            <option key={model.slug} value={model.slug}>
-              {model.displayName}
-            </option>
-          ))}
-        </select>
-      </label>
+    <>
+      <SettingRow
+        title="Model"
+        field={(props) => (
+          <>
+            <AssistantAdvice model={connection.model} reasoning={connection.reasoning} />
+            <select
+              {...props}
+              value={connection.model ?? ""}
+              disabled={busy}
+              onChange={(event) => onChoose(event.target.value)}
+            >
+              {!connection.model && <option value="">Choose a model</option>}
+              {options.map((model) => (
+                <option key={model.slug} value={model.slug}>
+                  {model.displayName}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
+      />
       {levels.length > 0 && (
-        <label htmlFor="assistant-plan-reasoning">
-          Reasoning
-          <select
-            id="assistant-plan-reasoning"
-            value={level}
-            disabled={busy}
-            aria-describedby="assistant-plan-reasoning-hint"
-            onChange={(event) => onReason(event.target.value)}
-          >
-            {reasoningOptions(levels, level).map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <SettingRow
+          title="Reasoning"
+          field={(props) => (
+            <select
+              {...props}
+              value={level}
+              disabled={busy}
+              onChange={(event) => onReason(event.target.value)}
+            >
+              {reasoningOptions(levels, level).map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          )}
+        />
       )}
-      {levels.length > 0 && (
-        <p id="assistant-plan-reasoning-hint">
-          How hard it thinks before it answers. Higher levels take longer and use more of your plan.
-          Automatic is Low, which did as well as any when ZeitBoard was tested.
-        </p>
-      )}
-    </div>
+    </>
   );
 }
 
@@ -192,24 +307,14 @@ function ModelChoice({
 function FiguresChoice() {
   const [wanted, setWanted] = useState(figuresWanted);
   return (
-    <section className="data-control-card assistant-plan-card">
-      <label className="startup-toggle">
-        <input
-          type="checkbox"
-          checked={wanted}
-          aria-describedby="assistant-figures-hint"
-          onChange={(event) => {
-            setWanted(event.target.checked);
-            wantFigures(event.target.checked);
-          }}
-        />
-        <span>Show figures with answers</span>
-      </label>
-      <p id="assistant-figures-hint">
-        Your days as strips, tasks you can accept on the spot, and small drawings, where they say
-        something sooner than words. Without them the assistant answers in words only.
-      </p>
-    </section>
+    <SettingSwitch
+      title="Answer with day strips, task lists and drawings too"
+      checked={wanted}
+      onChange={(on) => {
+        setWanted(on);
+        wantFigures(on);
+      }}
+    />
   );
 }
 
@@ -219,7 +324,7 @@ export function AssistantSettings({ syncKey }: { syncKey: string }) {
     set,
     reload,
   } = useLoaded<AssistantConnection | null>(() => loadAssistantConnection(), {
-    // This card keeps what each change of its own returns. The event also
+    // These rows keep what each change of their own returns. The event also
     // comes from the rail, when an answer says that the sign-in has ended.
     events: [assistantConnectionChangedEvent],
     key: syncKey,
@@ -314,7 +419,7 @@ export function AssistantSettings({ syncKey }: { syncKey: string }) {
       (result) =>
         result.revoked === false
           ? "Disconnected. ChatGPT did not confirm it withdrew ZeitBoard's access, so remove ZeitBoard in ChatGPT's settings too."
-          : "Disconnected. ZeitBoard holds no access to your ChatGPT account.",
+          : "Disconnected.",
       "Disconnecting did not finish.",
     );
 
@@ -323,60 +428,17 @@ export function AssistantSettings({ syncKey }: { syncKey: string }) {
       setError(failure(reason, "The page could not be opened.")),
     );
 
-  const signInButton = (label: string) =>
-    waiting ? (
-      <div className="assistant-plan-waiting" role="status">
-        <span>Finish signing in to ChatGPT in your browser. ZeitBoard waits ten minutes.</span>
-        <button
-          className="button ghost compact"
-          type="button"
-          onClick={() => void cancelChatGPTSignIn()}
-        >
-          Cancel
-        </button>
-      </div>
-    ) : (
-      <button className="button primary" type="button" disabled={busy} onClick={connect}>
-        {label}
-      </button>
-    );
-
-  let body;
-  if (connection === undefined) {
-    body = <p className="settings-copy">Checking…</p>;
-  } else if (connection === null) {
-    body = (
-      <p className="settings-copy">
-        Signing in to ChatGPT works in the ZeitBoard app, not in a preview.
-      </p>
-    );
-  } else if (!connection.reachable) {
-    body = <p className="settings-copy">{connection.message}</p>;
-  } else if (!connection.offered) {
-    // Said by the desktop for a server too old to offer a sign-in; otherwise
-    // the server's configuration does not name ChatGPT (ADR-0066).
-    body = (
-      <p className="settings-copy">
-        {connection.message ??
-          "Your server does not offer signing in to ChatGPT. To offer it, set the assistant's provider to chatgpt in the server's configuration."}
-      </p>
-    );
-  } else if (connection.state === "connected") {
-    body = (
-      <section
-        className="data-control-card assistant-plan-card"
-        aria-labelledby="assistant-plan-card-title"
-      >
-        <div>
-          <h3 id="assistant-plan-card-title" tabIndex={-1}>
-            Your ChatGPT plan
-          </h3>
-          <AssistantAdvice model={connection.model} reasoning={connection.reasoning} />
-          <p>
-            Signed in as {connection.email ?? "your ChatGPT account"}. The assistant uses your
-            plan's limits; ZeitBoard charges nothing.
-          </p>
-        </div>
+  return (
+    <SettingsGroup title="Assistant">
+      <Plan
+        connection={connection}
+        waiting={waiting}
+        busy={busy}
+        onConnect={connect}
+        onDisconnect={disconnect}
+        onOpen={open}
+      />
+      {connected && (
         <ModelChoice
           connection={connection}
           models={models.data}
@@ -384,67 +446,7 @@ export function AssistantSettings({ syncKey }: { syncKey: string }) {
           onChoose={choose}
           onReason={reason}
         />
-        <div className="assistant-plan-actions">
-          <button className="button secondary" type="button" onClick={() => open("usage")}>
-            Manage usage
-          </button>
-          <button className="button ghost" type="button" disabled={locked} onClick={disconnect}>
-            Disconnect
-          </button>
-        </div>
-      </section>
-    );
-  } else {
-    const ended = connection.state === "sign_in_ended";
-    body = (
-      <section
-        className="data-control-card assistant-plan-card"
-        aria-labelledby="assistant-plan-card-title"
-      >
-        <div>
-          <h3 id="assistant-plan-card-title" tabIndex={-1}>
-            Your ChatGPT plan
-          </h3>
-          <p>
-            {ended
-              ? `The sign-in to ${connection.email ?? "ChatGPT"} has ended. Sign in again to keep using the assistant.`
-              : "Use your ChatGPT Plus or Pro plan for the assistant, with no API key."}
-          </p>
-          {connection.problem === "plan_not_shared" && (
-            <p className="assistant-plan-problem">
-              ChatGPT did not share your plan with ZeitBoard. When ChatGPT asks, allow ZeitBoard to
-              use it.
-            </p>
-          )}
-        </div>
-        <WhatIsSent />
-        <div className="assistant-plan-actions">
-          {signInButton(ended ? "Sign in again" : "Continue with ChatGPT")}
-          {ended && !waiting && (
-            <button className="button ghost" type="button" disabled={locked} onClick={disconnect}>
-              Disconnect
-            </button>
-          )}
-          <button className="button ghost compact" type="button" onClick={() => open("help")}>
-            Learn more
-          </button>
-        </div>
-      </section>
-    );
-  }
-
-  return (
-    <section
-      className="settings-section assistant-plan-panel"
-      aria-labelledby="assistant-plan-title"
-    >
-      <div className="data-control-intro">
-        <h2 id="assistant-plan-title">Assistant</h2>
-        <p className="settings-copy">
-          The assistant runs on your server. It can use your ChatGPT plan instead of an API key.
-        </p>
-      </div>
-      {body}
+      )}
       {connection?.reachable && <FiguresChoice />}
       {error && (
         <p className="form-error" role="alert">
@@ -463,6 +465,6 @@ export function AssistantSettings({ syncKey }: { syncKey: string }) {
           }}
         />
       )}
-    </section>
+    </SettingsGroup>
   );
 }

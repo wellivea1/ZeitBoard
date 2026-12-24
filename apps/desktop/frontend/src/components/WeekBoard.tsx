@@ -16,7 +16,7 @@ import {
 // The calendar-native view of Plan (ui-refactor-plan.md §14): days as columns
 // on one vertical clock. Sleep is painted into the days — recorded behind the
 // past, the forecast from now on, the uncertain edges hatched — and plans sit
-// on top: events solid, accepted times framed, suggestions dashed with their
+// on top: events filled, accepted times framed, suggestions dashed with their
 // decision beside the title.
 
 type BoardStyle = CSSProperties & { "--hour"?: string; "--days"?: number };

@@ -159,25 +159,3 @@ func TestAnAnswerCanBeStopped(t *testing.T) {
 		t.Errorf("stopping reads as trouble with the server: %+v, %v", status, err)
 	}
 }
-
-// Under a suggested time in Plan an answer is one line of plain words.
-// "Call [task_b]" was read as "call Call the pharmacy".
-func TestATasksFirstWordIsNotSaidTwice(t *testing.T) {
-	names := map[string]string{"task_b": "Call the pharmacy", "task_c": "Groceries"}
-	for written, want := range map[string]string{
-		"You could call [task_b] first.":            "You could call the pharmacy first.",
-		"[task_b] fits, and so does [task_c].":      "Call the pharmacy fits, and so does Groceries.",
-		"Groceries [task_c]; make a call: [task_b]": "Groceries Groceries; make a call: Call the pharmacy",
-	} {
-		if got := withNamesIn(written, names); got != want {
-			t.Errorf("%q reads %q, want %q", written, got, want)
-		}
-	}
-}
-
-func TestAnAnswerReadsAsOneLineInPlan(t *testing.T) {
-	got := plainAnswer("How about **[task_a]** first? [show 1]\n\n### Why\n- It fits before [event_002]\n- [contact_01] is up", map[string]string{"task_a": "Tax return"})
-	if want := "How about Tax return first? Why It fits before an event someone is up"; got != want {
-		t.Errorf("reads %q, want %q", got, want)
-	}
-}

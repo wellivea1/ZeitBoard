@@ -4,6 +4,8 @@
 
 - In code, contracts and documents, say **estimated sleep-wake phase**, **predicted sleep window**, **predicted waking window**, and **confidence/uncertainty**.
 - On a screen, say **forecast**, **likely asleep**, **likely awake** and **could go either way**, and never the project's own words for its parts. An error is a sentence for the person reading, saying what happened and what to do ([ADR-0081](docs/decisions/0081-screens-speak-to-the-person-reading.md); `core/codequality` checks it).
+- Say on a screen only what the reader needs to act or to choose ([ADR-0085](docs/decisions/0085-screens-say-only-what-is-needed.md)). A sentence that repeats a label, says what the page is for, explains how ZeitBoard works or reassures is left out. What a choice sends, shares or deletes is always said before it.
+- One thing is one row, with what can be done to it as words at its end, and what a row holds opens under it. In every chart sleep that happened is the strong colour, forecast sleep is the faint one, and hatched could go either way ([ADR-0086](docs/decisions/0086-one-row-for-one-thing.md)).
 - Never claim that device activity identifies exact circadian phase or DLMO.
 - Do not add diagnosis, treatment, medication, light, meal, or exercise recommendations.
 

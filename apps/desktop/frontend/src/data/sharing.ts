@@ -22,12 +22,11 @@ export type ShareStatusLevel = "" | "contact" | "full";
 
 /** The levels in the order they are offered, least shared first. */
 export const statusLevels: { level: ShareStatusLevel; label: string; detail: string }[] = [
-  { level: "", label: "Not shown", detail: "They see the forecast, and nothing you report." },
+  { level: "", label: "Not shown", detail: "" },
   {
     level: "contact",
     label: "Only that it is not a good time",
-    detail:
-      "While you are trying to sleep or ask not to be disturbed, they read “Not a good time right now”. Not which, and not since when.",
+    detail: "They read “Not a good time right now”, and not why.",
   },
   {
     level: "full",

@@ -356,9 +356,12 @@ class AppViewModel(
      * Whether a status reported may be shown by the share links the owner
      * allowed. The choice travels to the owner's other devices (ADR-0074).
      */
-    fun setShareReportedStatus(enabled: Boolean) = choose(SharedChoices.SHARE_STATUS, "Your choice could not be saved. Try again.") {
-        it.copy(shareReportedStatus = enabled)
-    }
+    fun setShareReportedStatus(enabled: Boolean) = choose(
+        SharedChoices.SHARE_STATUS,
+        "Your choice could not be saved. Try again.",
+        // The status that stands follows: switched off, links stop showing it.
+        then = { container.backendSyncRepository.shareStatus(enabled).getOrThrow() },
+    ) { it.copy(shareReportedStatus = enabled) }
 
     /** The clock times are written on: this phone's own format, or 12- or 24-hour. It travels too. */
     fun setClock(clock: String) = choose(SharedChoices.CLOCK, "The display setting could not be saved. Try again.") {
@@ -369,11 +372,12 @@ class AppViewModel(
      * Keeps a choice that travels, dated after the one standing, and sends it
      * with the next sync when this phone is connected.
      */
-    private fun choose(name: String, failure: String, change: (AppSettings) -> AppSettings) {
+    private fun choose(name: String, failure: String, then: suspend () -> Unit = {}, change: (AppSettings) -> AppSettings) {
         viewModelScope.launch {
             try {
                 val at = container.backendSyncRepository.nextChoiceAt(name)
                 container.settingsRepository.update { change(it).copy(choiceTimes = it.choiceTimes + (name to at)) }
+                then()
                 if (container.backendSyncRepository.shareChoices() > 0) container.backgroundScheduler.requestUpload()
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -389,7 +393,10 @@ class AppViewModel(
      * that cannot run yet loses nothing.
      */
     fun reportStatus(status: String, minutes: Int = 0) = saveThenSend(statusGuard, "Your status could not be saved. Connect this phone to your server in Settings first.") {
-        val shared = container.settingsRepository.settings.value.shareReportedStatus
+        // What stands says for itself whether links may show it, on whichever
+        // device that was chosen; otherwise it is the owner's usual choice.
+        val standing = companion.value.reportedStatus?.takeIf { it.standsAt(Instant.now()) }
+        val shared = standing?.shared ?: container.settingsRepository.settings.value.shareReportedStatus
         container.backendSyncRepository.reportStatus(status, shared, if (status == StatusReporting.CLEARED) 0 else minutes).getOrThrow()
         mutableMessage.value = if (status == StatusReporting.CLEARED) "Status cleared." else "Your status is set: " + StatusReporting.words(status).lowercase() + "."
     }

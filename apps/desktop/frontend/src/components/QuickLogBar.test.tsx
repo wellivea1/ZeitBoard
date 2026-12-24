@@ -326,7 +326,7 @@ describe("QuickLogBar", () => {
     });
   });
 
-  it("says an old unfinished sleep will be asked about rather than assumed", async () => {
+  it("shows an old unfinished sleep as old", async () => {
     install({
       GetQuickLogState: async () => ({
         status: "ok",
@@ -336,7 +336,8 @@ describe("QuickLogBar", () => {
       }),
     });
     render(<QuickLogBar />);
-    expect(await screen.findByText(/will ask when you woke/i)).toBeTruthy();
+    const marked = await screen.findByText("Sleep marked Fri 9:00 AM");
+    expect(marked.closest("[data-stale]")).not.toBeNull();
   });
 
   it("lets an unfinished sleep be discarded without recording anything", async () => {

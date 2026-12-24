@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -54,6 +55,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,7 +73,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -96,6 +101,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import java.time.Duration
 import java.time.Instant
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -113,6 +119,7 @@ import org.non24.planner.data.recordedAway
 import org.non24.planner.data.CompanionStatus
 import org.non24.planner.data.SharedChoices
 import org.non24.planner.data.StatusReporting
+import org.non24.planner.data.SyncedSleep
 import kotlinx.coroutines.delay
 import org.non24.planner.domain.AcquisitionMethod
 import org.non24.planner.domain.BackgroundReadState
@@ -164,6 +171,16 @@ fun Non24App(
     val currentRoute = backStackEntry?.destination?.route ?: Destination.STATUS.route
     val snackbarHostState = remember { SnackbarHostState() }
 
+    val goTo = { destination: Destination ->
+        navController.navigate(destination.route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
     LifecycleResumeEffect(viewModel) {
         viewModel.onForeground()
         onPauseOrDispose { viewModel.onBackground() }
@@ -200,15 +217,7 @@ fun Non24App(
             bottomBar = {
                 DestinationBar(
                     currentRoute = currentRoute,
-                    onDestinationSelected = { destination ->
-                        navController.navigate(destination.route) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
+                    onDestinationSelected = goTo,
                 )
             },
         ) { padding ->
@@ -232,6 +241,7 @@ fun Non24App(
                         onReportStatus = viewModel::reportStatus,
                         onShareStatus = viewModel::setShareReportedStatus,
                         onFollowSleepTaps = viewModel::setFollowSleepTaps,
+                        onOpenLog = { goTo(Destination.CORRECT) },
                     ) {
                         SleepTapsPanel(
                             mark = sleepMark,
@@ -306,6 +316,7 @@ private fun StatusScreen(
     onReportStatus: (String, Int) -> Unit,
     onShareStatus: (Boolean) -> Unit,
     onFollowSleepTaps: (Boolean) -> Unit,
+    onOpenLog: () -> Unit,
     sleepTaps: @Composable () -> Unit,
 ) {
     ScreenColumn {
@@ -324,78 +335,49 @@ private fun StatusScreen(
             // Both need the owner's server to go anywhere, so they are offered
             // once the phone is connected: recording sleep (ADR-0080), and what
             // the owner says about now (ADR-0070).
-            if (connected && state.settings.dataMode != DataMode.FIXTURE) {
-                SectionHeading("Record sleep")
-                sleepTaps()
-                SectionHeading("Your status")
-                // The screen's clock ticks every half minute. A report made
-                // since the last tick is dated after it, and would wait for the
-                // next one to appear, so it is read against the clock itself.
-                val moment = Instant.now().let { if (it.isAfter(now)) it else now }
-                ReportedStatusPanel(
-                    status = companion.reportedStatus?.takeIf { it.standsAt(moment) },
-                    share = state.settings.shareReportedStatus,
-                    follow = state.settings.followSleepTaps,
-                    use24HourTime = state.settings.use24HourTime,
-                    onReport = onReportStatus,
-                    onShare = onShareStatus,
-                    onFollow = onFollowSleepTaps,
-                )
-            }
-
-            if (
-                state.latestSleepEpisode != null ||
-                (state.localDataState == DurableLocalDataState.Ready && companion.projection?.sleep.isNullOrEmpty())
-            ) {
-                SectionHeading("Latest sleep")
-                LatestSleepPanel(
-                    episode = state.latestSleepEpisode,
-                    use24HourTime = state.settings.use24HourTime,
-                )
-                if (
-                    state.correctionReviews.any {
-                        it.currentEpisodeId == state.latestSleepEpisode?.source?.id
-                    }
-                ) {
-                    InfoStrip("Health Connect changed this night after you corrected it. Open Log to check it.")
+            val synced = connected && state.settings.dataMode != DataMode.FIXTURE
+            if (synced) sleepTaps()
+            Column(Modifier.fillMaxWidth()) {
+                if (synced) {
+                    // The screen's clock ticks every half minute. A report made
+                    // since the last tick is dated after it, and would wait for the
+                    // next one to appear, so it is read against the clock itself.
+                    val moment = Instant.now().let { if (it.isAfter(now)) it else now }
+                    val status = companion.reportedStatus?.takeIf { it.standsAt(moment) }
+                    ReportedStatusRow(
+                        status = status,
+                        share = status?.shared ?: state.settings.shareReportedStatus,
+                        follow = state.settings.followSleepTaps,
+                        use24HourTime = state.settings.use24HourTime,
+                        onReport = onReportStatus,
+                        onShare = onShareStatus,
+                        onFollow = onFollowSleepTaps,
+                    )
                 }
+                LatestSleepRow(state, companion, now, onOpenLog)
+                HealthConnectRow(
+                    state = state,
+                    onUseHealthConnect = onUseHealthConnect,
+                    onRequestPermission = onRequestPermission,
+                    onRefreshHealth = onRefreshHealth,
+                    onOpenHealthConnectListing = onOpenHealthConnectListing,
+                )
+                HorizontalDivider(color = Divider)
             }
+            DialKey(state = state, companion = companion, now = now)
         }
-
-        if (state.settings.dataMode != DataMode.FIXTURE && companion.projection?.sleep?.isNotEmpty() == true) {
-            SectionHeading("Latest sleep")
-            val sleep = companion.projection.sleep.first()
-            RuledSection {
-                DataRow("Asleep", formatDisplay(sleep.start, sleep.zoneId, null, state.settings.use24HourTime))
-                DataRow("Awake", formatDisplay(sleep.end, sleep.zoneId, null, state.settings.use24HourTime))
-                if (sleep.corrected) InlineStatus("You corrected this one.")
-            }
-        }
-        SectionHeading("Health Connect")
-        HealthConnectPanel(
-            state = state,
-            onUseHealthConnect = onUseHealthConnect,
-            onRequestPermission = onRequestPermission,
-            onRefreshHealth = onRefreshHealth,
-            onOpenHealthConnectListing = onOpenHealthConnectListing,
-        )
-
-        Text(
-            "ZeitBoard is not a medical device. It works from the sleep you record, and does not measure your body clock.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
 /**
- * What the owner tells the people they share a link with, and the three things
- * they can say. It stands until the time shown or until cleared, and it records
- * no sleep: the buttons above do that. Whether links may show it is the switch
- * beneath, off unless the owner turns it on.
+ * What the owner says about now (ADR-0070), on one line that opens the three
+ * things they can say. It stands until the time shown or until cleared, and it
+ * records no sleep: the buttons above do that. Whether links may show it is the
+ * switch beneath, off unless the owner turns it on. While one stands, a length
+ * or the switch changes that one there and then.
  */
 @Composable
-private fun ReportedStatusPanel(
+private fun ReportedStatusRow(
     status: CompanionStatus?,
     share: Boolean,
     follow: Boolean,
@@ -405,47 +387,58 @@ private fun ReportedStatusPanel(
     onFollow: (Boolean) -> Unit,
 ) {
     val zone = ZoneId.systemDefault()
+    var open by rememberSaveable { mutableStateOf(false) }
     // How long the next report stands. It is for that one report, and goes
     // back to the usual length once it is made.
-    var minutes by remember { mutableIntStateOf(0) }
-    RuledSection {
-        if (status == null) {
-            Text("Nothing set. People you share a link with see only the forecast.", style = MaterialTheme.typography.bodyMedium)
-        } else {
-            Text(StatusReporting.words(status.status), style = MaterialTheme.typography.titleLarge)
-            val until = status.expiresAt?.let { ", until " + dayClock(it.atZone(zone), use24HourTime) }.orEmpty()
-            Text(
-                "Set " + dayClock(status.reportedAt.atZone(zone), use24HourTime) + until + ". " +
-                    (if (status.shared) "The links you allowed may show it." else "Only your own devices show it.") +
-                    (if (status.pending) " It is sent with the next sync." else ""),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    var next by remember { mutableIntStateOf(0) }
+    val report = { value: String ->
+        onReport(value, if (status == null) next else 0)
+        next = 0
+        open = false
+    }
+    DetailRow(
+        title = "Status",
+        value = status?.let { standing ->
+            StatusReporting.words(standing.status) + standing.expiresAt?.let { ", until " + clock(it.atZone(zone), use24HourTime) }.orEmpty()
+        } ?: "Not set",
+        note = status?.let {
+            listOfNotNull(
+                "Your share links may show it.".takeIf { _ -> it.shared },
+                "It has not reached your server yet.".takeIf { _ -> it.pending },
+            ).joinToString(" ").ifBlank { null }
+        },
+        open = open,
+        onClick = { open = !open },
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            listOf(StatusReporting.AWAKE, StatusReporting.TRYING_TO_SLEEP, StatusReporting.DO_NOT_DISTURB).forEach { value ->
+                val standing = status?.status == value
+                Text(
+                    (if (standing) "● " else "") + StatusReporting.words(value),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(role = Role.Button) { report(value) }
+                        .semantics { contentDescription = StatusReporting.words(value) + if (standing) ", set now" else "" }
+                        .heightIn(min = 48.dp)
+                        .wrapContentHeight(),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Ink,
+                )
+                HorizontalDivider(color = Divider)
+            }
         }
-        listOf(StatusReporting.AWAKE, StatusReporting.TRYING_TO_SLEEP, StatusReporting.DO_NOT_DISTURB).forEach { value ->
-            val standing = status?.status == value
-            SecondaryButton(
-                text = (if (standing) "● " else "") + StatusReporting.words(value),
-                onClick = {
-                    onReport(value, minutes)
-                    minutes = 0
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        if (status != null) {
-            SecondaryButton("Clear my status", { onReport(StatusReporting.CLEARED, 0) }, modifier = Modifier.fillMaxWidth())
-        }
-        Text("How long the next one lasts", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (status != null) SecondaryButton("Clear my status", { report(StatusReporting.CLEARED) }, modifier = Modifier.fillMaxWidth())
+        Text("Lasts", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         // Whole choices move to the next line where one line does not hold them.
         FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             StatusReporting.LIFETIME_CHOICES.forEach { choice ->
                 val words = StatusReporting.lifetimeWords(choice)
+                val chosen = status == null && next == choice
                 Text(
-                    (if (minutes == choice) "● " else "○ ") + words,
+                    (if (chosen) "● " else "○ ") + words,
                     softWrap = false,
                     modifier = Modifier
-                        .selectable(minutes == choice, role = Role.RadioButton) { minutes = choice }
+                        .selectable(chosen, role = Role.RadioButton) { if (status == null) next = choice else onReport(status.status, choice) }
                         .semantics { contentDescription = when (choice) { 0 -> "The usual length"; 60 -> "1 hour"; else -> "${choice / 60} hours" } }
                         .padding(vertical = 12.dp),
                 )
@@ -455,17 +448,42 @@ private fun ReportedStatusPanel(
             "Let my share links show it",
             checked = share,
             onCheckedChange = onShare,
-            detail = "From your next status on, and only for links you allowed to show one. Your computer uses the same choice.",
             titleStyle = LocalTextStyle.current,
         )
         SwitchRow(
             "Set it with the sleep buttons too",
             checked = follow,
             onCheckedChange = onFollow,
-            detail = "“I am going to sleep” sets Trying to sleep, and “I woke up” sets Awake.",
             titleStyle = LocalTextStyle.current,
         )
     }
+}
+
+/** The newest night, on a line that leads to the log, where it can be corrected. */
+@Composable
+private fun LatestSleepRow(state: AppUiState, companion: CompanionState, now: Instant, onOpenLog: () -> Unit) {
+    val use24 = state.settings.use24HourTime
+    val synced = companion.projection?.sleep?.firstOrNull().takeIf { state.settings.dataMode != DataMode.FIXTURE }
+    val local = state.latestSleepEpisode
+    val value = when {
+        synced != null -> latestNightWords(synced.start, synced.end, ZoneId.of(synced.zoneId), now, use24) + if (synced.corrected) ", corrected" else ""
+        local != null -> latestNightWords(local.start, local.end, resolveTemporalZone(local.ianaTimeZoneId, local.startZoneOffset), now, use24) +
+            if (local.appliedCorrection != null) ", corrected" else ""
+        state.localDataState == DurableLocalDataState.Ready -> "None yet"
+        else -> return
+    }
+    val changed = synced == null && state.correctionReviews.any { it.currentEpisodeId == local?.source?.id }
+    val zoneUnsaid = synced == null && local != null && local.ianaTimeZoneId == null &&
+        (local.startZoneOffset == null || local.endZoneOffset == null)
+    DetailRow(
+        title = "Latest sleep",
+        value = value,
+        note = listOfNotNull(
+            "Health Connect changed this night after you corrected it.".takeIf { changed },
+            "Health Connect did not say which time zone this was in, so it is shown in this phone's.".takeIf { zoneUnsaid },
+        ).joinToString(" ").ifBlank { null },
+        onClick = onOpenLog,
+    )
 }
 
 /**
@@ -560,16 +578,25 @@ private fun NowDial(state: AppUiState, companion: CompanionState, connected: Boo
                 color = Muted,
             )
         }
-        DialLegend(showPlans = plans.isNotEmpty())
-        val estimate = state.estimate
-        if (estimate != null && !withheld) {
-            Text(
-                forecastWords(estimate, now, zone, use24),
-                modifier = Modifier.fillMaxWidth(),
-                style = MaterialTheme.typography.bodySmall,
-                color = Muted,
-            )
-        }
+    }
+}
+
+/** What the dial's colours mean and how fresh the forecast is, at the foot of the page. */
+@Composable
+private fun DialKey(state: AppUiState, companion: CompanionState, now: Instant) {
+    val fixture = state.settings.dataMode == DataMode.FIXTURE
+    val projection = if (fixture) null else companion.projection
+    val withheld = projection != null && (projection.status != "estimated" || projection.freshness == "withheld")
+    val plans = dialPlans(if (fixture) fixturePlans(now) else companion.plans, now, now.plus(Duration.ofHours(24)))
+    DialLegend(showPlans = plans.isNotEmpty())
+    val estimate = state.estimate
+    if (estimate != null && !withheld) {
+        Text(
+            forecastWords(estimate, now, ZoneId.systemDefault(), state.settings.use24HourTime),
+            modifier = Modifier.fillMaxWidth(),
+            style = MaterialTheme.typography.bodySmall,
+            color = Muted,
+        )
     }
 }
 
@@ -594,7 +621,7 @@ private fun DialLegend(showPlans: Boolean) {
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        LegendKey("Likely asleep") { drawRect(palette.sleepBlue) }
+        LegendKey("Likely asleep") { drawRect(palette.sleepForecast) }
         LegendKey("Could go either way") {
             val step = 3.dp.toPx()
             var x = -size.height
@@ -616,49 +643,36 @@ private fun LegendKey(label: String, swatch: DrawScope.() -> Unit) {
     }
 }
 
+/** Whether sleep is being read from the watch, on a line that opens what can be done about it. */
 @Composable
-private fun HealthConnectPanel(
+private fun HealthConnectRow(
     state: AppUiState,
     onUseHealthConnect: () -> Unit,
     onRequestPermission: () -> Unit,
     onRefreshHealth: () -> Unit,
     onOpenHealthConnectListing: () -> Unit,
 ) {
-    RuledSection {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
-            ) {
-                StatusDot(
-                    color = if (state.healthAvailability == HealthConnectAvailability.AVAILABLE) {
-                        Sage
-                    } else {
-                        Amber
-                    },
-                )
-                Text(
-                    when (state.healthAvailability) {
-                        HealthConnectAvailability.AVAILABLE ->
-                            if (state.healthPermissionState == HealthPermissionState.GRANTED) "Reading your sleep" else "Ready to read your sleep"
-                        HealthConnectAvailability.UPDATE_REQUIRED -> "Health Connect needs an update"
-                        HealthConnectAvailability.UNAVAILABLE -> "Not on this phone"
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
-        }
-
-        Text(
-            "Nights from your watch or sleep app come in through Health Connect. ZeitBoard reads sleep and nothing else.",
+    val granted = state.healthPermissionState == HealthPermissionState.GRANTED
+    val reading = state.healthAvailability == HealthConnectAvailability.AVAILABLE && granted &&
+        state.settings.dataMode == DataMode.HEALTH_CONNECT && state.healthRefreshError == null
+    // Open until it reads by itself, so what is left to do is in sight.
+    var open by rememberSaveable(reading) { mutableStateOf(!reading) }
+    DetailRow(
+        title = "Health Connect",
+        value = when (state.healthAvailability) {
+            HealthConnectAvailability.AVAILABLE -> if (granted) "Reading your sleep" else "Ready to read your sleep"
+            HealthConnectAvailability.UPDATE_REQUIRED -> "Needs an update"
+            HealthConnectAvailability.UNAVAILABLE -> "Not on this phone"
+        },
+        open = open,
+        onClick = { open = !open },
+    ) {
+        // Said until it is allowed, which is when it matters.
+        if (!granted) Text(
+            "It reads sleep from your watch or sleep app, and nothing else.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-
         state.healthRefreshError?.let { error ->
             Text(
                 error,
@@ -666,7 +680,6 @@ private fun HealthConnectPanel(
                 color = MaterialTheme.colorScheme.error,
             )
         }
-
         when (state.healthAvailability) {
             HealthConnectAvailability.AVAILABLE -> {
                 Row(
@@ -680,7 +693,7 @@ private fun HealthConnectPanel(
                             modifier = Modifier.weight(1f),
                         )
                     }
-                    if (state.healthPermissionState != HealthPermissionState.GRANTED) {
+                    if (!granted) {
                         PrimaryButton(
                             text = "Allow reading sleep",
                             onClick = onRequestPermission,
@@ -702,141 +715,175 @@ private fun HealthConnectPanel(
                     modifier = Modifier.widthIn(min = 176.dp),
                 )
             }
-            HealthConnectAvailability.UNAVAILABLE -> {
-                Text(
-                    "You can still record sleep yourself, with the buttons above or on your computer.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
+            HealthConnectAvailability.UNAVAILABLE -> Unit
         }
     }
 }
 
+/** The nights by month, one line each, with a bar for when it fell. A night opens under its own line. */
 @Composable
 private fun ServerSleepReviewScreen(
     companion: CompanionState, state: SleepReviewState, busy: Boolean, use24HourTime: Boolean,
     onReview: (String) -> Unit, onSave: (SleepReview, String, String, String, Boolean) -> Unit, onSync: () -> Unit,
 ) {
-    var visibleCount by remember { mutableIntStateOf(15) }
+    var visibleCount by rememberSaveable { mutableIntStateOf(15) }
+    var openId by rememberSaveable { mutableStateOf(state.selectedId) }
+    val locale = LocalConfiguration.current.locales[0]
+    val months = companion.sleepSources.take(visibleCount)
+        .groupBy { YearMonth.from(it.start.atZone(ZoneId.of(it.zoneId))) }
+    ScreenColumn {
+        state.error?.let { InfoStrip(it) }
+        if (state.pending) {
+            InfoStrip("Your change is saved on this phone. Sync before you change this night again.")
+            SecondaryButton("Sync now", onSync, enabled = !busy)
+        }
+        if (months.isEmpty()) {
+            ScreenHeader("Log")
+            InfoStrip("No nights here yet.")
+        }
+        months.entries.forEachIndexed { index, (month, nights) ->
+            Column(modifier = Modifier.fillMaxWidth()) {
+                ScreenHeader(monthName(month, YearMonth.now(), locale))
+                if (index == 0) {
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 5.dp), horizontalArrangement = Arrangement.End) {
+                        NightAxis(use24HourTime, if (largeText()) Modifier.fillMaxWidth() else Modifier.width(NIGHT_BAR))
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                nights.forEach { source ->
+                    val open = source.id == openId
+                    NightRow(source, use24HourTime, open = open, enabled = !busy) {
+                        openId = if (open) null else source.id
+                        if (!open) onReview(source.id)
+                    }
+                    if (open) NightEditor(state, busy, use24HourTime, onSave) { onReview(source.id) }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
+            }
+        }
+        if (visibleCount < companion.sleepSources.size) SecondaryButton("Show more nights", { visibleCount += 15 })
+        if (companion.totalSleepSourceCount > companion.sleepSources.size) InfoStrip("Showing the latest ${companion.sleepSources.size} of ${companion.totalSleepSourceCount} nights. Older ones are on your computer.")
+        if (!state.pending) SecondaryButton("Sync now", onSync, enabled = !busy)
+    }
+}
+
+/** What can be changed about the night that is open. */
+@Composable
+private fun NightEditor(
+    state: SleepReviewState, busy: Boolean, use24HourTime: Boolean,
+    onSave: (SleepReview, String, String, String, Boolean) -> Unit, onReload: () -> Unit,
+) {
     val review = state.context
     var start by remember(review) { mutableStateOf(review?.let { formatReviewInput(it.effective.start, it.effective.zoneId) }.orEmpty()) }
     var end by remember(review) { mutableStateOf(review?.let { formatReviewInput(it.effective.end, it.effective.zoneId) }.orEmpty()) }
     var classification by remember(review) { mutableStateOf(review?.classification ?: "principal") }
     var excluded by remember(review) { mutableStateOf(review?.excluded ?: false) }
-    ScreenColumn {
-        ScreenHeader("Your records", "Correct sleep", "Choose a night and set the times it should have. The times first recorded are kept.")
-        state.error?.let { InfoStrip(it) }
-        if (state.pending) InfoStrip("Your change is saved on this phone. Sync before you change this night again.")
-        if (state.loading) InfoStrip("Opening this night…")
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (state.loading) Text("Opening this night…", style = MaterialTheme.typography.bodyMedium, color = Muted)
         if (state.stale) InfoStrip("This night changed somewhere else while you had it open. What you set is still here; reloading replaces it.")
         if (review != null) {
-            RuledSection {
-                Text("Times in ${zoneWords(review.effective.zoneId)}", style = MaterialTheme.typography.titleMedium)
-                Text("As recorded: ${nightWords(review.source.start, review.source.end, review.source.zoneId, use24HourTime)}", style = MaterialTheme.typography.bodySmall)
-                // A night away is drawn on the home clock like any other (ADR-0073).
-                recordedAway(review.sourceOffset, review.source.start, review.source.end, ZoneId.of(review.source.zoneId))?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall)
-                }
-                Text("As your server had it ${dayClock(review.generatedAt.atZone(ZoneId.of(review.source.zoneId)), use24HourTime, withZone = true)}", style = MaterialTheme.typography.labelSmall)
-                if (review.needsReview) InfoStrip("This night has changes that disagree. Forecasts wait until you choose the times to keep and save them.")
-                // Kept and left out, unless the owner's own correction stands on it (ADR-0072).
-                if (review.removedAtSource && !review.needsReview) InfoStrip(
-                    if (review.excluded) "Health Connect no longer has this night, so the forecast leaves it out. Turn off Leave out of the forecast and save to count it again."
-                    else "Health Connect no longer has this night. It still counts, because your correction stands.",
-                )
-                review.edits.forEachIndexed { index, edit ->
-                    val values = buildList {
-                        edit.start?.let { add("Fell asleep: ${timeWords(it, review.source.zoneId, use24HourTime)}") }
-                        edit.end?.let { add("Woke up: ${timeWords(it, review.source.zoneId, use24HourTime)}") }
-                        edit.classification?.let { add("Kind: " + sleepKind(it)) }
-                        edit.excluded?.let { add(if (it) "Left out of the forecast" else "Counted in the forecast") }
-                    }
-                    Text("Change ${index + 1}, made ${timeWords(edit.createdAt, review.source.zoneId, use24HourTime)}\n${values.joinToString("\n")}", style = MaterialTheme.typography.bodySmall)
-                    SecondaryButton("Use change ${index + 1}", {
-                        start = formatReviewInput(edit.start ?: review.source.start, review.source.zoneId)
-                        end = formatReviewInput(edit.end ?: review.source.end, review.source.zoneId)
-                        classification = edit.classification ?: review.classification
-                        excluded = edit.excluded ?: review.excluded
-                    }, enabled = !busy && !state.stale)
-                }
-                val reviewZone = ZoneId.of(review.effective.zoneId)
-                SleepTimeField("Fell asleep", start, reviewZone, use24HourTime, { start = it }, enabled = !busy && !state.stale)
-                SleepTimeField("Woke up", end, reviewZone, use24HourTime, { end = it }, enabled = !busy && !state.stale)
-                Row(Modifier.fillMaxWidth().selectableGroup()) {
-                    listOf("principal", "nap", "unknown").forEach { value ->
-                        Text((if (classification == value) "● " else "○ ") + sleepKind(value),
-                            modifier = Modifier.weight(1f).selectable(classification == value, role = Role.RadioButton) { classification = value }.padding(vertical = 12.dp))
-                    }
-                }
-                SwitchRow("Leave out of the forecast", excluded, { excluded = it }, titleStyle = LocalTextStyle.current)
-                PrimaryButton(if (review.needsReview) "Save the times to keep" else "Save correction", { onSave(review, start, end, classification, excluded) }, enabled = !busy && !state.loading && !state.stale && !state.pending)
+            // Said where it differs from what is set below, and where the clock is not this phone's.
+            listOfNotNull(
+                "As recorded: ${nightWords(review.source.start, review.source.end, review.source.zoneId, use24HourTime)}."
+                    .takeIf { review.source.start != review.effective.start || review.source.end != review.effective.end },
+                "In ${zoneWords(review.effective.zoneId)}.".takeIf { review.effective.zoneId != ZoneId.systemDefault().id },
+            ).joinToString(" ").ifBlank { null }?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = Muted)
             }
-        }
-        state.selectedId?.let { id -> SecondaryButton(if (review == null) "Open this night again" else "Reload this night (drops your changes)", { onReview(id) }, enabled = !busy && !state.pending) }
-        SecondaryButton("Sync now", onSync, enabled = !busy)
-        SectionHeading("Choose a night")
-        Text("Nights as first recorded, newest first. Open one to see and change its times. Opening another drops changes you have not saved.", style = MaterialTheme.typography.bodySmall)
-        if (companion.sleepSources.isEmpty()) InfoStrip("No nights here yet. Sync from your other devices, or let ZeitBoard read sleep from Health Connect.")
-        Column(modifier = Modifier.fillMaxWidth()) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            companion.sleepSources.take(visibleCount).forEach { source ->
-                NightRow(
-                    night = nightWords(source.start, source.end, source.zoneId, use24HourTime),
-                    corrected = source.corrected,
-                    removed = source.removed,
-                    open = source.id == state.selectedId && review != null,
-                    enabled = !busy,
-                    onClick = { onReview(source.id) },
-                )
+            // A night away is drawn on the home clock like any other (ADR-0073).
+            recordedAway(review.sourceOffset, review.source.start, review.source.end, ZoneId.of(review.source.zoneId))?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall)
             }
+            if (review.needsReview) InfoStrip("This night has changes that disagree. Forecasts wait until you choose the times to keep and save them.")
+            // Kept and left out, unless the owner's own correction stands on it (ADR-0072).
+            if (review.removedAtSource && !review.needsReview) InfoStrip(
+                if (review.excluded) "Health Connect no longer has this night, so the forecast leaves it out. Turn off Leave out of the forecast and save to count it again."
+                else "Health Connect no longer has this night. It still counts, because your correction stands.",
+            )
+            review.edits.forEachIndexed { index, edit ->
+                val values = buildList {
+                    edit.start?.let { add("Fell asleep: ${timeWords(it, review.source.zoneId, use24HourTime)}") }
+                    edit.end?.let { add("Woke up: ${timeWords(it, review.source.zoneId, use24HourTime)}") }
+                    edit.classification?.let { add("Kind: " + sleepKind(it)) }
+                    edit.excluded?.let { add(if (it) "Left out of the forecast" else "Counted in the forecast") }
+                }
+                Text("Change ${index + 1}, made ${timeWords(edit.createdAt, review.source.zoneId, use24HourTime)}\n${values.joinToString("\n")}", style = MaterialTheme.typography.bodySmall)
+                SecondaryButton("Use change ${index + 1}", {
+                    start = formatReviewInput(edit.start ?: review.source.start, review.source.zoneId)
+                    end = formatReviewInput(edit.end ?: review.source.end, review.source.zoneId)
+                    classification = edit.classification ?: review.classification
+                    excluded = edit.excluded ?: review.excluded
+                }, enabled = !busy && !state.stale)
+            }
+            val reviewZone = ZoneId.of(review.effective.zoneId)
+            SleepTimeField("Fell asleep", start, reviewZone, use24HourTime, { start = it }, enabled = !busy && !state.stale)
+            SleepTimeField("Woke up", end, reviewZone, use24HourTime, { end = it }, enabled = !busy && !state.stale)
+            Row(Modifier.fillMaxWidth().selectableGroup()) {
+                listOf("principal", "nap", "unknown").forEach { value ->
+                    Text((if (classification == value) "● " else "○ ") + sleepKind(value),
+                        modifier = Modifier.weight(1f).selectable(classification == value, role = Role.RadioButton) { classification = value }.padding(vertical = 12.dp))
+                }
+            }
+            SwitchRow("Leave out of the forecast", excluded, { excluded = it }, titleStyle = LocalTextStyle.current)
+            PrimaryButton(if (review.needsReview) "Save the times to keep" else "Save correction", { onSave(review, start, end, classification, excluded) }, enabled = !busy && !state.loading && !state.stale && !state.pending)
         }
-        if (visibleCount < companion.sleepSources.size) SecondaryButton("Show more nights", { visibleCount += 15 })
-        if (companion.totalSleepSourceCount > companion.sleepSources.size) InfoStrip("Showing the latest ${companion.sleepSources.size} of ${companion.totalSleepSourceCount} nights. Older ones are on your computer.")
+        if (!state.loading && !state.pending && (review == null || state.stale)) {
+            SecondaryButton(if (review == null) "Open this night again" else "Reload this night (drops your changes)", onReload, enabled = !busy)
+        }
     }
 }
 
+private val NIGHT_BAR = 126.dp
+
 /**
- * One night in the list, as a ruled line: when it was, and a word at the edge
- * when it is open, has been corrected, or is gone from Health Connect. The
- * whole line opens it. A column of framed buttons, each as wide as its own
- * text, read as twelve separate controls rather than one list.
+ * One night on a line: its day, its hours, and a bar for where they fall on the
+ * clock. The whole line opens it. Where text is large the bar goes underneath.
  */
 @Composable
-private fun NightRow(night: String, corrected: Boolean, removed: Boolean, open: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun NightRow(source: SyncedSleep, use24HourTime: Boolean, open: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val zone = ZoneId.of(source.zoneId)
+    val locale = LocalConfiguration.current.locales[0]
+    val hours = clockRange(source.start, source.end, zone, use24HourTime)
     // A night the owner corrected counts on their word, removed or not (ADR-0072).
-    val word = when {
-        open -> "Open"
-        corrected -> "Corrected"
-        removed -> "Gone from Health Connect"
-        else -> null
-    }
+    val about = listOfNotNull(
+        "nap".takeIf { source.nap },
+        "corrected".takeIf { source.corrected },
+        "gone from Health Connect".takeIf { source.removed && !source.corrected },
+    )
+    val large = largeText()
+    val bar: @Composable (Modifier) -> Unit = { NightBar(source.start, source.end, zone, filled = !source.removed || source.corrected, modifier = it) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = enabled, role = Role.Button, onClickLabel = "Open this night", onClick = onClick)
-            .semantics(mergeDescendants = true) {},
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = if (open) "Close this night" else "Open this night", onClick = onClick)
+            .clearAndSetSemantics {
+                contentDescription = (listOf(nightWords(source.start, source.end, source.zoneId, use24HourTime)) + about + listOfNotNull("open".takeIf { open })).joinToString(", ")
+                role = Role.Button
+                if (!enabled) disabled()
+                onClick(if (open) "Close this night" else "Open this night") { onClick(); true }
+            },
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                night,
-                modifier = Modifier.weight(1f),
+                DateTimeFormatter.ofPattern("EEE d", locale).format(source.start.atZone(zone)),
+                modifier = if (large) Modifier else Modifier.width(62.dp),
                 style = MaterialTheme.typography.titleMedium,
                 color = if (enabled) Ink else Muted,
+                fontWeight = if (open) FontWeight.SemiBold else null,
             )
-            word?.let {
-                Text(
-                    it.uppercase(Locale.ROOT),
-                    modifier = Modifier.readAs(it),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Muted,
-                )
-            }
+            Text(
+                (listOf(hours) + about).joinToString(" · "),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Muted,
+            )
+            if (!large) bar(Modifier.width(NIGHT_BAR))
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        if (large) bar(Modifier.fillMaxWidth().padding(bottom = 12.dp))
     }
 }
 
@@ -873,11 +920,7 @@ private fun CorrectionScreen(
     }
 
     ScreenColumn {
-        ScreenHeader(
-            kicker = "Your records",
-            title = "Correct sleep",
-            description = "Set the times your latest night should have. The times first recorded are kept.",
-        )
+        ScreenHeader("Correct sleep")
         DurableLocalDataNotice(state.localDataState, onRetryLocalData)
         if (stale) {
             InfoStrip("This night changed while you had it open. What you set is still here; reloading replaces it.")
@@ -995,19 +1038,14 @@ private fun MedicationScreen(
     }
 
     ScreenColumn {
-        ScreenHeader(
-            kicker = "Doses",
-            title = "Record a dose",
-            description = if (medications.isEmpty()) "Write down what you took and when. ZeitBoard gives no advice about medication."
-                else "The medications you set up on your computer. A tap records a dose as taken or skipped just now.",
-        )
+        ScreenHeader("Record a dose")
         DurableLocalDataNotice(state.localDataState, onRetryLocalData)
 
         if (medications.isNotEmpty()) {
             SyncedDoses(medications, state.settings.use24HourTime, onLogDose)
             SectionHeading("Something not on the list")
             Text(
-                "This stays on this phone and is not sent to your server.",
+                "Kept on this phone only",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1074,19 +1112,10 @@ private fun SettingsScreen(
     onClockChanged: (String) -> Unit,
 ) {
     ScreenColumn {
-        ScreenHeader(
-            kicker = "This phone",
-            title = "Settings",
-            description = "Your server, how the phone stays up to date, and how times are shown.",
-        )
+        ScreenHeader("Settings")
 
         SectionHeading("What to show")
         RuledSection {
-            Text(
-                "Sample data is for looking around. None of it is yours.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             SegmentedDataMode(
                 selected = state.settings.dataMode,
                 healthConnectEnabled = true,
@@ -1115,20 +1144,13 @@ private fun SettingsScreen(
                     )
                 }
             }
-            // ADR-0074: the clock travels between the owner's devices.
-            Text(
-                "Your computer uses the same choice, once this phone is connected to your server.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
 
         SectionHeading("Privacy")
         RuledSection {
-            PrivacyLine("What you record is kept inside ZeitBoard on this phone, where other apps cannot read it.")
-            PrivacyLine("Nothing leaves the phone unless you connect your own server. Then your sleep, your corrections, the doses you record from your list, your status, the tasks you tick off and the settings you share with your computer go to that server, over an encrypted connection, and nowhere else.")
-            PrivacyLine("Sample data and medications you type in yourself are never sent.")
-            PrivacyLine("No ads, no analytics and no tracking. The app's own log never names a medication or a time you slept.")
+            PrivacyLine("What you record stays on this phone, and goes to your own server if you connect one.")
+            PrivacyLine("No ads, no analytics and no tracking")
+            PrivacyLine("ZeitBoard is not a medical device, and does not measure your body clock.")
         }
     }
 }
@@ -1221,8 +1243,7 @@ private fun BackendConnectionSection(
         (error ?: status.lastError)?.let { InfoStrip(it) }
         if (!connected || editing) {
             Text(
-                "Your forecast, tasks and medications come to this phone from your own server, and the sleep, doses and ticks you record here go to it. " +
-                    "Sleep recorded or corrected before you connect is sent too. Sample data never is.",
+                "What you record here goes to your server, with the sleep already on this phone. Your forecast, tasks and medications come back.",
                 style = MaterialTheme.typography.bodySmall,
             )
             if (connected) InfoStrip(
@@ -1270,7 +1291,7 @@ private fun BackendConnectionSection(
                 enabled = !busy,
             )
             Text(
-                "About every hour, the phone syncs and reads new sleep from Health Connect. Android may delay it to save battery.",
+                "About every hour",
                 style = MaterialTheme.typography.bodySmall,
             )
             if (state.settings.dataMode == DataMode.FIXTURE) InfoStrip("Paused while sample data is shown. Choose My data above.")
@@ -1297,56 +1318,9 @@ private fun BackendConnectionSection(
                 enabled = !busy,
             )
             Text(
-                "The phone checks your server about every 15 minutes. The notice says only that someone asked or wrote, " +
-                    "never who or what, and you answer on your computer. It does not pass through Google.",
+                "The notice says only that someone asked or wrote. You answer on your computer.",
                 style = MaterialTheme.typography.bodySmall,
             )
-        }
-    }
-}
-
-@Composable
-private fun LatestSleepPanel(
-    episode: EffectiveSleepEpisode?,
-    use24HourTime: Boolean,
-) {
-    RuledSection {
-        if (episode == null) {
-            Text(
-                "No sleep recorded yet.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            DataRow(
-                label = "Asleep",
-                value = formatDisplay(
-                    episode.start,
-                    episode.ianaTimeZoneId,
-                    episode.startZoneOffset,
-                    use24HourTime,
-                ),
-            )
-            DataRow(
-                label = "Awake",
-                value = formatDisplay(
-                    episode.end,
-                    episode.ianaTimeZoneId,
-                    episode.endZoneOffset,
-                    use24HourTime,
-                ),
-            )
-            if (
-                episode.ianaTimeZoneId == null &&
-                (episode.startZoneOffset == null || episode.endZoneOffset == null)
-            ) {
-                Text(
-                    "Health Connect did not say which time zone this was in, so it is shown in this phone's.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (episode.appliedCorrection != null) InlineStatus("You corrected this one.")
         }
     }
 }
@@ -1708,25 +1682,12 @@ internal fun Modifier.readAs(text: String) = semantics { contentDescription = te
 // A screen's title and its sections are headings, so TalkBack can move from one
 // to the next, as a screen reader does through the desktop's.
 @Composable
-internal fun ScreenHeader(kicker: String, title: String, description: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            kicker.uppercase(Locale.ROOT),
-            modifier = Modifier.readAs(kicker),
-            style = MaterialTheme.typography.labelSmall,
-            color = Muted,
-        )
-        Text(
-            title,
-            modifier = Modifier.semantics { heading() },
-            style = MaterialTheme.typography.headlineLarge,
-        )
-        Text(
-            description,
-            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = ReadingSerif),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+internal fun ScreenHeader(title: String) {
+    Text(
+        title,
+        modifier = Modifier.semantics { heading() },
+        style = MaterialTheme.typography.headlineLarge,
+    )
 }
 
 @Composable
@@ -1787,7 +1748,7 @@ private fun CertificateRow(
         Text("Server certificate", style = MaterialTheme.typography.labelLarge)
         if (certificate == null) {
             Text(
-                "Needed only if your server made its own certificate.",
+                "Only if your server made its own",
                 style = MaterialTheme.typography.bodySmall,
             )
             SecondaryButton("Choose certificate", onChoose, enabled = enabled)

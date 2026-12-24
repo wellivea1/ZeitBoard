@@ -2,8 +2,7 @@
   min-width: 0;
 }
 
-.data-source-registry,
-.sleep-entry-list-panel {
+.data-source-registry {
   padding: var(--space-4) 0;
 }
 
@@ -18,9 +17,8 @@
 .data-source-section-heading h2 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 24px;
-  font-weight: 400;
-  letter-spacing: -0.01em;
+  font-size: 21px;
+  font-weight: 500;
 }
 
 .data-source-section-heading > p {
@@ -106,118 +104,6 @@
 
 .sleep-import-panel {
   border-top: 1px solid var(--divider);
-}
-
-.sleep-entry-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
-}
-
-.sleep-entry-fields label {
-  display: grid;
-  gap: var(--space-2);
-  color: var(--muted);
-  font-size: var(--type-label);
-  font-weight: 750;
-}
-
-.sleep-entry-fields input,
-.sleep-entry-fields select {
-  min-height: 44px;
-  padding: 0 var(--space-3);
-  color: var(--ink);
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  font-size: var(--type-body);
-}
-
-.sleep-entry-submit {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.sleep-entry-submit .button.primary {
-  min-width: 152px;
-}
-
-.sleep-entry-hint {
-  grid-column: 1 / -1;
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--type-label);
-  line-height: 1.5;
-}
-
-.sleep-entry-fields .sleep-entry-check {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--ink);
-  font-size: var(--type-body);
-  font-weight: 600;
-}
-
-.sleep-entry-fields .sleep-entry-check input {
-  width: 16px;
-  height: 16px;
-  min-height: 0;
-  padding: 0;
-  accent-color: var(--sage);
-}
-
-.form-error,
-.form-status {
-  margin: var(--space-3) 0 0;
-  font-size: var(--type-body);
-  line-height: 1.5;
-}
-
-.form-error {
-  color: var(--confidence-low-text);
-}
-
-.form-status {
-  color: var(--muted);
-}
-
-.sleep-edit-form {
-  margin: var(--space-3) 0 0 30px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.sleep-edit-form {
-  display: grid;
-}
-
-.sleep-entry-history {
-  margin: var(--space-2) 0 0 30px;
-  color: var(--muted);
-  font-size: var(--type-label);
-}
-
-.sleep-entry-history summary {
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  color: var(--ink);
-  cursor: pointer;
-  font-weight: 600;
-}
-
-.sleep-entry-history ul {
-  margin: 0 0 0 var(--space-5);
-  padding: 0;
-  display: grid;
-  gap: var(--space-2);
-  line-height: 1.5;
 }
 
 .sleep-log-empty {
@@ -326,7 +212,6 @@
 }
 
 .sleep-import-pagination,
-.sleep-log-pagination,
 .sleep-history-pagination {
   display: flex;
   align-items: center;
@@ -338,12 +223,10 @@
   font-size: var(--type-label);
 }
 
-.sleep-log-pagination,
 .sleep-history-pagination {
   margin-block: var(--space-2);
 }
 
-.sleep-log-pagination .button,
 .sleep-history-pagination .button {
   min-height: 32px;
 }
@@ -450,15 +333,6 @@
     justify-self: start;
   }
 
-  .sleep-entry-fields {
-    grid-template-columns: 1fr;
-  }
-
-  .sleep-edit-form,
-  .sleep-entry-history {
-    margin-left: 0;
-  }
-
   .sleep-import-controls,
   .sleep-import-controls .button,
   .sleep-import-picker {
@@ -466,22 +340,11 @@
   }
 }
 
-/* Data Sources kept the sources when the log moved to Log (slice U-H); this
- * says where the records themselves went, once, rather than leaving somebody
- * hunting for the entry they just made. */
-.data-source-log-pointer {
-  margin: 0;
-  color: var(--muted);
-  font-family: var(--font-serif);
-  font-size: 15.5px;
-  font-style: italic;
-}
-
 /* Log > Sleep: the two quick buttons, a fold-out for a night that was missed,
-   then one line per night with its actions kept quiet. */
+   then the nights by month. */
 .sleep-log-workspace {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-3);
 }
 
 .sleep-log-workspace > .form-status:empty,
@@ -498,18 +361,13 @@
   border-top: 1px solid var(--divider);
 }
 
-.sleep-add > summary {
-  padding: var(--space-3) 0;
-  cursor: pointer;
-  font-weight: 600;
+.sleep-entry-list-panel {
+  padding-top: 14px;
+  container-type: inline-size;
 }
 
-.sleep-add > form {
-  padding: var(--space-2) 0 var(--space-4);
-}
-
-.sleep-entry-list-panel .plan-section-head {
-  margin-bottom: var(--space-3);
+.sleep-night-list + .plan-section-head {
+  margin-top: 30px;
 }
 
 .sleep-night-list {
@@ -518,75 +376,143 @@
   list-style: none;
 }
 
+/* A night on one line: its day, its hours, how long, where that falls on the
+   clock, and what can be done. Down the list the bars drift as the sleep does. */
+.sleep-night-line {
+  padding: 3px 0 4px;
+  display: grid;
+  grid-template-columns: 104px 172px 150px minmax(120px, 1fr) 62px;
+  gap: 0 14px;
+  align-items: center;
+  color: var(--muted);
+  font-family: var(--font-serif);
+  font-size: 15.5px;
+  font-variant-numeric: lining-nums tabular-nums;
+  line-height: 1.35;
+}
+
 .sleep-night {
-  padding: var(--space-3) 0;
   border-bottom: 1px solid var(--divider);
 }
 
-.sleep-night[data-suppressed] .sleep-night-text {
-  opacity: 0.6;
-}
-
-.sleep-night-main {
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) auto;
-  gap: var(--space-3);
-  align-items: center;
-}
-
-.sleep-night-main > svg {
-  width: 16px;
-  height: 16px;
-  color: var(--state-asleep);
-}
-
-.sleep-night-text {
-  min-width: 0;
-  display: grid;
-  gap: 2px;
-}
-
-.sleep-night-main strong {
-  font-family: var(--font-serif);
+.sleep-night-line strong {
+  color: var(--ink);
   font-size: 17px;
   font-weight: 500;
 }
 
-.sleep-night-main strong span {
-  margin-left: var(--space-2);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
+.sleep-night-time {
+  color: var(--ink);
 }
 
-.sleep-night-main small {
-  overflow-wrap: anywhere;
+.sleep-night-line .row-words {
+  justify-content: flex-end;
+}
+
+.sleep-night[data-review] .sleep-night-time + span {
+  color: var(--state-uncertain);
+}
+
+.row-words > .row-more {
+  font-size: 17px;
+  text-decoration: none;
+}
+
+/* The hours over the bars stay in sight down a long list. */
+.sleep-night-axis {
+  position: sticky;
+  z-index: 1;
+  top: var(--masthead-height);
+  padding: 5px 0 1px;
+  background: var(--canvas);
+}
+
+.night-axis,
+.night-bar {
+  position: relative;
+  grid-column: 4;
+}
+
+.night-axis {
+  height: 17px;
+  color: var(--muted);
+  font-family: var(--font-sans);
+  font-size: var(--type-micro);
+}
+
+.night-axis span {
+  position: absolute;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.night-axis span:first-child {
+  transform: none;
+}
+
+.night-axis span:last-child {
+  transform: translateX(-100%);
+}
+
+.night-bar {
+  height: 10px;
+  background:
+    linear-gradient(var(--divider), var(--divider)) 25% 50% / 1px 100% no-repeat,
+    linear-gradient(var(--divider), var(--divider)) 50% 50% / 1px 100% no-repeat,
+    linear-gradient(var(--divider), var(--divider)) 75% 50% / 1px 100% no-repeat,
+    linear-gradient(var(--divider), var(--divider)) 0 50% / 100% 1px no-repeat;
+}
+
+.night-bar i {
+  position: absolute;
+  inset-block: 0;
+  background: var(--sleep-recorded);
+}
+
+/* A night left out of the forecast is drawn, but not filled in. */
+.sleep-night[data-suppressed] .night-bar i {
+  background: var(--canvas);
+  border: 1px solid var(--sleep-recorded);
+}
+
+.sleep-night-more {
+  padding: 0 0 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 22px;
+}
+
+.sleep-night-more > p {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--font-serif);
+  font-size: 15px;
+}
+
+.sleep-edit-form {
+  padding: 6px 0 14px;
+}
+
+.sleep-entry-history {
+  flex-basis: 100%;
   color: var(--muted);
   font-size: var(--type-label);
 }
 
-.sleep-night-state {
-  margin-left: var(--space-2);
-  color: var(--muted);
-  font-family: var(--font-sans);
-  font-style: normal;
-  font-size: var(--type-micro);
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-.sleep-night[data-review] .sleep-night-state {
-  color: var(--state-uncertain);
-}
-
-.sleep-night-actions {
-  display: flex;
+.sleep-entry-history ul {
+  margin: 0;
+  padding: 0;
+  display: grid;
   gap: var(--space-1);
+  list-style: none;
+  line-height: 1.5;
 }
 
-.sleep-night-review {
-  margin: var(--space-3) 0 0 30px;
+.sleep-night-review,
+.sleep-night-note {
+  margin: 0 0 10px;
   color: var(--muted);
   font-family: var(--font-serif);
   font-size: 15px;
@@ -599,29 +525,39 @@
   margin: 0 0 var(--space-2);
 }
 
-/* A night its source deleted: what happened to it and what puts it back. */
-.sleep-night-note {
-  margin: var(--space-2) 0 0 30px;
-  color: var(--muted);
-  font-family: var(--font-serif);
-  font-size: 15px;
-  font-style: italic;
-  line-height: 1.5;
+.sleep-log-older {
+  margin-top: 14px;
+  font-size: var(--type-label);
+  font-weight: 600;
 }
 
-@media (max-width: 720px) {
-  .sleep-night-main {
-    grid-template-columns: 18px minmax(0, 1fr);
+@container (max-width: 900px) {
+  .night-axis span:nth-child(even) {
+    display: none;
   }
+}
 
-  .sleep-night-actions {
+@container (max-width: 800px) {
+  .sleep-night-line {
+    grid-template-columns: 96px 158px minmax(70px, 0.7fr) minmax(130px, 1fr) 62px;
+    gap: 0 10px;
+  }
+}
+
+@container (max-width: 560px) {
+  .sleep-night-line {
+    grid-template-columns: 96px minmax(0, 1fr) 62px;
+  }
+  .sleep-night-line > .sleep-night-time + span {
     grid-column: 2;
-    justify-self: start;
   }
-
-  .sleep-night-review,
-  .sleep-night-note {
-    margin-left: 0;
+  .sleep-night-line .row-words {
+    grid-area: 1 / 3 / span 2;
+  }
+  .night-bar,
+  .night-axis {
+    grid-column: 1 / 3;
+    margin-block: 4px;
   }
 }
 

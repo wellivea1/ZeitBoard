@@ -1,29 +1,31 @@
-import type { KeyboardEvent } from "react";
-import {
-  openAssistantPage,
-  stopAssistantMessage,
-  usesChatGPTPlan,
-  type AssistantStatus,
-} from "../data/assistant";
-import { AssistantReasoning } from "./AssistantReasoning";
+import { useEffect, useRef, type KeyboardEvent } from "react";
+import { stopAssistantMessage, usesChatGPTPlan, type AssistantStatus } from "../data/assistant";
+import { assistantNeeds, providerName } from "../data/assistantSource";
+import { AssistantMenu } from "./AssistantMenu";
+import { Icon } from "./Icon";
 
 /**
- * The foot of the assistant's panel: where a message is written, sent and
- * stopped, and for a ChatGPT plan how hard it thinks and what it has used.
+ * The one box at the foot of the panel: where a message is written, what will
+ * answer it, and the button that sends it or stops the answer.
  */
 export function AssistantComposer({
   status,
   draft,
   busy,
+  asked,
   onDraft,
   onSend,
+  onHelp,
 }: {
   status: AssistantStatus | undefined;
   draft: string;
   /** An answer is on its way. */
   busy: boolean;
+  /** Something was asked already; an empty chat says itself what is needed. */
+  asked: boolean;
   onDraft: (draft: string) => void;
   onSend: (message: string) => void;
+  onHelp: () => void;
 }) {
   const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && !event.shiftKey) {
@@ -31,49 +33,58 @@ export function AssistantComposer({
       onSend(draft);
     }
   };
+  const box = useRef<HTMLTextAreaElement>(null);
+  const enabled = Boolean(status?.enabled);
+  // The panel was opened to write in, unless the owner is writing elsewhere.
+  useEffect(() => {
+    const writing = document.activeElement?.matches("input, select, textarea");
+    if (enabled && !writing) box.current?.focus({ preventScroll: true });
+  }, [enabled]);
+  const needs = assistantNeeds(status);
   return (
-    <>
-      <div className="assistant-composer">
-        <textarea
-          value={draft}
-          rows={1}
-          maxLength={2000}
-          placeholder={status?.enabled ? "Message the assistant" : "The assistant is not available"}
-          disabled={!status?.enabled}
-          aria-label="Message the assistant"
-          onChange={(event) => onDraft(event.target.value)}
-          onKeyDown={onKey}
-        />
+    <div className="assistant-composer">
+      <textarea
+        ref={box}
+        value={draft}
+        rows={1}
+        maxLength={2000}
+        placeholder="Ask about your sleep or your plans"
+        disabled={!enabled}
+        aria-label="Message the assistant"
+        onChange={(event) => onDraft(event.target.value)}
+        onKeyDown={onKey}
+      />
+      <div>
+        {needs ? (
+          asked && <a href="#/settings/sync">{needs}</a>
+        ) : usesChatGPTPlan(status) && status ? (
+          <AssistantMenu status={status} busy={busy} onHelp={onHelp} />
+        ) : (
+          <span>{providerName(status)}</span>
+        )}
         {busy ? (
           <button
-            className="button secondary assistant-send"
+            className="assistant-send"
             type="button"
+            aria-label="Stop"
+            title="Stop"
             onClick={() => void stopAssistantMessage()}
           >
-            Stop
+            <Icon name="stop" />
           </button>
         ) : (
           <button
-            className="button primary assistant-send"
+            className="assistant-send"
             type="button"
-            disabled={!status?.enabled || !draft.trim()}
+            aria-label="Send"
+            title="Send"
+            disabled={!enabled || !draft.trim()}
             onClick={() => onSend(draft)}
           >
-            Send
+            <Icon name="send" />
           </button>
         )}
       </div>
-      {status?.configured && usesChatGPTPlan(status) && (
-        <>
-          <AssistantReasoning status={status} disabled={busy} />
-          <p className="assistant-plan-line">
-            Using your ChatGPT plan ·{" "}
-            <button type="button" onClick={() => void openAssistantPage("usage")}>
-              Manage usage
-            </button>
-          </p>
-        </>
-      )}
-    </>
+    </div>
   );
 }

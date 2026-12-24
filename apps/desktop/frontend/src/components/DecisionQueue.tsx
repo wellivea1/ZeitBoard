@@ -1,7 +1,8 @@
-import { decisionButton, decisionDone, decisionLabel, decisionState } from "../data/decisionWords";
-import { Fragment, useState } from "react";
-import { AgentProposalCard, AgentProposalHistoryRow } from "./AgentProposalCard";
+import { decisionDone, decisionState, type Decision } from "../data/decisionWords";
+import { Fragment, useState, type ReactNode } from "react";
+import { AgentProposalCard } from "./AgentProposalCard";
 import { BatchReview } from "./BatchReview";
+import { DecideWords } from "./DecideWords";
 import { PlanningPaceControl } from "./PlanningPaceControl";
 import { ProposalCard } from "./ProposalCard";
 import { TaskConflictCard, TaskConflictHistoryCard } from "./TaskConflictCard";
@@ -9,12 +10,13 @@ import { VisitorRequestCard } from "./VisitorRequestCard";
 import { useApprovals } from "../state/approvals";
 import { useBackendProposals } from "../state/backendProposals";
 import { useAgentProposals } from "../state/agentProposals";
-import { proposalIsWaiting } from "../data/agentProposals";
+import { proposalDetail, proposalIsWaiting, proposalName } from "../data/agentProposals";
 import { useVisitorRequests } from "../state/visitorRequests";
 import { useApprovalQueue } from "../state/approvalQueue";
 import { reviewIsPending, reviewStatus } from "../data/reviewQueue";
 import type { BackendProposal } from "../data/backendProposals";
-import { blockWording } from "../utils/relativeTime";
+import { blockWording, lapseWording } from "../utils/relativeTime";
+import { sentence } from "../utils/words";
 
 // Every change waiting for the owner's decision, in one list beside the tasks
 // it is about.
@@ -28,49 +30,27 @@ import { blockWording } from "../utils/relativeTime";
 
 function SyncedProposalCard({
   proposal,
+  now,
   busy,
   onDecide,
 }: {
   proposal: BackendProposal;
+  now: Date;
   busy: boolean;
-  onDecide: (proposal: BackendProposal, decision: "approved" | "rejected") => void;
+  onDecide: (proposal: BackendProposal, decision: Decision) => void;
 }) {
   return (
-    <article className="proposal-card" data-origin="assistant">
-      <div className="proposal-heading">
-        <p>Suggested by your assistant</p>
-        <h3>{proposal.title}</h3>
-      </div>
-      <p className="proposal-change">
-        <strong>{proposal.window}</strong>
-        {proposal.answer && <small>{proposal.answer}</small>}
+    <article className="decision-row" data-origin="assistant">
+      <h3>{proposal.title}</h3>
+      <p className="decision-when">
+        {blockWording(proposal.startAt, proposal.endAt, proposal.window, now)}
       </p>
-      {proposal.reasonLabels.length > 0 && (
-        <p className="proposal-reasons">{proposal.reasonLabels.join(" · ")}</p>
-      )}
-      <p className="proposal-meta">
-        {proposal.createdLabel} · {proposal.expiresLabel}
-      </p>
-      <div className="approval-actions">
-        <button
-          className="button primary"
-          type="button"
-          disabled={busy || !reviewIsPending(proposal)}
-          aria-label={decisionLabel("approved", proposal.title)}
-          onClick={() => onDecide(proposal, "approved")}
-        >
-          {decisionButton("approved")}
-        </button>
-        <button
-          className="button secondary"
-          type="button"
-          disabled={busy || !reviewIsPending(proposal)}
-          aria-label={decisionLabel("rejected", proposal.title)}
-          onClick={() => onDecide(proposal, "rejected")}
-        >
-          {decisionButton("rejected")}
-        </button>
-      </div>
+      <p>from the assistant, {lapseWording(proposal.expiresAt, now)}</p>
+      <DecideWords
+        title={proposal.title}
+        disabled={busy || !reviewIsPending(proposal)}
+        onDecide={(decision) => onDecide(proposal, decision)}
+      />
     </article>
   );
 }
@@ -109,7 +89,7 @@ function QueueErrors() {
       ))}
       {unchecked.length > 0 && (
         <p className="plan-empty" role="status">
-          {unchecked.join(" ")} Anything waiting there appears here once it answers.
+          {unchecked.join(" ")}
         </p>
       )}
     </>
@@ -207,24 +187,24 @@ export function DecisionQueue() {
           {summary.pendingCount > 0 && <span className="count">{summary.pendingCount}</span>}
         </h2>
         {local.source === "fixture" && <span className="task-chip">Sample data</span>}
-        {!reviewTogether && local.pending.length > 1 && (
-          <button
-            className="button ghost compact"
-            type="button"
-            disabled={!local.ready || local.busyProposalId !== null}
-            onClick={() => setReviewing(true)}
-          >
-            Review {local.pending.length} suggestions together
-          </button>
-        )}
+        <span className="plan-section-tools">
+          {(local.pending.length > 0 || local.unplaced.length > 0) && <PlanningPaceControl />}
+          {!reviewTogether && local.pending.length > 1 && (
+            <button
+              className="text-link"
+              type="button"
+              disabled={!local.ready || local.busyProposalId !== null}
+              onClick={() => setReviewing(true)}
+            >
+              Decide together
+            </button>
+          )}
+        </span>
       </div>
       <QueueErrors />
-      {(local.pending.length > 0 || local.unplaced.length > 0) && <PlanningPaceControl />}
       {!summary.ready && <p role="status">Loading…</p>}
       {summary.ready && loaded === 0 && !summary.incomplete && (
-        <p className="plan-empty">
-          Nothing is waiting for you. New tasks get a suggested time here.
-        </p>
+        <p className="plan-empty">Nothing is waiting for you.</p>
       )}
       {loaded > 0 && (
         <div className="proposal-stack">
@@ -247,6 +227,7 @@ export function DecisionQueue() {
           {remotePending.map((proposal) => (
             <SyncedProposalCard
               proposal={proposal}
+              now={now}
               busy={backend.busyProposalId !== null || backend.data.status !== "ok"}
               key={`backend-${proposal.proposalId}`}
               onDecide={(item, decision) => {
@@ -284,6 +265,33 @@ export function DecisionQueue() {
   );
 }
 
+/** What was decided, on the row it was decided on. */
+function DecidedRow({
+  title,
+  when,
+  state,
+  about,
+  children,
+}: {
+  title: string;
+  when: string;
+  state: string;
+  about: string;
+  children?: ReactNode;
+}) {
+  return (
+    <article className="decision-row">
+      <h3>{title}</h3>
+      <p>{when}</p>
+      <p>
+        <strong>{sentence(state)}</strong>
+        {about && `, ${about}`}
+      </p>
+      {children && <span className="row-words">{children}</span>}
+    </article>
+  );
+}
+
 export function DecisionHistory() {
   const local = useApprovals();
   const backend = useBackendProposals();
@@ -306,6 +314,7 @@ export function DecisionHistory() {
       .map((item) => ({ ...item, state: "expired" as const })),
     ...agent.data.history,
   ];
+  const now = new Date(summary.now);
   const total =
     local.decided.length +
     local.taskConflictHistory.length +
@@ -314,81 +323,56 @@ export function DecisionHistory() {
     agentHistory.length;
 
   return (
-    <details className="decision-history">
+    <details className="decision-history fold">
       <summary>Past decisions {summary.ready && <span className="count">{total}</span>}</summary>
-      <p className="plan-empty">You can undo what you decided on this computer.</p>
-      <div className="approval-decision-list">
-        {local.decided.map((proposal) => (
-          <div key={`local-${proposal.id}`}>
-            <span className="decision-state" data-decision={proposal.status}>
-              {decisionState(proposal.status)}{" "}
-            </span>
-            <div>
-              <strong>{proposal.title}</strong>
-              <span title={proposal.to}>
-                {blockWording(proposal.startAt, proposal.endAt, proposal.to, new Date(summary.now))}
-              </span>
-              <small>
-                {proposal.origin === "assistant" ? "Assistant" : "Planner"} ·{" "}
-                {proposal.createdLabel}
-              </small>
-            </div>
-            <button
-              className="button secondary compact"
-              type="button"
-              disabled={!local.ready || local.busyProposalId !== null || !proposal.canUndo}
-              aria-label={`Undo your answer on ${proposal.title}`}
-              onClick={() => void local.undo(proposal.id)}
-            >
-              {local.busyProposalId === proposal.id ? "Undoing…" : "Undo"}
-            </button>
-          </div>
-        ))}
-        {backendHistory.map((proposal) => (
-          <div key={`backend-${proposal.proposalId}`}>
-            <span
-              className="decision-state"
-              data-decision={proposal.undoneHere ? "undone" : proposal.status}
-            >
-              {decisionState(proposal.undoneHere ? "undone" : reviewStatus(proposal, summary.now))}
-            </span>
-            <div>
-              <strong>{proposal.title}</strong>
-              <span>{proposal.window}</span>
-              <small>
-                Assistant · {proposal.createdLabel} · {proposal.expiresLabel}
-              </small>
-            </div>
-          </div>
-        ))}
-        {agentHistory.map((proposal) => (
-          <AgentProposalHistoryRow
-            proposal={proposal}
-            now={new Date(summary.now)}
-            key={`agent-${proposal.proposalId}`}
-          />
-        ))}
-        {visitorHistory.map((request) => (
-          <div key={`visitor-${request.proposalId}`}>
-            <span className="decision-state" data-decision={request.status}>
-              {decisionState(reviewStatus(request, summary.now))}
-            </span>
-            <div>
-              <strong>
-                {request.handle || "Visitor"} · {request.linkLabel}
-              </strong>
-              <span>
-                {request.decidedLabel
-                  ? `Agreed: ${request.decidedLabel}`
-                  : `Asked for: ${request.windowLabel}`}
-              </span>
-              <small>
-                {request.createdLabel} · {request.expiresLabel}
-              </small>
-            </div>
-          </div>
-        ))}
-      </div>
+      {local.decided.map((proposal) => (
+        <DecidedRow
+          title={proposal.title}
+          when={blockWording(proposal.startAt, proposal.endAt, proposal.to, now)}
+          state={decisionState(proposal.status)}
+          about={proposal.origin === "assistant" ? "from the assistant" : ""}
+          key={`local-${proposal.id}`}
+        >
+          <button
+            type="button"
+            data-quiet
+            disabled={!local.ready || local.busyProposalId !== null || !proposal.canUndo}
+            aria-label={`Undo your answer on ${proposal.title}`}
+            onClick={() => void local.undo(proposal.id)}
+          >
+            {local.busyProposalId === proposal.id ? "Undoing…" : "Undo"}
+          </button>
+        </DecidedRow>
+      ))}
+      {backendHistory.map((proposal) => (
+        <DecidedRow
+          title={proposal.title}
+          when={blockWording(proposal.startAt, proposal.endAt, proposal.window, now)}
+          state={decisionState(
+            proposal.undoneHere ? "undone" : reviewStatus(proposal, summary.now),
+          )}
+          about="from the assistant"
+          key={`backend-${proposal.proposalId}`}
+        />
+      ))}
+      {agentHistory.map((proposal) => (
+        <DecidedRow
+          title={proposalName(proposal)}
+          when={proposalDetail(proposal, now)}
+          state={decisionState(proposal.state)}
+          about="from the assistant"
+          key={`agent-${proposal.proposalId}`}
+        />
+      ))}
+      {visitorHistory.map((request) => (
+        <DecidedRow
+          title={`${request.handle || "Visitor"}, ${request.linkLabel}`}
+          when={request.decidedLabel || request.windowLabel}
+          state={decisionState(reviewStatus(request, summary.now))}
+          about="a time request"
+          key={`visitor-${request.proposalId}`}
+        />
+      ))}
       {local.taskConflictHistory.map((item) => (
         <TaskConflictHistoryCard item={item} key={item.reviewToken} />
       ))}

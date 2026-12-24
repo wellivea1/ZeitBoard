@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import type {
   MedicationDefinition,
   MedicationEventInput,
@@ -26,15 +26,14 @@ export function MedicationLogForm({
   const [medicationId, setMedicationID] = useState("");
   const [doseLocal, setDoseLocal] = useState(localInputNow);
   const [zoneId, setZoneID] = useState(localZone);
-  const [status, setStatus] = useState<MedicationEventStatus>("taken");
   const [scheduled, setScheduled] = useState(false);
   const [note, setNote] = useState("");
   const selectedMedicationId = active.some((medication) => medication.medicationId === medicationId)
     ? medicationId
     : (active[0]?.medicationId ?? "");
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
+  // Each button records its own answer: the same two words as the one-tap rows.
+  const record = (status: MedicationEventStatus) => {
     if (!available || busy || !selectedMedicationId || !doseLocal || !zoneId.trim()) return;
     void onLog({
       medicationId: selectedMedicationId,
@@ -51,98 +50,84 @@ export function MedicationLogForm({
       () => undefined,
     );
   };
+  const disabled = !available || busy;
 
+  if (active.length === 0) {
+    return (
+      <p className="plan-empty">Add a medication first, or bring one back from the archive.</p>
+    );
+  }
   return (
-    <section className="medication-log-section" aria-label="Record a dose with its time">
-      {active.length === 0 ? (
-        <p className="medication-log-unavailable">
-          Add a medication first, or bring one back from the archive.
-        </p>
-      ) : (
-        <form className="medication-log-form" onSubmit={submit}>
-          <label className="medication-log-medication">
-            <span>Medication</span>
-            <select
-              value={selectedMedicationId}
-              disabled={!available || busy}
-              onChange={(event) => setMedicationID(event.target.value)}
-            >
-              {active.map((medication) => (
-                <option value={medication.medicationId} key={medication.medicationId}>
-                  {medication.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span>When</span>
-            <input
-              type="datetime-local"
-              value={doseLocal}
-              disabled={!available || busy}
-              onChange={(event) => setDoseLocal(event.target.value)}
-            />
-          </label>
-          <label>
-            <span>Time zone</span>
-            <input
-              value={zoneId}
-              disabled={!available || busy}
-              onChange={(event) => setZoneID(event.target.value)}
-            />
-          </label>
-          <fieldset className="medication-status-field">
-            <legend>What happened</legend>
-            <label>
-              <input
-                type="radio"
-                name="medication-status"
-                value="taken"
-                checked={status === "taken"}
-                disabled={!available || busy}
-                onChange={() => setStatus("taken")}
-              />
-              <span>Taken</span>
-            </label>
-            <label>
-              <input
-                type="radio"
-                name="medication-status"
-                value="skipped"
-                checked={status === "skipped"}
-                disabled={!available || busy}
-                onChange={() => setStatus("skipped")}
-              />
-              <span>Skipped</span>
-            </label>
-          </fieldset>
-          <label className="medication-log-note">
-            <span>Note (optional)</span>
-            <input
-              value={note}
-              maxLength={500}
-              disabled={!available || busy}
-              onChange={(event) => setNote(event.target.value)}
-            />
-          </label>
-          <label className="medication-check-row medication-scheduled-check">
-            <input
-              type="checkbox"
-              checked={scheduled}
-              disabled={!available || busy}
-              onChange={(event) => setScheduled(event.target.checked)}
-            />
-            <span>This was a scheduled dose</span>
-          </label>
-          <button
-            className="button primary compact medication-log-submit"
-            type="submit"
-            disabled={!available || busy || !selectedMedicationId}
-          >
-            {busy ? "Recording…" : `Record as ${status}`}
-          </button>
-        </form>
-      )}
-    </section>
+    <form
+      className="sleep-entry-fields"
+      aria-label="Record a dose with its time"
+      onSubmit={(event) => {
+        event.preventDefault();
+        record("taken");
+      }}
+    >
+      <label>
+        Medication
+        <select
+          value={selectedMedicationId}
+          disabled={disabled}
+          onChange={(event) => setMedicationID(event.target.value)}
+        >
+          {active.map((medication) => (
+            <option value={medication.medicationId} key={medication.medicationId}>
+              {medication.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        When
+        <input
+          type="datetime-local"
+          value={doseLocal}
+          disabled={disabled}
+          onChange={(event) => setDoseLocal(event.target.value)}
+        />
+      </label>
+      <label>
+        Time zone
+        <input
+          value={zoneId}
+          disabled={disabled}
+          onChange={(event) => setZoneID(event.target.value)}
+        />
+      </label>
+      <label>
+        Note (optional)
+        <input
+          value={note}
+          maxLength={500}
+          disabled={disabled}
+          onChange={(event) => setNote(event.target.value)}
+        />
+      </label>
+      <div className="sleep-entry-submit">
+        <button className="button primary" type="submit" disabled={disabled}>
+          Record as taken
+        </button>
+        <button
+          className="button secondary"
+          type="button"
+          disabled={disabled}
+          onClick={() => record("skipped")}
+        >
+          Record as skipped
+        </button>
+        <label className="check-row">
+          <input
+            type="checkbox"
+            checked={scheduled}
+            disabled={disabled}
+            onChange={(event) => setScheduled(event.target.checked)}
+          />
+          It was a scheduled dose
+        </label>
+      </div>
+    </form>
   );
 }

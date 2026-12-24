@@ -1,6 +1,5 @@
 import { ConfirmDelete } from "./ConfirmDelete";
 import { useState, type FormEvent } from "react";
-import { Notice } from "./Notice";
 import {
   rhythmMarkerDeleteConfirmation,
   rhythmMarkerKindLabels,
@@ -10,6 +9,7 @@ import {
 } from "../data/rhythmMarkers";
 import { RhythmMarkerGlyph } from "./RhythmMarkerGlyph";
 import { localZone, zoneWords } from "../utils/civilTime";
+import { markerRange } from "../utils/markerWording";
 
 function localInputNow() {
   const now = new Date();
@@ -73,152 +73,126 @@ export function RhythmMarkersPanel({
   };
 
   return (
-    <section className="rhythm-marker-workspace" aria-labelledby="rhythm-marker-title">
-      <header className="rhythm-marker-heading">
-        <div>
-          <h2 id="rhythm-marker-title">Disruptions</h2>
-          {/* The note below says what markers do and the list says when there
-              are none; the heading only counts them, or says why it cannot. */}
-          {data.markers.length > 0 ? (
-            <p>{data.markers.length} noted</p>
-          ) : (
-            data.status === "unavailable" && <p>{data.message}</p>
-          )}
-        </div>
-        <div className="rhythm-marker-export">
+    <section className="rhythm-marker-workspace" aria-label="Disruptions">
+      <details className="rhythm-marker-add fold">
+        <summary>Note a disruption</summary>
+        <form className="sleep-entry-fields" onSubmit={submit}>
+          <label>
+            What it was
+            <select
+              value={kind}
+              disabled={!available || busy}
+              onChange={(event) => setKind(event.target.value as RhythmMarkerKind)}
+            >
+              {markerKinds.map((markerKind) => (
+                <option value={markerKind} key={markerKind}>
+                  {rhythmMarkerKindLabels[markerKind]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Started
+            <input
+              type="datetime-local"
+              value={startLocal}
+              disabled={!available || busy}
+              onChange={(event) => setStartLocal(event.target.value)}
+            />
+          </label>
+          <label>
+            Ended (optional)
+            <input
+              type="datetime-local"
+              value={endLocal}
+              disabled={!available || busy}
+              onChange={(event) => setEndLocal(event.target.value)}
+            />
+          </label>
+          <label>
+            Time zone
+            <input
+              value={zoneId}
+              disabled={!available || busy}
+              spellCheck="false"
+              onChange={(event) => setZoneId(event.target.value)}
+            />
+          </label>
+          <label className="rhythm-marker-note">
+            Private note (optional)
+            <input
+              value={note}
+              maxLength={500}
+              disabled={!available || busy}
+              onChange={(event) => setNote(event.target.value)}
+            />
+          </label>
+          <p className="sleep-entry-hint">The forecast does not use these.</p>
+          <div className="sleep-entry-submit">
+            <button className="button primary" type="submit" disabled={!available || busy}>
+              {busy ? "Saving…" : "Add"}
+            </button>
+          </div>
+        </form>
+      </details>
+      <p className="form-error" role="alert">
+        {error}
+      </p>
+
+      <div className="plan-section-head">
+        <h2>Noted so far</h2>
+        <span className="plan-section-tools">
           <button
-            className="button ghost compact"
+            className="text-link"
             type="button"
             disabled={!available || exporting || data.markers.length === 0}
             onClick={onExport}
           >
-            {exporting ? "Exporting…" : "Export disruptions"}
+            {exporting ? "Exporting…" : "Export, with your notes"}
           </button>
-          <small>The file includes your notes.</small>
-        </div>
-      </header>
-
-      <Notice id="markers.boundary">
-        They are notes for you, and for a report if you make one. They do not change the forecast,
-        and do not show what caused what. To correct one, delete it and add it again.
-      </Notice>
-
-      <div className="rhythm-marker-layout">
-        <div className="rhythm-marker-ledger" aria-label="Recorded disruptions">
-          {data.markers.length === 0 ? (
-            <div className="rhythm-marker-empty">
-              <strong>{available ? "Nothing noted yet" : "Preview"}</strong>
-              <span>
-                {available
-                  ? "Note one when travel, illness, broken sleep or having to be up explains an unusual day."
-                  : "A preview keeps none."}
-              </span>
-            </div>
-          ) : (
-            data.markers.map((marker) => (
-              <article className="rhythm-marker-row" key={marker.markerId}>
-                <div className="rhythm-marker-kind">
-                  <RhythmMarkerGlyph kind={marker.kind} label={marker.kindLabel} />
-                  <span>
-                    <strong>{marker.kindLabel}</strong>
-                    <small>Noted by you</small>
-                  </span>
-                </div>
-                <div className="rhythm-marker-range">
-                  <time dateTime={marker.startAt}>{marker.rangeLabel}</time>
-                  <small>{zoneWords(marker.zoneId)}</small>
-                </div>
-                <p>{marker.note || "No note"}</p>
-                <button
-                  className="rhythm-marker-erase-link"
-                  type="button"
-                  disabled={busy}
-                  aria-expanded={eraseID === marker.markerId}
-                  aria-label={`Delete ${marker.kindLabel}, ${marker.rangeLabel}`}
-                  onClick={() => setEraseID(marker.markerId)}
-                >
-                  Delete
-                </button>
-                {eraseID === marker.markerId && (
-                  <ConfirmDelete
-                    question="Delete this for good?"
-                    action="Delete"
-                    busy={busy}
-                    onConfirm={() => erase(marker.markerId)}
-                    onCancel={() => setEraseID("")}
-                  >
-                    <p>Its note is deleted with it. This cannot be undone.</p>
-                  </ConfirmDelete>
-                )}
-              </article>
-            ))
-          )}
-        </div>
-        <details className="rhythm-marker-add fold">
-          <summary>Note a disruption</summary>
-          <form className="rhythm-marker-entry" onSubmit={submit}>
-            <label>
-              <span>What it was</span>
-              <select
-                value={kind}
-                disabled={!available || busy}
-                onChange={(event) => setKind(event.target.value as RhythmMarkerKind)}
-              >
-                {markerKinds.map((markerKind) => (
-                  <option value={markerKind} key={markerKind}>
-                    {rhythmMarkerKindLabels[markerKind]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              <span>Started</span>
-              <input
-                type="datetime-local"
-                value={startLocal}
-                disabled={!available || busy}
-                onChange={(event) => setStartLocal(event.target.value)}
-              />
-            </label>
-            <label>
-              <span>Ended (optional)</span>
-              <input
-                type="datetime-local"
-                value={endLocal}
-                disabled={!available || busy}
-                onChange={(event) => setEndLocal(event.target.value)}
-              />
-            </label>
-            <label>
-              <span>Time zone</span>
-              <input
-                value={zoneId}
-                disabled={!available || busy}
-                spellCheck="false"
-                onChange={(event) => setZoneId(event.target.value)}
-              />
-            </label>
-            <label className="rhythm-marker-note-field">
-              <span>Private note (optional)</span>
-              <textarea
-                aria-label="Private note (optional)"
-                value={note}
-                maxLength={500}
-                disabled={!available || busy}
-                onChange={(event) => setNote(event.target.value)}
-              />
-              <small>{note.length}/500. Never shown on a share link.</small>
-            </label>
-            <button className="button primary" type="submit" disabled={!available || busy}>
-              {busy ? "Saving…" : "Add"}
-            </button>
-          </form>
-        </details>
+        </span>
       </div>
-
-      <p className="form-error" role="alert">
-        {error}
-      </p>
+      {data.markers.length === 0 && (
+        <p className="plan-empty">{available ? "Nothing noted yet." : data.message}</p>
+      )}
+      <ul className="rhythm-marker-list" aria-label="Recorded disruptions">
+        {data.markers.map((marker) => (
+          <li key={marker.markerId}>
+            <strong>
+              <RhythmMarkerGlyph kind={marker.kind} label={marker.kindLabel} />
+              {marker.kindLabel}
+            </strong>
+            <span title={marker.rangeLabel}>
+              {markerRange(marker)}
+              {marker.zoneId !== localZone() && `, ${zoneWords(marker.zoneId)}`}
+            </span>
+            <em>{marker.note}</em>
+            <span className="row-words">
+              <button
+                type="button"
+                data-quiet
+                disabled={busy}
+                aria-expanded={eraseID === marker.markerId}
+                aria-label={`Delete ${marker.kindLabel}, ${marker.rangeLabel}`}
+                onClick={() => setEraseID(eraseID === marker.markerId ? "" : marker.markerId)}
+              >
+                Delete
+              </button>
+            </span>
+            {eraseID === marker.markerId && (
+              <ConfirmDelete
+                question="Delete this for good?"
+                action="Delete"
+                busy={busy}
+                onConfirm={() => erase(marker.markerId)}
+                onCancel={() => setEraseID("")}
+              >
+                <p>Its note is deleted with it. This cannot be undone.</p>
+              </ConfirmDelete>
+            )}
+          </li>
+        ))}
+      </ul>
       <p className="sr-only" aria-live="polite">
         {announcement}
       </p>

@@ -58,7 +58,7 @@ func TestWeeksAheadSaysWhichDaysFitOfficeHours(t *testing.T) {
 	if !strings.HasPrefix(view.Summary, "You are likely to be awake for most of the time they are open (Monday to Friday, 9:00 AM to 5:00 PM) ") {
 		t.Errorf("summary = %q", view.Summary)
 	}
-	if !strings.HasPrefix(view.Basis, "Checked against your own nights:") {
+	if !strings.HasPrefix(view.Basis, "On your own nights, forecasts made ") {
 		t.Errorf("basis = %q", view.Basis)
 	}
 
@@ -125,7 +125,7 @@ func TestWeeksAheadIsWithheldAsHomeIs(t *testing.T) {
 }
 
 // What the ranges rest on is said as it was found: how far ahead these nights
-// can speak for, how near forecasts came at that distance, and what lies past it.
+// can speak for, and how near forecasts came at that distance.
 func TestWeeksAheadSaysWhatItsRangesRestOn(t *testing.T) {
 	estimate := domain.PhaseEstimate{ObservedCycleLength: 25*time.Hour + 30*time.Minute}
 	ranges := func(cycles int) []time.Duration {
@@ -139,9 +139,9 @@ func TestWeeksAheadSaysWhatItsRangesRestOn(t *testing.T) {
 		basis estimation.AheadBasis
 		want  string
 	}{
-		{estimation.AheadBasis{Either: ranges(7)}, "There are too few of your nights yet to check the forecast against, so the ranges are cautious. They narrow as you record more."},
-		{estimation.AheadBasis{Either: ranges(7), MeasuredCycles: 7, Held: "four times in five"}, "Checked against your own nights: forecasts made 7 days ahead were within about 6 hours, four times in five."},
-		{estimation.AheadBasis{Either: ranges(30), MeasuredCycles: 16, Held: "nine times in ten"}, "Checked against your own nights: forecasts made 17 days ahead were within about 12 hours, nine times in ten. Past that the ranges are cautious, and narrow as you record more."},
+		{estimation.AheadBasis{Either: ranges(7)}, "The ranges are cautious, and narrow as you record more nights."},
+		{estimation.AheadBasis{Either: ranges(7), MeasuredCycles: 7, Held: "four times in five"}, "On your own nights, forecasts made 7 days ahead were within about 6 hours, four times in five."},
+		{estimation.AheadBasis{Either: ranges(30), MeasuredCycles: 16, Held: "nine times in ten"}, "On your own nights, forecasts made 17 days ahead were within about 12 hours, nine times in ten."},
 	} {
 		if _, rests := weeksAheadReach(WeeksAheadDTO{}, estimate, example.basis); rests != example.want {
 			t.Errorf("%d cycles, %d measured:\n%q\nwant %q", len(example.basis.Either), example.basis.MeasuredCycles, rests, example.want)

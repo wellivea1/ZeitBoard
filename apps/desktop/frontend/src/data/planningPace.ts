@@ -6,18 +6,10 @@ import { findWailsMethod, type WailsRoot } from "./wailsBridge";
 
 export type PaceName = "gentle" | "steady" | "full";
 
-export const paces: { name: PaceName; label: string; words: string }[] = [
-  {
-    name: "gentle",
-    label: "Gentle",
-    words: "Half an hour between tasks, and up to 4 hours of them in a waking day.",
-  },
-  {
-    name: "steady",
-    label: "Steady",
-    words: "15 minutes between tasks, and up to 6 hours of them in a waking day.",
-  },
-  { name: "full", label: "Full", words: "No breaks, and as many tasks as fit." },
+export const paces: { name: PaceName; label: string }[] = [
+  { name: "gentle", label: "Gentle: up to 4 hours a day, half an hour apart" },
+  { name: "steady", label: "Steady: up to 6 hours a day, 15 minutes apart" },
+  { name: "full", label: "Full: as many as fit" },
 ];
 
 export interface PlanningPace {

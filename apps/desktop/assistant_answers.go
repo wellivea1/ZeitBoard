@@ -101,44 +101,6 @@ func (n assistantNames) said(answer string) string {
 	})
 }
 
-// answerMarks are what sets out an answer in the window and not in a line of plain
-// text: where a figure goes, bold, and the marks that begin a heading or an item.
-var answerMarks = regexp.MustCompile(`(?m)\[show \d+\]|\*\*|^\s*(?:[-*•]|#{1,6})\s+`)
-
-// plainAnswer is an answer for a line of plain text: names in place of ids, and
-// without the marks that set out a longer one.
-func plainAnswer(answer string, names map[string]string) string {
-	return strings.Join(strings.Fields(answerMarks.ReplaceAllString(withNamesIn(answer, names), "")), " ")
-}
-
-// withNamesIn is an answer with a name in place of each id it writes.
-func withNamesIn(answer string, names map[string]string) string {
-	var filled strings.Builder
-	rest := 0
-	for _, at := range assistantRef.FindAllStringSubmatchIndex(answer, -1) {
-		name := names[answer[at[2]:at[3]]]
-		if name == "" {
-			name = unnamed[answer[at[4]:at[5]]]
-		}
-		before := answer[rest:at[0]]
-		filled.WriteString(before + nameAfter(before, name))
-		rest = at[1]
-	}
-	filled.WriteString(answer[rest:])
-	return filled.String()
-}
-
-// nameAfter is a name as it reads after the words before it. A model that writes
-// "call [task_1a2b]" cannot know that the task is named "Call the pharmacy".
-func nameAfter(before, name string) string {
-	first, more, several := strings.Cut(name, " ")
-	said := strings.Fields(before)
-	if several && len(said) > 0 && strings.HasSuffix(before, " ") && strings.EqualFold(said[len(said)-1], first) {
-		return more
-	}
-	return name
-}
-
 // assistantFigures fills in what a model asked to be shown. A figure this
 // computer has nothing for is left out.
 func (a *App) assistantFigures(ctx context.Context, asked []assistantFigure, reaching ReachingHoursDTO, now time.Time) ([]AssistantFigureDTO, error) {

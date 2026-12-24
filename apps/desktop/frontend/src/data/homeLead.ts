@@ -105,11 +105,7 @@ export function leadParts(
   if (marked && Number.isFinite(marked.getTime()) && overview.status !== "unavailable") {
     say("You marked going to sleep ");
     mark(momentInSentence(marked, now));
-    say(". Tap “I woke up” when you get up, and the night is recorded.");
-    // Said only where a forecast is drawn: on records too old, none is.
-    if (overview.status === "estimated" && overview.freshness.state !== "withheld") {
-      say(" Until then the forecast below runs from your last recorded night.");
-    }
+    say(".");
     return parts;
   }
 

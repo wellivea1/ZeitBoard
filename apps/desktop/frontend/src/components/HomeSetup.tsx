@@ -9,21 +9,20 @@ import { explainRefusal, type NextStep as Way } from "../data/estimateStatus";
 const ways: Way[] = [
   {
     title: "Record from tonight",
-    body: "Use the two buttons above when you next go to sleep and when you wake.",
+    body: "With the two buttons above.",
   },
   {
     title: "Add nights you remember",
-    body: "Enter each with the times you fell asleep and woke.",
     link: { href: "#/log/sleep/add", label: "Add a past night" },
   },
   {
     title: "Import what you have",
-    body: "A JSON or CSV file in ZeitBoard's format, or a paper chart copied into its template.",
+    body: "From a file, or from a paper chart copied into a template.",
     link: { href: "#/data-sources", label: "Import a file" },
   },
   {
     title: "Sync from your phone",
-    body: "The Android app can record sleep and read it from your watch. Nights reach this computer through your own server.",
+    body: "The Android app can read nights from your watch.",
     link: { href: "#/settings/sync", label: "Set up sync" },
   },
 ];
@@ -40,7 +39,7 @@ function NightsTally({ nights, needed }: { nights: number; needed: number }) {
         <strong>
           {nights} of {needed} nights.
         </strong>{" "}
-        A night counts when it is your main sleep and lasts three hours or more.
+        Main sleeps of three hours or more count.
       </figcaption>
     </figure>
   );
@@ -53,7 +52,7 @@ function WayEntry({ way, index }: { way: Way; index: number }) {
         {index + 1}
       </span>
       <h3>{way.title}</h3>
-      <p>{way.body}</p>
+      {way.body && <p>{way.body}</p>}
       {way.link && (
         <a className="home-more" href={way.link.href}>
           {way.link.label}

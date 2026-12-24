@@ -48,16 +48,9 @@ describe("ClockSettings", () => {
   it("shows each clock as the time it writes, with Windows' own marked", async () => {
     stub("24");
     render(<ClockSettings />);
-    const windows = await screen.findByRole("radio", { name: /As Windows does/ });
-    expect(windows).toBeChecked();
-    expect(windows.closest("label")).toHaveTextContent("15:40");
-    expect(windows.closest("label")).toHaveTextContent("now the 24-hour clock");
-    expect(screen.getByRole("radio", { name: /^12-hour/ }).closest("label")).toHaveTextContent(
-      "3:40 PM",
-    );
-    expect(screen.getByRole("radio", { name: /^24-hour/ }).closest("label")).toHaveTextContent(
-      "15:40",
-    );
+    expect(await screen.findByLabelText("Clock")).toHaveDisplayValue("As Windows does, 15:40");
+    expect(screen.getByRole("option", { name: "12-hour, 3:40 PM" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "24-hour, 15:40" })).toBeInTheDocument();
   });
 
   // Away from Windows there is no regional format to follow, and the first
@@ -74,10 +67,8 @@ describe("ClockSettings", () => {
       }),
     });
     render(<ClockSettings />);
-    const first = await screen.findByRole("radio", { name: /ZeitBoard's default/ });
-    expect(first).toBeChecked();
-    expect(first.closest("label")).toHaveTextContent(
-      "The 12-hour clock, until you choose another.",
+    expect(await screen.findByLabelText("Clock")).toHaveDisplayValue(
+      "ZeitBoard's default, 3:40 PM",
     );
     expect(screen.queryByText(/Windows/)).toBeNull();
   });
@@ -94,25 +85,24 @@ describe("ClockSettings", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "The clock setting could not be read.",
     );
-    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByLabelText("Clock")).toBeNull();
   });
 
   // Outside the desktop the clock is the browser's, and was offered as
   // Windows' on any system.
   it("names the browser's clock as the browser's outside the desktop", async () => {
     render(<ClockSettings />);
-    const first = await screen.findByRole("radio", { name: /As this browser does/ });
-    expect(first).toBeChecked();
+    expect(await screen.findByLabelText("Clock")).toHaveDisplayValue(/^As this browser does/);
     expect(screen.queryByText(/Windows/)).toBeNull();
   });
 
   it("saves a choice and puts it in use at once", async () => {
     const saves = stub("12");
     render(<ClockSettings />);
-    fireEvent.click(await screen.findByRole("radio", { name: /^24-hour/ }));
+    fireEvent.change(await screen.findByLabelText("Clock"), { target: { value: "24" } });
     await waitFor(() => expect(saves).toEqual([{ preference: "24", baseRevision: 1 }]));
     await waitFor(() => expect(windowClock()).toBe("24"));
-    expect(screen.getByRole("radio", { name: /^24-hour/ })).toBeChecked();
+    expect(screen.getByLabelText("Clock")).toHaveValue("24");
   });
 
   it("says when another edit won", async () => {
@@ -133,8 +123,8 @@ describe("ClockSettings", () => {
       }),
     });
     render(<ClockSettings />);
-    fireEvent.click(await screen.findByRole("radio", { name: /^24-hour/ }));
-    expect(await screen.findByRole("status")).toHaveTextContent(/yours was not/);
-    expect(screen.getByRole("radio", { name: /^12-hour/ })).toBeChecked();
+    fireEvent.change(await screen.findByLabelText("Clock"), { target: { value: "24" } });
+    expect(await screen.findByText(/yours was not/)).toBeVisible();
+    expect(screen.getByLabelText("Clock")).toHaveValue("12");
   });
 });

@@ -18,6 +18,8 @@ export type IconName =
   | "chevron"
   | "check"
   | "close"
+  | "send"
+  | "stop"
   | "sparkle";
 
 const paths: Record<IconName, ReactNode> = {
@@ -109,6 +111,8 @@ const paths: Record<IconName, ReactNode> = {
       <path d="m18 6-12 12" />
     </>
   ),
+  send: <path d="M12 19V5M6 11l6-6 6 6" />,
+  stop: <rect x="7" y="7" width="10" height="10" fill="currentColor" />,
   sparkle: (
     <>
       <path d="M12 4v4M12 16v4M4 12h4M16 12h4" />

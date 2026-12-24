@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { Notice } from "../components/Notice";
 import { PageHeader } from "../components/AppShell";
 import { MedicationHistory } from "../components/MedicationHistory";
 import { MedicationFeasibility } from "../components/MedicationFeasibility";
@@ -32,15 +31,6 @@ import { createCoalescedRefresh, type CoalescedRefresh } from "../utils/coalesce
 
 function medicationError(reason: unknown, fallback: string) {
   return reason instanceof Error ? reason.message : fallback;
-}
-
-function medicationServiceLabel(
-  localServicePresent: boolean,
-  data: MedicationsData | null,
-): string {
-  if (!localServicePresent) return "Preview";
-  if (!data) return "Reading your records…";
-  return data.status === "unavailable" ? "Could not be read" : "Saved on this computer";
 }
 
 function useMedicationWorkspace() {
@@ -159,14 +149,18 @@ function MedicationWorkspaceView({
   data,
   loading,
   busy,
+  exporting,
   available,
   mutate,
+  onExport,
 }: {
   data: MedicationsData | null;
   loading: boolean;
   busy: boolean;
+  exporting: boolean;
   available: boolean;
   mutate: MedicationMutation;
+  onExport: () => void;
 }) {
   const loggedMessage = logged(data);
   // With no medication listed there is nothing to record or look back on, so
@@ -228,11 +222,18 @@ function MedicationWorkspaceView({
       ) : (
         <MedicationHistory
           busy={busy}
+          tools={
+            <button
+              className="text-link"
+              type="button"
+              disabled={!available || exporting}
+              onClick={onExport}
+            >
+              {exporting ? "Exporting…" : "Export medications"}
+            </button>
+          }
           onCorrect={(input: MedicationEventCorrectionInput) =>
-            mutate(
-              () => correctMedicationEvent(input),
-              "Dose changed. What was first recorded is kept.",
-            )
+            mutate(() => correctMedicationEvent(input), "Dose changed.")
           }
           onDelete={(eventId: string) =>
             mutate(() => deleteMedicationEvent(eventId), "Dose deleted.")
@@ -271,43 +272,10 @@ export function MedicationsScreen({ embedded }: { embedded?: boolean } = {}) {
 
   return (
     <>
-      <PageHeader
-        title="Medications"
-        actions={
-          <div className="medication-page-actions">
-            <div className="status-cluster">
-              <span
-                className="sync-dot"
-                data-mode={available ? "local" : "unavailable"}
-                aria-hidden="true"
-              />
-              <span>{medicationServiceLabel(localServicePresent, data)}</span>
-            </div>
-            <button
-              className="button secondary compact"
-              type="button"
-              disabled={!available || exporting}
-              onClick={exportData}
-            >
-              {exporting ? "Exporting…" : "Export medications"}
-            </button>
-          </div>
-        }
-        level={embedded ? "panel" : "page"}
-      />
-
-      {/* Read once, then closable; Settings › Display brings it back. */}
-      <Notice id="medications.boundary">
-        <p>
-          {data?.disclaimer ??
-            "These are the times you entered and recorded. They are not medical advice."}
-        </p>
-        <p>
-          {data?.interactionDisclaimer ??
-            "ZeitBoard does not check for interactions between medications. Ask a pharmacist or your clinician."}
-        </p>
-      </Notice>
-
+      {!embedded && <PageHeader title="Medications" />}
+      {data?.status === "unavailable" && (
+        <p className="plan-empty">Your medications could not be read.</p>
+      )}
       {error && (
         <div className="medication-error" role="alert">
           <span>{error}</span>
@@ -324,8 +292,10 @@ export function MedicationsScreen({ embedded }: { embedded?: boolean } = {}) {
         data={data}
         loading={loading}
         busy={busy}
+        exporting={exporting}
         available={available}
         mutate={mutate}
+        onExport={exportData}
       />
 
       <MedicationClinicalReport available={available} />

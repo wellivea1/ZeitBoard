@@ -66,8 +66,8 @@ describe("every screen, as a screen reader meets it", () => {
             unnamed.push(`${role}: ${element.outerHTML.slice(0, 160)}`);
           }
         }
-        // The navigation alone has a dozen: a page that rendered nothing fails.
-        expect(inspected).toBeGreaterThanOrEqual(12);
+        // The masthead alone has nine: a page that rendered nothing fails.
+        expect(inspected).toBeGreaterThanOrEqual(10);
         expect(unnamed).toEqual([]);
 
         const ids = [...container.querySelectorAll("[id]")].map((element) => element.id);

@@ -1,5 +1,5 @@
 import { StrictMode, useState, type ReactNode } from "react";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { proposalsFixture } from "../data/proposals";
 import { ApprovalsProvider } from "./approvals";
@@ -216,8 +216,8 @@ describe("shared approval queue", () => {
       </Providers>,
     );
     expect(await screen.findByText("13 ready")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Review 2 suggestions together" }));
-    expect(screen.getByRole("heading", { name: "Review together" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Decide together" }));
+    expect(screen.getByRole("heading", { name: "Decide together" })).toBeInTheDocument();
     // Leave one out to decide alone.
     fireEvent.click(screen.getByRole("checkbox", { name: /Taxes focus block/ }));
     fireEvent.click(screen.getByRole("button", { name: "Accept 1 suggested time" }));
@@ -226,8 +226,8 @@ describe("shared approval queue", () => {
       proposalIds: ["proposal-email-okafor"],
       decision: "approved",
     });
-    // The left-out suggestion is back as a card of its own.
-    expect(screen.queryByRole("heading", { name: "Review together" })).toBeNull();
+    // The left-out suggestion is back on a row of its own.
+    expect(screen.queryByRole("heading", { name: "Decide together" })).toBeNull();
     expect(screen.getByText("Taxes focus block")).toBeVisible();
   });
 
@@ -245,7 +245,7 @@ describe("shared approval queue", () => {
       </Providers>,
     );
     expect(await screen.findByText("13 ready")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Review 2 suggestions together" }));
+    fireEvent.click(screen.getByRole("button", { name: "Decide together" }));
     fireEvent.click(screen.getByRole("button", { name: "Decline 2 suggested times" }));
     expect(
       await screen.findByText(
@@ -271,7 +271,7 @@ describe("shared approval queue", () => {
   // What an agent asked for is one more decision: counted, shown with the
   // others, and made real only when the owner accepts it (ADR-0051).
   it("counts an assistant's dose and task and makes them only when accepted", async () => {
-    const base = { state: "pending", createdAt: "2099-01-01T21:12:00Z", expiresAt: expiry };
+    const base = { state: "pending", expiresAt: expiry };
     const dose = {
       ...base,
       proposalId: "agent_proposal_dose",
@@ -345,8 +345,14 @@ describe("shared approval queue", () => {
     });
     // Declining adds no task, so nothing is refreshed for it.
     expect(tasksChanged).not.toHaveBeenCalled();
-    expect(screen.getByText("Record a dose · Synthetic evening tablet")).toBeInTheDocument();
-    expect(screen.getByText("Add a task · Call the pharmacy")).toBeInTheDocument();
+    const past = screen.getByText(/Past decisions/).closest("details")!;
+    const row = (title: string) => within(past).getByText(title).closest("article");
+    expect(row("Synthetic evening tablet")).toHaveTextContent(
+      /Dose .*Accepted, from the assistant/,
+    );
+    expect(row("Call the pharmacy")).toHaveTextContent(
+      "New task, 15 minutesDeclined, from the assistant",
+    );
     window.removeEventListener("zeitboard:medication-data-changed", medicationsChanged);
     window.removeEventListener("zeitboard:sleep-data-changed", tasksChanged);
   });
@@ -386,12 +392,11 @@ describe("shared approval queue", () => {
     );
 
     expect(await screen.findByText("Email Dr. Okafor")).toBeVisible();
-    const note = await screen.findByText(/Anything waiting there appears here once it answers\.$/);
+    const note = await screen.findByText("Your server could not be reached.");
     expect(note).toHaveAttribute("role", "status");
-    expect(note).toHaveTextContent("Your server could not be reached.");
     expect(screen.queryByRole("alert")).toBeNull();
     // Said once, though two sources failed the same way.
-    expect(screen.getAllByText(/Anything waiting there/)).toHaveLength(1);
+    expect(screen.getAllByText("Your server could not be reached.")).toHaveLength(1);
   });
 
   it("retains counts and requests during a failed refresh and recovers when disabled", async () => {
@@ -453,9 +458,7 @@ describe("shared approval queue", () => {
       window: "Mon Oct 26, 7:00 PM to 8:30 PM EDT",
       confidence: "High",
       reasonLabels: [],
-      createdLabel: "Proposed now",
       expiresAt: expiry,
-      expiresLabel: "expires later",
       decisionToken: "one-use-token",
     };
     const page = {
@@ -523,9 +526,7 @@ describe("shared approval queue", () => {
             window: "Mon Oct 26, 6:30 PM to 8:00 PM EDT",
             confidence: "High",
             reasonLabels: [],
-            createdLabel: "Proposed Oct 25, 6:19 PM",
             expiresAt: expiry,
-            expiresLabel: "expires Oct 25, 6:34 PM",
           },
         ],
       })),
@@ -536,7 +537,9 @@ describe("shared approval queue", () => {
       </Providers>,
     );
     fireEvent.click(await screen.findByText(/Past decisions/));
-    expect(await screen.findByText(/^Assistant ·/)).toBeVisible();
+    expect((await screen.findByText("Paperwork")).closest("article")).toHaveTextContent(
+      "Accepted, from the assistant",
+    );
     expect(screen.getByRole("button", { name: "Undo your answer on Paperwork" })).toBeVisible();
     expect(screen.queryByText("Place task “Paperwork”")).toBeNull();
   });
@@ -560,9 +563,7 @@ describe("shared approval queue", () => {
             window: "Mon Oct 26, 6:30 PM to 8:00 PM EDT",
             confidence: "High",
             reasonLabels: [],
-            createdLabel: "Proposed Oct 25, 6:19 PM",
             expiresAt: expiry,
-            expiresLabel: "expires Oct 25, 6:34 PM",
           },
         ],
       })),
@@ -573,8 +574,8 @@ describe("shared approval queue", () => {
       </Providers>,
     );
     fireEvent.click(await screen.findByText(/Past decisions/));
-    expect(await screen.findByText("undone")).toBeVisible();
-    expect(screen.queryByText("accepted")).toBeNull();
+    expect(await screen.findByText("Undone")).toBeVisible();
+    expect(screen.queryByText("Accepted")).toBeNull();
   });
   it("serializes decisions and does not resurrect a confirmed decision after a refresh failure", async () => {
     let resolve!: (value: unknown) => void;
@@ -612,7 +613,7 @@ describe("shared approval queue", () => {
     expect(screen.getByText("12 incomplete")).toBeVisible();
     expect(screen.queryByRole("button", { name: /^Accept the chosen time for/ })).toBeNull();
     fireEvent.click(screen.getByText(/Past decisions/));
-    expect(screen.getByText("accepted")).toBeVisible();
+    expect(screen.getByText("Accepted")).toBeVisible();
   });
   it("rejects duplicate pages and preserves drafts for unloaded requests", async () => {
     function More() {

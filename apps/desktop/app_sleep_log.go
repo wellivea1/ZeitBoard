@@ -301,7 +301,7 @@ func (a *App) UndoSleepCorrection(input SleepUndoInput) (SleepEntryDTO, error) {
 		return SleepEntryDTO{}, err
 	}
 	if input.ReviewToken != review.Token() {
-		return SleepEntryDTO{}, errors.New("This night changed meanwhile. Reload the log and open it again before you undo.")
+		return SleepEntryDTO{}, errors.New("This night changed meanwhile. Look at it again before you undo.")
 	}
 	target, ok := undoTarget(review)
 	if !ok {

@@ -38,7 +38,7 @@ export function MedicationFeasibility({
   return (
     // Occasional reading, so it opens on request. The summary still says
     // whether any set time lands in likely sleep.
-    <details className="medication-feasibility" aria-labelledby="medication-feasibility-title">
+    <details className="medication-feasibility fold" aria-labelledby="medication-feasibility-title">
       <summary>
         <h2 id="medication-feasibility-title">Your set times beside your sleep</h2>
         <span>
@@ -62,7 +62,6 @@ export function MedicationFeasibility({
       {scheduled.length === 0 ? (
         <div className="medication-feasibility-empty">
           <strong>No medication has set times yet</strong>
-          <p>Use Schedule on a medication to see its times beside your likely sleep.</p>
         </div>
       ) : (
         <div className="medication-feasibility-list">

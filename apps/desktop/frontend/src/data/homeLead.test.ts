@@ -117,8 +117,6 @@ describe("the lead sentence", () => {
     const marked = "2026-09-24T15:30";
     const said = text(leadParts(awake, outlook, now, undefined, marked));
     expect(said).toMatch(/^You marked going to sleep today at 3:30 PM\./);
-    expect(said).toContain("Tap “I woke up” when you get up");
-    expect(said).toContain("the forecast below runs from your last recorded night");
     expect(said).not.toContain("You have been awake");
     expect(said).not.toContain("Sleep is likely to begin");
 

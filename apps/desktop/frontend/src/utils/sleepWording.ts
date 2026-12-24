@@ -30,6 +30,11 @@ export function nightWording(night: NightTimes) {
   };
 }
 
+/** "7 h 52 min" from "7 hours 52 minutes": a length in a column of them. */
+export function shortLength(words: string) {
+  return words.replace(/ hours?\b/g, " h").replace(/ minutes?\b/g, " min");
+}
+
 const sourceWords: readonly [prefix: string, words: string][] = [
   ["manual", "Logged by you"],
   ["file import", "Imported"],

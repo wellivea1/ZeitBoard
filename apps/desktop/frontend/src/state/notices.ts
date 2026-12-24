@@ -1,11 +1,11 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { findWailsMethod, type WailsRoot } from "../data/wailsBridge";
 
-// Notes that explain how something works are useful once and noise after.
-// Each can be closed with its × and is then listed in Settings › Display,
-// where it can be shown again, one at a time or all together. Anything a
-// decision depends on (a consent disclosure, a warning about deleting, what
-// a share link reveals) is not a note and is never hidden.
+// Something useful once and noise after can be closed with its ×, and is then
+// listed in Settings › Display, where it can be shown again. There were ten of
+// these, and nine explained the page they stood on; those are gone (ADR-0085).
+// Anything a decision depends on (a consent disclosure, a warning about
+// deleting, what a share link reveals) is not a note and is never hidden.
 //
 // Every note is registered here, so Settings can name what is hidden and a
 // note cannot be added without a title to list it under.
@@ -19,42 +19,6 @@ export const noticeCatalog = {
   "home.setup": {
     title: "More you can set up",
     where: "Home",
-  },
-  "home.estimate": {
-    title: "What the forecast is",
-    where: "Home",
-  },
-  "tasks.conflict": {
-    title: "Keeping one version of a task",
-    where: "Plan › Tasks",
-  },
-  "medications.boundary": {
-    title: "What ZeitBoard does with medications",
-    where: "Log › Medications",
-  },
-  "markers.boundary": {
-    title: "What noting a disruption does",
-    where: "Log › Disruptions",
-  },
-  "rhythm.corrections": {
-    title: "Corrections keep the original",
-    where: "Rhythm",
-  },
-  "calendars.ownership": {
-    title: "Your own events are never changed",
-    where: "Data Sources",
-  },
-  "import.how": {
-    title: "How importing works",
-    where: "Data Sources",
-  },
-  "import.activity": {
-    title: "Exporting from Google Takeout",
-    where: "Data Sources",
-  },
-  "sharing.how": {
-    title: "How a share link works",
-    where: "Sharing",
   },
 } as const satisfies Record<string, { title: string; where: string }>;
 

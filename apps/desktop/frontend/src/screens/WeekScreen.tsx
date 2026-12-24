@@ -173,13 +173,6 @@ function predictedSleep(data: CalendarData | null): SleepWindow[] {
   );
 }
 
-function sourceSummary(data: CalendarData) {
-  const events = new Set(data.days.flatMap((day) => day.events.map((event) => event.eventId)));
-  const count = `${events.size} ${events.size === 1 ? "event" : "events"}`;
-  if (data.sources.length === 0) return `${count}; no calendars added yet`;
-  return `${count} from ${data.sources.map((source) => source.label).join(", ")}`;
-}
-
 function shortWeekday(civilDate: string) {
   return new Date(`${civilDate}T12:00:00`).toLocaleDateString(appLocale, { weekday: "short" });
 }
@@ -313,22 +306,14 @@ function WeekNotes({
       )}
       {data && data.status !== "estimated" && (
         <p className="week-warning">
-          No sleep forecast to draw yet. <a href="#/log/sleep">Log sleep</a> and it appears here.
+          There is no forecast yet. <a href="#/log/sleep">Log sleep</a>
         </p>
       )}
     </>
   );
 }
 
-function WeekFoot({
-  data,
-  canExport,
-  unplaced,
-}: {
-  data: CalendarData | null;
-  canExport: boolean;
-  unplaced: number;
-}) {
+function WeekFoot({ canExport, unplaced }: { canExport: boolean; unplaced: number }) {
   const [exporting, setExporting] = useState(false);
   const [notice, setNotice] = useState("");
   const exportAccepted = () => {
@@ -359,16 +344,14 @@ function WeekFoot({
         <span data-key="recorded">Recorded sleep</span>
         <span data-key="event">Event</span>
         <span data-key="accepted">Accepted time</span>
-        <span data-key="suggested">Suggested, not yet accepted</span>
+        <span data-key="suggested">Suggested</span>
       </p>
       <p className="week-sources">
-        {data && <span>{sourceSummary(data)}.</span>}
         <a href="#/data-sources">Manage calendars</a>
         <button
           className="text-link"
           type="button"
           disabled={!canExport || exporting}
-          title="Save the times you accepted as an .ics file for another calendar app"
           onClick={exportAccepted}
         >
           {exporting ? "Exporting…" : "Export accepted times"}
@@ -440,11 +423,7 @@ export function WeekScreen() {
 
   return (
     <section className="week" aria-labelledby="week-title">
-      {calendar.source === "fixture" && (
-        <PlaceholderNotice>
-          Sample calendar. Nothing is read from your files or written anywhere.
-        </PlaceholderNotice>
-      )}
+      {calendar.source === "fixture" && <PlaceholderNotice>Sample calendar</PlaceholderNotice>}
       <WeekToolbar
         start={start}
         days={days}
@@ -496,7 +475,7 @@ export function WeekScreen() {
           {calendar.loading ? "Reading the calendar…" : "The calendar is not available."}
         </p>
       )}
-      <WeekFoot data={data} canExport={calendar.source === "local"} unplaced={unplaced.length} />
+      <WeekFoot canExport={calendar.source === "local"} unplaced={unplaced.length} />
       {event && (
         <EventInspector
           event={event}
