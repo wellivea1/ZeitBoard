@@ -402,7 +402,7 @@ func TestAddSleepEntryValidatesCivilRange(t *testing.T) {
 	}
 }
 
-func newTestApp(t *testing.T) *App {
+func newTestApp(t testing.TB) *App {
 	t.Helper()
 	// A test that chose the 24-hour clock does not leave it to the next one.
 	windowClock.Store(uint32(civilfmt.TwelveHour))

@@ -1,10 +1,12 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	calendarcore "non24.app/core/calendar"
 	"non24.app/core/domain"
 	"non24.app/core/estimation"
 	"non24.app/core/outlook"
@@ -174,5 +176,86 @@ func TestTheEndOfTodayIsJudgedByWhatIsLeft(t *testing.T) {
 		if got := weeksAheadDay(day, awake, open, false, example.now.UTC); got.Fit != example.fit || got.AwakeLabel != example.label {
 			t.Errorf("at %s the day is %q, %q; want %q, %q", example.now.UTC.Format("15:04"), got.Fit, got.AwakeLabel, example.fit, example.label)
 		}
+	}
+}
+
+// Measure rendering the same forecast when changing the hours to fit.
+func BenchmarkWeeksAheadCalendar(b *testing.B) {
+	app := newTestApp(b)
+	seedDrift(b, app, 60, func(int) time.Duration { return 0 })
+	ctx := b.Context()
+	now := app.currentTime().UTC().Truncate(time.Minute)
+	state, err := app.localEstimate(ctx, now)
+	if err != nil {
+		b.Fatal(err)
+	}
+	estimate, _, err := (estimation.RobustEstimator{}).EstimateAhead(ctx, state.Sessions, now, weeksAheadCycles)
+	if err != nil {
+		b.Fatal(err)
+	}
+	hours := app.weeksAheadHours("", &WeeksAheadDTO{})
+	b.ReportAllocs()
+	for b.Loop() {
+		view := WeeksAheadDTO{}
+		if err := app.fillWeeksAhead(ctx, &view, estimate, state, hours, now); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func TestAheadCalendarSplitsAtTheViewersMidnight(t *testing.T) {
+	zone, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	friday := time.Date(2026, 3, 6, 0, 0, 0, 0, zone)
+	saturday := friday.AddDate(0, 0, 1)
+	c := aheadCalendar{today: friday, now: friday, end: friday.AddDate(0, 0, 4).Add(3 * time.Hour),
+		events: []calendarcore.Event{
+			{Title: "Overnight", StartAt: saturday.Add(-time.Hour), EndAt: saturday.Add(30 * time.Minute)},
+			{Title: "Midnight", StartAt: saturday, EndAt: saturday},
+			{Title: "All day", StartAt: friday, EndAt: saturday, AllDay: true},
+		}}
+	// London stays on GMT as New York changes its clocks on Sunday.
+	hours := domain.OpenHours{ZoneID: "Europe/London", Days: []domain.OpenDay{
+		{Day: time.Saturday, StartLocal: "04:00", EndLocal: "06:00"},
+		{Day: time.Monday, StartLocal: "04:00", EndLocal: "06:00"},
+	}}
+	days, err := c.days(&hours)
+	if err != nil || len(days) != 4 {
+		t.Fatalf("got %d complete days, %v", len(days), err)
+	}
+	for i, want := range [][]WeeksAheadSpanDTO{
+		{{FromHour: 23, ToHour: 24}}, {{FromHour: 0, ToHour: 1}}, {}, {{FromHour: 0, ToHour: 2}},
+	} {
+		if !slices.Equal(days[i].Open, want) {
+			t.Errorf("day %d hours: %+v, want %+v", i, days[i].Open, want)
+		}
+	}
+	if !slices.Equal(days[0].Events, []WeeksAheadSpanDTO{{FromHour: 23, ToHour: 24, Title: "Overnight"}}) ||
+		!slices.Equal(days[1].Events, []WeeksAheadSpanDTO{{FromHour: 0, ToHour: 0.5, Title: "Overnight"}, {FromHour: 0, ToHour: 0.25, Title: "Midnight"}}) {
+		t.Errorf("events across midnight: %+v / %+v", days[0].Events, days[1].Events)
+	}
+}
+
+func TestWeeksAheadKeepsBothSidesOfTheRepeatedHour(t *testing.T) {
+	zone, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	day := time.Date(2026, 11, 1, 0, 0, 0, 0, zone)
+	// 01:45 EDT to 01:15 EST. A backwards span is dropped by the chart.
+	start, end := day.Add(105*time.Minute), day.Add(135*time.Minute)
+	c := aheadCalendar{today: day, now: day, end: day.AddDate(0, 0, 1),
+		events:   []calendarcore.Event{{Title: "Late", StartAt: start, EndAt: end}},
+		segments: []outlook.Segment{{Presence: outlook.PresenceAsleep, Interval: domain.TimeRange{Start: domain.ZonedInstant{UTC: start.UTC()}, End: domain.ZonedInstant{UTC: end.UTC()}}}},
+	}
+	days, err := c.days(nil)
+	if err != nil || len(days) != 1 {
+		t.Fatalf("days %+v, %v", days, err)
+	}
+	if !slices.Equal(days[0].Events, []WeeksAheadSpanDTO{{FromHour: 1.75, ToHour: 2, Title: "Late"}, {FromHour: 1, ToHour: 1.25, Title: "Late"}}) ||
+		!slices.Equal(days[0].Bands, []WeeksAheadBandDTO{{FromHour: 1.75, ToHour: 2, Kind: "asleep"}, {FromHour: 1, ToHour: 1.25, Kind: "asleep"}}) {
+		t.Errorf("repeated hour: %+v", days[0])
 	}
 }
