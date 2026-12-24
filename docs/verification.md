@@ -4547,3 +4547,17 @@ as they were and chosen by the owner.
     the log still held the old one (`SleepLogPanel.test.tsx`);
   - why a setting could not be changed was wiped by the next reading of it (`useSystemStatus.test.tsx`).
 - **Not checked:** a real phone, a real ChatGPT sign-in, and a screen reader.
+
+## A mark and a drawn name, 2026-12-23
+
+The decision is [ADR-0087](decisions/0087-a-weave-and-a-held-i.md).
+
+- **Looked at in the built Windows program**, on a made-up profile: the title bar, the heading, and the icon its tray
+  holds, read back from the running program. Every size in `icon.ico` was read back from the file it was built into.
+- **The heading** in all five themes, and at 940 and 480 pixels wide. The first build showed the name at a sixth of
+  its size, because the rule for small icons reached it. No test sees that, so it has to be looked at.
+- **Looked at on an emulator**: the launcher, and the top bar light, dark and at twice the text size, where the mark
+  and the name keep their size so that the date has room. `ScreenAccessibilityTest` passes.
+- **Drawn for a look, not seen on a device**: the launcher's one-colour icon and the status bar's.
+- `npm run lint` compares the twelve icon files with `scripts/make-icons.mjs`, pixel by pixel where they are pixels.
+- **Not checked:** a real phone, and any trademark register.

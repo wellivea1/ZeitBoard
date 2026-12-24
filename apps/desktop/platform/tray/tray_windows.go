@@ -35,8 +35,15 @@ const (
 	tpmReturnCmd   = 0x0100
 
 	idiApplication = 32512
-	idShow         = 1001
-	idQuit         = 1002
+	// The build puts the program's own icon under this number.
+	idiProgram    = 3
+	imageIcon     = 1
+	loadShared    = 0x8000
+	smallIconWide = 49
+	smallIconHigh = 50
+
+	idShow = 1001
+	idQuit = 1002
 )
 
 var (
@@ -53,6 +60,8 @@ var (
 	procPostMessage           = user32.NewProc("PostMessageW")
 	procPostQuitMessage       = user32.NewProc("PostQuitMessage")
 	procLoadIcon              = user32.NewProc("LoadIconW")
+	procLoadImage             = user32.NewProc("LoadImageW")
+	procGetSystemMetrics      = user32.NewProc("GetSystemMetrics")
 	procLoadCursor            = user32.NewProc("LoadCursorW")
 	procCreatePopupMenu       = user32.NewProc("CreatePopupMenu")
 	procAppendMenu            = user32.NewProc("AppendMenuW")
@@ -204,7 +213,7 @@ func (controller *windowsController) run() {
 	instance, _, _ := procGetModuleHandle.Call(0)
 	className, _ := syscall.UTF16PtrFromString("Non24PlannerTrayWindow")
 	windowProc := syscall.NewCallback(controller.windowProc)
-	icon, _, _ := procLoadIcon.Call(0, idiApplication)
+	icon := trayIcon(instance)
 	controller.icon = icon
 	cursor, _, _ := procLoadCursor.Call(0, 32512)
 	class := windowClassEx{
@@ -245,6 +254,18 @@ func (controller *windowsController) run() {
 	}
 	data := notifyIconData{Size: uint32(unsafe.Sizeof(notifyIconData{})), Window: window, ID: 1}
 	procShellNotifyIcon.Call(nimDelete, uintptr(unsafe.Pointer(&data)))
+}
+
+// trayIcon is ZeitBoard's own icon, drawn for the size the tray has. A copy
+// run from source has none and shows the one Windows gives any program.
+func trayIcon(instance uintptr) uintptr {
+	wide, _, _ := procGetSystemMetrics.Call(smallIconWide)
+	high, _, _ := procGetSystemMetrics.Call(smallIconHigh)
+	if icon, _, _ := procLoadImage.Call(instance, idiProgram, imageIcon, wide, high, loadShared); icon != 0 {
+		return icon
+	}
+	icon, _, _ := procLoadIcon.Call(0, idiApplication)
+	return icon
 }
 
 var addWindowsTrayIcon = func(window, icon uintptr) error {

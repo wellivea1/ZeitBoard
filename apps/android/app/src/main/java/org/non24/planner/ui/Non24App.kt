@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
@@ -70,6 +71,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -106,6 +108,7 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import org.non24.planner.R
 import org.non24.planner.data.DurableLocalDataState
 import org.non24.planner.data.ServerCertificate
 import org.non24.planner.data.SyncState
@@ -1840,11 +1843,11 @@ private fun BrandBar(now: Instant) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(
-                "ZeitBoard",
-                style = MaterialTheme.typography.headlineMedium.copy(fontStyle = FontStyle.Italic, fontWeight = FontWeight.Medium),
-                color = Ink,
-            )
+            // A drawing keeps its size, so that the date beside it has room when the reader's text is large.
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Image(painterResource(R.drawable.brand_mark), contentDescription = null, modifier = Modifier.height(20.dp))
+                Image(painterResource(R.drawable.brand_name), contentDescription = "ZeitBoard", modifier = Modifier.height(20.dp))
+            }
             val today = now.atZone(ZoneId.systemDefault())
             Text(
                 DateTimeFormatter.ofPattern("EEE d MMM", locale).format(today).uppercase(locale),

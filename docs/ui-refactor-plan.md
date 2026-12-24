@@ -612,7 +612,8 @@ out three ways.
   555 KB) and lets Newsreader's optical-size axis pick the display cut for large
   text. Android carries the TTFs (about 1.1 MB) and asks for the display cut in
   its display styles. Characters outside the bundled ranges fall back to the
-  system serif and sans.
+  system serif and sans. *(ADR-0087, 2026-12-23: the heading's name is drawn, not
+  typed, with the mark beside it.)*
 - **No cards, pills, stripes or shadows.** Radii are 0. A section is a
   small-capital title over an ink rule; an entry is a serif title with a
   sentence under it; a state is a word in small capitals whose colour is the

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The weave, on the launcher's navy. Drawn by scripts/make-icons.mjs. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#EC8661"
+        android:pathData="M57.7 30H78V40.8H57.7a2.9 2.9 0 0 1 -2.9 -2.9V32.9a2.9 2.9 0 0 1 2.9 -2.9Z" />
+    <path
+        android:fillColor="#F2EEE5"
+        android:pathData="M45.3 42.4H62.7a2.9 2.9 0 0 1 2.9 2.9V50.3a2.9 2.9 0 0 1 -2.9 2.9H45.3a2.9 2.9 0 0 1 -2.9 -2.9V45.3a2.9 2.9 0 0 1 2.9 -2.9ZM30 54.8H50.3a2.9 2.9 0 0 1 2.9 2.9V62.7a2.9 2.9 0 0 1 -2.9 2.9H30V54.8ZM30 67.2H37.9a2.9 2.9 0 0 1 2.9 2.9V75.1a2.9 2.9 0 0 1 -2.9 2.9H30V67.2ZM70.1 67.2H78V78H70.1a2.9 2.9 0 0 1 -2.9 -2.9V70.1a2.9 2.9 0 0 1 2.9 -2.9Z" />
+    <path
+        android:fillColor="#4A5E86"
+        android:pathData="M30 30H40.8V50.3a2.9 2.9 0 0 1 -2.9 2.9H32.9a2.9 2.9 0 0 1 -2.9 -2.9V30ZM42.4 30H53.2V37.9a2.9 2.9 0 0 1 -2.9 2.9H45.3a2.9 2.9 0 0 1 -2.9 -2.9V30ZM45.3 67.2H50.3a2.9 2.9 0 0 1 2.9 2.9V78H42.4V70.1a2.9 2.9 0 0 1 2.9 -2.9ZM57.7 54.8H62.7a2.9 2.9 0 0 1 2.9 2.9V78H54.8V57.7a2.9 2.9 0 0 1 2.9 -2.9ZM70.1 42.4H75.1a2.9 2.9 0 0 1 2.9 2.9V62.7a2.9 2.9 0 0 1 -2.9 2.9H70.1a2.9 2.9 0 0 1 -2.9 -2.9V45.3a2.9 2.9 0 0 1 2.9 -2.9Z" />
+</vector>
