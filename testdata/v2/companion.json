@@ -2,7 +2,9 @@
   "algorithm_version": "own-pace/v4",
   "confidence": {
     "level": "medium",
-    "reasons": ["Synthetic contract example with explicit uncertainty."]
+    "reasons": [
+      "Synthetic contract example with explicit uncertainty."
+    ]
   },
   "contains_synthetic_data": true,
   "forecasts": [
