@@ -63,6 +63,7 @@ func TestAnUpdateHasTheRunningZeitBoardEnd(t *testing.T) {
 		show: func(context.Context) { shown = true }, hide: func(context.Context) {},
 		quit: func(context.Context) { close(ended) },
 	}
+	app.ctx = context.Background()
 	app.window.ready = true
 	app.onSecondInstance([]string{"ZeitBoard.exe", quitFlag})
 	select {

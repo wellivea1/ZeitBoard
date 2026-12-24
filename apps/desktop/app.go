@@ -470,6 +470,8 @@ func (a *App) startup(ctx context.Context) {
 	a.serviceMu.Lock()
 	defer a.serviceMu.Unlock()
 	if a.closing.Load() {
+		// An update asked us to quit before the toolkit could hear it.
+		a.leave(ctx)
 		return
 	}
 	a.ctx = ctx

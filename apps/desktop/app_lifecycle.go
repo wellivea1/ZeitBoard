@@ -167,7 +167,15 @@ func (a *App) QuitApp() {
 func (a *App) onSecondInstance(args []string) {
 	switch {
 	case slices.Contains(args, quitFlag):
-		a.leave(a.applicationContext())
+		// The single-instance listener starts before the window and its
+		// actions exist. Let startup handle a quit that arrives that early.
+		a.serviceMu.Lock()
+		defer a.serviceMu.Unlock()
+		if a.ctx == nil {
+			a.closing.Store(true)
+			return
+		}
+		a.leave(a.ctx)
 	case !launchedInBackground(args):
 		a.showDesktopWindow()
 	}

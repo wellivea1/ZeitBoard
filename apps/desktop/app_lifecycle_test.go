@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wailsapp/wails/v3/pkg/application"
+
 	"non24.app/desktop/platform/autostart"
 	"non24.app/desktop/platform/tray"
 )
@@ -54,6 +56,20 @@ func TestHiddenLaunchRecoversWhenTrayUnavailableInEitherStartupOrder(t *testing.
 			t.Fatal("hid without a recovery surface")
 		}
 	}
+}
+
+// An update asks the ZeitBoard that runs to end, and that one may have started a
+// moment ago. It has no window loop yet that could hear of it.
+func TestAQuitBeforeTheWindowLoopIsHeardOnceItStarts(t *testing.T) {
+	a, _, _, quit := lifecycleApp(t)
+	actions := a.window.actions
+	a.window.actions = windowActions{}
+	a.onSecondInstance([]string{"ZeitBoard", quitFlag})
+	a.window.actions = actions
+	if err := a.ServiceStartup(context.Background(), application.ServiceOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "ending", func() bool { return quit.Load() == 1 })
 }
 
 func TestCloseHidesButExplicitQuitAndTrayLossDoNot(t *testing.T) {
