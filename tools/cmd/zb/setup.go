@@ -1,10 +1,7 @@
 package main
 
 import (
-	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"regexp"
 	"runtime"
 	"strconv"
@@ -60,19 +57,4 @@ func javaVersion(output string) int {
 	}
 	version, _ := strconv.Atoi(match[1])
 	return version
-}
-
-var versionPattern = regexp.MustCompile(`const Number = "(\d+\.\d+\.\d+)"`)
-
-// version is the one number everything that ships carries.
-func (t *tool) version() (string, error) {
-	source, err := os.ReadFile(filepath.Join(t.root, "core", "version", "version.go"))
-	if err != nil {
-		return "", err
-	}
-	match := versionPattern.FindSubmatch(source)
-	if match == nil {
-		return "", errors.New("core/version/version.go names no version")
-	}
-	return string(match[1]), nil
 }

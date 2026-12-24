@@ -3,6 +3,7 @@ package service
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"non24.app/server/internal/config"
@@ -34,5 +35,15 @@ func TestTheFilesMadeAreAllAServerNeeds(t *testing.T) {
 	again, err := config.Load(filepath.Join(root, configName))
 	if err != nil || string(again.DataKey) != string(made.DataKey) || again.ListenAddress != "127.0.0.1:9000" {
 		t.Fatalf("again %+v, %v", again, err)
+	}
+	if err := usable(root); err != nil {
+		t.Fatal(err)
+	}
+	// One that the old script wrote names a secret there is none of any more.
+	if err := os.WriteFile(filepath.Join(root, configName), []byte(`{"dataDir":"data","dataKeyFile":"secrets/data-key.txt","enrollmentSecretFile":"secrets/enrollment-secret.txt"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := usable(root); err == nil || !strings.Contains(err.Error(), root) || !strings.Contains(err.Error(), "enrollmentSecretFile") {
+		t.Fatalf("an earlier server's configuration: %v", err)
 	}
 }

@@ -71,6 +71,9 @@ func setup(ctx context.Context) error {
 	if err := makeFiles(folder); err != nil {
 		return failed("write the server's files", err)
 	}
+	if err := usable(folder); err != nil {
+		return err
+	}
 	kept, err := register(manager, program, folder)
 	if err != nil {
 		return err

@@ -86,6 +86,9 @@ func setup(ctx context.Context) error {
 	if err := makeFiles(dataRoot); err != nil {
 		return failed("write the server's files", err)
 	}
+	if err := usable(dataRoot); err != nil {
+		return err
+	}
 	if err := giveTo(account, dataRoot); err != nil {
 		return failed("give the server its folder", err)
 	}

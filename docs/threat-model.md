@@ -2,9 +2,10 @@
 
 Architecture: **connected, self-hosted, bring-your-own-key**
 ([ADR-0007](decisions/0007-connected-cloud-architecture.md),
-[ADR-0008](decisions/0008-self-hostable-backend-byok-llm.md)). The user runs their own backend
-instance; their data syncs to _that_ instance; the assistant talks to an LLM provider the user
-configures with their own key. The project ships software and operates no service. This model is not
+[ADR-0008](decisions/0008-self-hostable-backend-byok-llm.md)). The user runs their own server, inside
+ZeitBoard ([ADR-0089](decisions/0089-zeitboard-brings-its-own-server.md)) or on a computer of its own;
+their data syncs to _that_ one; the assistant talks to an LLM provider the user chooses, with their own
+key or their ChatGPT plan. The project ships software and operates no service. This model is not
 legal advice.
 
 ## Roles
@@ -33,7 +34,8 @@ availability.
 
 1. Platform collectors → Go core.
 2. Core → local storage (SQLite on each device).
-3. Device ↔ **self-hosted sync server** (network; authenticated; TLS). _New._
+3. Device ↔ **the user's server** (network; authenticated; TLS). A device crosses it for the first time with a
+   code used once (ADR-0090).
 4. Server → **storage at rest** on the operator's instance. _New._
 5. Core/server → **BYOK LLM provider** — minimized, redacted context egresses under the user's key,
    or under the owner's ChatGPT plan through a sign-in the server holds (ADR-0066). _New._
@@ -44,7 +46,8 @@ availability.
 9. Private state → **trusted-view projection** → trusted recipient (default-deny).
 10. Owner-selected export or table of sleep → local reader (ADR-0091); owner-selected Google Takeout / My Activity
     export → times-only reader (ADR-0059) → local store; Windows System log → six power entries,
-    with the owner's second choice (ADR-0060) → desktop activity records.
+    with the owner's second choice (ADR-0060) → desktop activity records; a backup file and its password →
+    the records beside those in use (ADR-0092).
 11. Development tools / CI → synthetic fixtures only.
 12. Local agent client (MCP) ↔ **desktop-local endpoint** on loopback: a same-machine boundary
     crossed with a bearer token, guarded by a loopback bind and per-request check, rejection of any
@@ -74,7 +77,8 @@ availability.
 
 ## Adversaries
 
-A network attacker on the device↔server path; someone who obtains the server host or a
+A network attacker on the device↔server path, or another device on the same network; someone who
+sees the screen while a code is shown; someone who obtains the server host or a
 backup; a buggy or malicious **external agent** (MCP client); a malformed or hostile
 **import file**; a supply-chain/CI compromise; a trusted-view recipient who retains a
 projection. **Out of scope:** a fully compromised OS/device or server host, a malicious
@@ -107,13 +111,13 @@ approval/apply tool. **Server-side erasure (ADR-0017)** is implemented: an authe
 endpoint hard-deletes synced payloads, tombstones block resurrection, and desktop clients apply
 pulled tombstones as local hard-deletes. Android applies pulled records and erasures atomically with
 its cursor, invalidates affected cached forecasts, and persists Health Connect re-import suppression
-across re-enrollment. Android has separately consented background sleep sync, durable bounded retry
-and enrollment generations; HTTP redirects cannot forward credentials, and uploads cannot promote
+when it is connected again. Android has separately consented background sleep sync, durable bounded retry
+and connection generations; HTTP redirects cannot forward credentials, and uploads cannot promote
 provider revisions to human confirmation. The server rejects new corrections targeting erased
-observations and removes retained dependent revisions during erasure (ADR-0038). Clients trust the owner's server through
-the system's roots plus at most one certificate the owner chose (ADR-0055), with verification on.
-Skipping verification is refused everywhere except localhost. The daemon's kept localhost key is
-readable by the owner only. Source reports
+observations and removes retained dependent revisions during erasure (ADR-0038). **Joining (ADR-0090)**
+binds a code to the server's certificate, and the device then trusts that certificate alone, or, for one
+from a public authority, its name. Nothing can turn that off. The certificate's key is readable by the
+server's own account only, and is never replaced because it could not be read. Source reports
 (ADR-0054) carry only check outcomes, check instants and a held count. The server validates them
 with the same `core/sources` code the desktop uses and reads none of them. A forged report could
 only misstate why records stopped. It cannot add, move or hide a sleep record. **Files of
@@ -140,9 +144,16 @@ current guarantees.
 | Threat                                                                  | Impact                                                                                                     | Mitigation                                                                                                                                                                                                                                                                                                                                                                                            |
 | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Over-broad platform permission                                          | Unrelated private data becomes accessible                                                                  | Request only required permissions; collection permission-gated and user-initiated; isolate adapters                                                                                                                                                                                                                                                                                                   |
-| Unauthenticated or MITM sync                                            | Private model intercepted or altered in transit                                                            | TLS serving; per-device bearer credentials; token hashes stored server-side; repeated record IDs are idempotent no-ops and conflicting payloads are rejected                                                                                                                                                                                                                                          |
+| Unauthenticated or MITM sync | Private model intercepted or altered in transit | TLS serving; the device trusts the one certificate its code was bound to (ADR-0090); per-device bearer credentials; token hashes stored server-side; repeated record IDs are idempotent no-ops and conflicting payloads are rejected |
+| A joining code seen, guessed or intercepted (ADR-0090) | Someone else's device joins and reads the history | A code works once, for ten minutes, and only while it is shown; five wrong codes from one address are refused for ten minutes; the server keeps a digest of it. A machine in between shows another certificate, and the device never sends it the code. The new device is listed at once, with Remove beside it. Residual: whoever photographs the screen within those minutes can join |
+| A device on the network looks for ZeitBoard, or answers in its place | The home's network learns that ZeitBoard is used; a false server is joined | The server answers a search with a port and a random number only, no name, and only on networks where a device was connected before; elsewhere it drops every connection before saying anything (ADR-0089). A false answer fails the code's check of the certificate |
+| A backup file in other hands (ADR-0092) | Everything recorded is read | The file is made only when asked, and is encrypted with a password (age, scrypt), asked for twice and at least eight characters long. It holds no sign-in. Residual: a weak password |
+| A made-up backup or a newer one is put back | Records replaced or damaged | It is unpacked beside the records and opened before anything is replaced; names and sizes are bounded; an unknown format is refused; what was there is kept for two weeks |
+| Looking for a new version tells who uses ZeitBoard | GitHub learns an address and a time | Off unless ticked, then once a day; the request carries no version, no identifier and nothing about the person. ZeitBoard downloads and installs nothing by itself |
+| A changed setup file, or one from elsewhere | Someone else's program runs as the owner, or as an administrator | HTTPS from the project's releases; every program signed before a public release (release-checks, 3); the compiler and actions pinned by checksum; the setup file is tried on a clean computer with every change. Residual until it is signed: nothing on the computer tells a changed file from a true one |
+| The server's program or folder swapped by another account (ADR-0093) | Someone else's program runs as the service | The service runs only a program in `Program Files` or `/usr/local/bin`; its folder has to belong to administrators and is closed to everyone but them and the service; the service has an account of its own with no rights elsewhere |
 | Server host compromise or stolen backup                                 | Full private history disclosed                                                                             | Operator-keyed AES-256-GCM payload encryption at rest; no project telemetry; self-hosting runbook covers TLS, key handling, and encrypted backups                                                                                                                                                                                                                                                     |
-| Another account on the user's own computer                              | Full local history, and the device's bearer token, read from disk                                          | The database, its write-ahead log, the backend token, the settings files and every export carry a protected DACL granting only the account that created them (a real ACL, not a mode argument Windows ignores); the permission is read back and asserted, and Settings reports what was checked (ADR-0035)                                                                                            |
+| Another account on the user's own computer | Full local history, and the device's bearer token, read from disk | The database, its write-ahead log, the backend token, the inner server's folder, the settings files, the copies made before a change and every export carry a protected DACL granting only the account that created them (a real ACL, not a mode argument Windows ignores); the permission is read back and asserted, and Settings reports what was checked (ADR-0035) |
 | Stolen or imaged disk, or a program running as the user                 | Full local history disclosed                                                                               | **Partly mitigated.** By choice, Windows encrypts the data folder and every file in it (ADR-0063), so a stolen or imaged disk, or another operating system, reads nothing. A program running as the owner still can, because Windows decrypts for the owner's account, and so could anyone who signs in as the owner. Encryption inside the database would need a driver change: `modernc.org/sqlite` offers whole-database serialize/deserialize and a read-only VFS, but no writable VFS to put a page cipher behind, and SQLCipher needs CGO; ADR-0035 and its update record the analysis and the CGo-free option, which the owner chose on 2026-10-18 not to adopt: Windows' file encryption stays, and other systems are pointed to their own disk encryption. Settings and privacy.md say what is and is not protected |
 | BYOK credential leak                                                    | Provider key stolen or abused                                                                              | Provider keys are loaded from env or secret files, never returned by status APIs, never logged, never placed in LLM context, and never projected                                                                                                                                                                                                                                                      |
 | ChatGPT sign-in intercepted, or its token leaked or reused (ADR-0066)   | Someone uses the owner's plan, or the assistant's context goes to another account                         | The server holds the whole sign-in: PKCE (S256), state and nonce stay on it, so the code a device relays is useless without the verifier. Redirects accepted only as `http://127.0.0.1:<port>/auth/callback`. Discovery endpoints must share `auth.openai.com`'s origin, redirects are never followed, and the client is checked against the one registered. ID tokens are verified (RS256 against the issuer's keys, issuer, audience, party, times, nonce) and pinned to the account kept, so another account cannot take over an ended sign-in. The refresh token is sealed with the data key, rotated one refresh at a time, kept before use, and never sent to a device, log, connector or portal. A sign-in without plan usage is revoked at once, and disconnecting revokes. Offered only when the configuration names ChatGPT, never on a server left without a provider. Any enrolled device may connect or disconnect the account, as enrolled devices are the owner's, and each change is audited with the device that made it. Residual: a server host compromise exposes the token like any other server secret |
@@ -162,7 +173,7 @@ current guarantees.
 | Malicious or oversized Takeout / My Activity export                     | Resource exhaustion; content retained; misleading inference                                                | Owner-chosen file only; zip entries and JSON read as streams, never held whole; one entry may use at most 1 MiB and an export at most 10,000,000 entries; the decoder keeps only a header's presence and the time, so titles, links, products and places never leave it; times before 2000 or more than a day after reading are counted unusable; HTML exports refused; minutes kept locally, never synced or projected; suggestions shadow-only behind ADR-0031's gate; a fuzz test runs over the reader |
 | Source mutation                                                         | Audit history and estimator support become misleading                                                      | Append-only observations and corrections; effective read model; persistence tests                                                                                                                                                                                                                                                                                                                     |
 | Time-zone confusion                                                     | Incorrect drift or schedule proposals                                                                      | UTC instants plus IANA zones; half-open intervals; DST-focused tests                                                                                                                                                                                                                                                                                                                                  |
-| A shared choice changed from a lost or misused device                  | An enrolled device turns sharing a status on by default for every device                                   | A link still shows a status only if the owner set that link to, on the computer; the default changes only what new reports carry, and each report can be kept back; both devices show the choice they follow beside the switch; revoking the device's enrollment stops its records (ADR-0074) |
+| A shared choice changed from a lost or misused device                  | An enrolled device turns sharing a status on by default for every device                                   | A link still shows a status only if the owner set that link to, on the computer; the default changes only what new reports carry, and each report can be kept back; both devices show the choice they follow beside the switch; removing the device stops its records (ADR-0074) |
 | A provider's deletion misread from a partial read                       | A night is left out because a read missed it, not because it was deleted                                   | A night counts as gone only after a complete read of this phone's own Health Connect, and only one this phone read, synced and that began a day or more inside the window; the record is kept, a later read that returns it counts it again, and the owner's correction counts it at once (ADR-0072) |
 | A night's recorded clock read as a location                             | The offset a night away was recorded on says roughly where the owner slept                                 | It goes only to the owner's server and devices; no share link, visitor, assistant or log is sent it; a night recorded at home carries none (ADR-0073) |
 | Context marker mistaken for diagnosis or cause                          | A self-report annotation appears to explain or medically classify a rhythm change                          | Only four neutral user-report kinds exist; markers are structurally excluded from estimation and scheduling; UI and export provenance identify self-report; copy says they do not establish cause, diagnose, or recommend treatment                                                                                                                                                                   |
@@ -241,14 +252,22 @@ revocation are the remedies. Approval discloses the chosen time to whoever holds
 requester cookie or the one-time code, including anyone the visitor passed it to.
 Request limits are per portal session and per profile, so a visitor with several
 sessions is bounded by the per-profile pending cap rather than the per-session daily
-one. A visitor proposal is filed against an enrolled device because proposals are keyed
-to a creating device and a visitor has none; with no enrolled device the request stays
+one. A visitor proposal is filed against a connected device because proposals are keyed
+to a creating device and a visitor has none; with none connected the request stays
 visibly queued.
+
+Joining by code has not been reviewed by anyone else yet, and ADR-0090 asks for that before it is relied
+on. Whoever sees the QR Code while it is shown can join; the list of devices is the remedy.
 
 ## Security verification
 
 - Sync: assert authentication is required, transport is TLS, and replayed messages are
   rejected.
+- Joining: assert a code works once, ends after ten minutes and after five wrong tries, and that a device never
+  sends it to a server with another certificate; assert a certificate that cannot be read is not replaced.
+- Backups: assert a wrong password, a cut file and a changed file are refused with nothing touched, and that no
+  sign-in is in one.
+- The setup file: install, update and remove it on a computer that is thrown away, and assert nothing is left.
 - Desktop-local endpoint: assert non-loopback callers, absent or invalid tokens, and any
   request carrying an `Origin` header are refused; assert the descriptor's DACL is
   owner-only and does not inherit; assert the medical refusal is byte-identical to the

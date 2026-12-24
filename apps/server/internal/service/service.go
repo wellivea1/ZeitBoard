@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 
+	serverconfig "non24.app/server/internal/config"
 	"non24.app/server/internal/provider"
 )
 
@@ -77,6 +78,15 @@ func makeFiles(root string) error {
 		return err
 	}
 	return writeOnce(filepath.Join(root, configName), append(config, '\n'))
+}
+
+// usable says whether the server can start with the configuration in its folder,
+// which may be of an earlier version, or changed by hand.
+func usable(root string) error {
+	if _, err := serverconfig.Load(filepath.Join(root, configName)); err != nil {
+		return fmt.Errorf("The server cannot use the configuration in %s: %w. docs/self-hosting.md says what may be in it.", root, err)
+	}
+	return nil
 }
 
 func writeOnce(path string, data []byte) error {

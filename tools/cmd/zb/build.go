@@ -16,6 +16,7 @@ func (t *tool) build(names []string) error {
 		"server":  t.buildServer,
 		"android": func() error { return t.gradle("assembleDebug") },
 		"setup":   t.buildSetup,
+		"later":   t.buildLaterSetup,
 		"notices": t.buildNotices,
 	}
 	if len(names) == 0 {

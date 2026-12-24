@@ -12,11 +12,14 @@ ZeitBoard is a separate project from the neighboring Zeitlog and Zeitdex workspa
 apps/desktop                Desktop application (Go, Wails 3) and its React window
 apps/android                Native Android Compose companion
 apps/trusted-web-prototype  Static synthetic trusted-view prototype
+apps/server                 The server: inside the desktop, or on a computer of its own
 core                        Go domain, ingest, storage, estimation, and scheduling
 contracts                   Versioned JSON Schemas
 docs                        Product specifications, architecture, privacy, roadmap, and ADRs
-scripts                     Reproducible setup, development, and fixture generation
+installer                   The Windows setup file
+scripts                     The icons, drawn from one description, and the window's rules
 testdata                    Synthetic observations and projected sharing fixtures
+tools                       The developer command, contract checks and trials of the setup file
 ```
 
 ## Current status
@@ -69,46 +72,33 @@ acceptance gate.
 - Browser-only desktop preview data is synthetic and visibly labeled `Sample data`; it is not used
   by the running Wails desktop service.
 
-## Install (end users)
+## Install
 
-To build and install the desktop app in one step — dependencies, build, a
-behavior decision tree (shortcuts, launch-at-startup), and optional server /
-MCP / Android extras:
+There is no release yet. Until there is, make the setup file yourself, as below, or take the one the
+automatic checks keep with each change.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\installer\install.ps1
+**Windows 10 and 11.** Run `ZeitBoard-Setup.exe`. It needs no administrator, and asks what runs on this computer:
+ZeitBoard with its server, only the app, or only the server. ZeitBoard then guides through the rest: the phone,
+the nights you already have, your calendar and the assistant.
+
+**Android 8 and later.** ZeitBoard on the computer shows a QR Code that opens the download, and another that
+connects the phone.
+
+**A server on a computer of its own**, Linux included: [`docs/self-hosting.md`](docs/self-hosting.md).
+
+[`docs/install-update-design.md`](docs/install-update-design.md) says what goes where, how updates work and what
+removing leaves.
+
+## Build and test
+
+You need Go 1.26 and Node.js 24, and a JDK for the phone app. The same command works on Windows and Linux:
+
+```sh
+go -C tools run ./cmd/zb setup
+go -C tools run ./cmd/zb check
+go -C tools run ./cmd/zb build setup
 ```
 
-Add `-DryRun` to preview every step without changes, or `-NonInteractive`
-with flags (`-Startup`, `-DesktopShortcut`, `-WithServer`, ...) for an
-unattended install. Update in place with `scripts\installer\update.ps1`
-(auto-backs-up data, `-Rollback` to revert). Full scheme:
-[`docs/install-update-design.md`](docs/install-update-design.md).
-
-## Build and test (contributors)
-
-From the repository root on Windows:
-
-```powershell
-.\scripts\setup.ps1
-.\scripts\dev.ps1 -Action check -Component all
-```
-
-Direct component commands:
-
-```powershell
-go test ./core/... ./apps/desktop/...
-.\scripts\dev.ps1 -Action build -Component desktop
-.\scripts\dev.ps1 -Action build -Component android
-```
-
-The setup and development scripts prefer the pinned local Node.js runtime under
-`.tools`. If running npm directly in a fresh shell, first put
-`.tools\node-v24.16.0-win-x64` on `PATH`, or use the scripts above.
-
-See [docs/development.md](docs/development.md) for Linux commands,
-[docs/verification.md](docs/verification.md) for the verified environment,
-[docs/frontend-architecture.md](docs/frontend-architecture.md) for desktop UI
-boundaries, and [docs/roadmap.md](docs/roadmap.md) for remaining work. Android
-emulator launch requires an installed AVD; the debug APK can be built without
-one.
+[`docs/development.md`](docs/development.md) has the rest of it,
+[`docs/architecture.md`](docs/architecture.md) and [`docs/frontend-architecture.md`](docs/frontend-architecture.md)
+how it is built, and [`docs/roadmap.md`](docs/roadmap.md) what is left.

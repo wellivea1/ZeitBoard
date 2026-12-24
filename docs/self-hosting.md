@@ -1,206 +1,133 @@
-# Self-Hosting Runbook
+# A server of your own
 
-ZeitBoard's server is a Go daemon that the user or their chosen operator runs for their
-own devices. The project operates no hosted service and receives no telemetry.
+Most people need none of this. ZeitBoard brings its own server, which keeps a phone and other computers in
+step while ZeitBoard runs. A server on its own is for a computer that is always on: a small box, a home
+server, a rented machine. It is the same program, `zeitboardd`, without a window.
 
-## What The Server Stores
+The project runs no service for you and receives nothing from yours.
 
-Milestone 1 stores an append-only sync log for the user's own observations and
-corrections. Payload bytes are encrypted at rest with AES-256-GCM using an
-operator-supplied 32-byte data key. SQLite metadata still includes record IDs, device
-IDs, record kinds, sequence numbers, timestamps, token hashes, nonces, ciphertext, and
-payload hashes, so the entire data directory should be treated as sensitive.
+## Setting it up
 
-Trusted-view sharing remains separate: it uses default-deny projection DTOs and is not
-the device-sync format.
+### On Windows
+
+Run `ZeitBoard-Setup.exe` and choose **Only the server**. Windows asks for an administrator once. It ends by
+showing a QR Code and a code; the Start menu shows a new one any time, under **ZeitBoard's server**.
+
+### On Linux
+
+With systemd, as on Debian, Ubuntu and Fedora:
+
+```sh
+chmod +x zeitboardd
+sudo ./zeitboardd setup
+sudo zeitboardd pair
+```
+
+`setup` copies the program to `/usr/local/bin`, makes an account for it that can reach nothing of anyone
+else's, and starts it with the computer. `pair` shows a QR Code and a code. If the computer has a firewall,
+let TCP and UDP port 47115 through from your own network.
+
+### By hand
+
+On any other system, or to try it, run it in the foreground with a configuration:
+
+```sh
+zeitboardd run -config config.json
+zeitboardd pair -config config.json
+```
+
+The smallest configuration names a folder and a key:
+
+```json
+{ "dataDir": "data", "dataKeyFile": "data-key.txt" }
+```
+
+Make the key with `openssl rand -base64 32 > data-key.txt`.
+
+## Connecting your devices
+
+- **Your phone** scans the QR Code, in ZeitBoard under **Connect to my computer**.
+- **Another computer** installs ZeitBoard, chooses **Only the app**, and types the code.
+- **An assistant's connector**: `zeitboard-mcp connect CODE`. See [Assistants](#assistants) below.
+
+A code works once and for ten minutes; the next one follows by itself. Five wrong tries end it. On your own
+network a device finds the server by asking for it, and knows it again by its certificate, whatever its
+address becomes.
+
+From another network the device needs a name or address that leads to the server. Give the server that name
+as `publicAddress`, and the QR Code carries it. We suggest a private network of your own, such as WireGuard
+or Tailscale, over opening a port to the internet.
+
+## What it keeps, and where
+
+| | Windows | Linux |
+| --- | --- | --- |
+| Program | `%ProgramFiles%\ZeitBoard Server` | `/usr/local/bin/zeitboardd` |
+| Everything else | `%ProgramData%\ZeitBoard` | `/var/lib/zeitboard` |
+| Runs as | `NT SERVICE\ZeitBoardServer` | `zeitboard` |
+| Its log | `logs\zeitboardd.log` there | `journalctl -u zeitboardd` |
+
+The records are encrypted with the data key, which lies in `secrets/` beside them. What a record is, when it
+was made and by which device is readable without the key, so treat the whole folder as private.
 
 ## Configuration
 
-The daemon accepts a JSON config file via `-config` or `ZEITBOARD_CONFIG`. Environment
-variables override file values.
+`config.json` in that folder. `setup` writes it once and leaves it alone afterwards. Paths in it start from
+its own folder. An environment variable, where there is one, wins over the file. Restart the server after a
+change; `zeitboardd run -config FILE -check-config` says whether it can be read.
 
-```json
-{
-  "listenAddress": "127.0.0.1:8765",
-  "tlsCertPath": "",
-  "tlsKeyPath": "",
-  "dataDir": "data",
-  "dataKeyFile": "secrets/data-key.txt",
-  "enrollmentSecretFile": "secrets/enrollment-secret.txt",
-  "assistant": {
-    "provider": "disabled",
-    "model": "",
-    "apiKeyFile": "",
-    "endpoint": ""
-  },
-  "portal": {
-    "enabled": false,
-    "publicOrigin": ""
-  }
-}
-```
+| Setting | Environment variable | What it is |
+| --- | --- | --- |
+| `listenAddress` | `ZEITBOARD_LISTEN_ADDR` | Where it answers. `:47115` unless you say otherwise: every address of the computer |
+| `publicAddress` | `ZEITBOARD_PUBLIC_ADDRESS` | The name or address devices reach it by, if that is not the computer's own |
+| `tlsCertPath`, `tlsKeyPath` | `ZEITBOARD_TLS_CERT`, `ZEITBOARD_TLS_KEY` | A certificate from elsewhere, as PEM files. Without one it makes its own |
+| `dataDir` | `ZEITBOARD_DATA_DIR` | The folder with the records |
+| `dataKeyFile` | `ZEITBOARD_DATA_KEY_FILE` | A file with the key, 32 bytes as base64 or hex |
+| | `ZEITBOARD_DATA_KEY` | The key itself, instead of a file |
+| `assistant.provider` | `ZEITBOARD_LLM_PROVIDER` | `disabled`, `chatgpt`, `openai`, `anthropic`, `openrouter`, `opencode_zen`, or `openai_compatible` for a model you run yourself |
+| `assistant.model` | `ZEITBOARD_LLM_MODEL` | The model's name. With `chatgpt`, the one a new sign-in starts with |
+| `assistant.apiKeyFile` | `ZEITBOARD_LLM_API_KEY_FILE` | A file with the provider's key, which `chatgpt` and `openai_compatible` do without |
+| | `ZEITBOARD_LLM_API_KEY` | The key itself, instead of a file |
+| `assistant.endpoint` | `ZEITBOARD_LLM_ENDPOINT` | Needed for `opencode_zen` and `openai_compatible`. HTTPS, or plain HTTP to this computer alone |
+| `portal.enabled` | `ZEITBOARD_PORTAL_ENABLED` | Off. Read [The availability portal](#the-availability-portal) first |
+| `portal.publicOrigin` | `ZEITBOARD_PORTAL_ORIGIN` | Exactly what visitors' browsers show, as `https://share.example.com` |
+| `portal.trustedProxies` | `ZEITBOARD_PORTAL_TRUSTED_PROXIES` | Your reverse proxies, as addresses or ranges |
 
-Keys:
+Do not put key files, provider keys or a real configuration into a repository.
 
-| Setting | Environment variable | Required | Notes |
-| --- | --- | --- | --- |
-| `listenAddress` | `ZEITBOARD_LISTEN_ADDR` | No | Defaults to `127.0.0.1:8765`. |
-| `tlsCertPath` | `ZEITBOARD_TLS_CERT` | For non-local binds | PEM certificate path. |
-| `tlsKeyPath` | `ZEITBOARD_TLS_KEY` | For non-local binds | PEM private-key path. |
-| `dataDir` | `ZEITBOARD_DATA_DIR` | No | Directory for `zeitboardd.db` and SQLite sidecar files. |
-| `dataKeyFile` | `ZEITBOARD_DATA_KEY_FILE` | Yes, unless env key is set | File containing a 32-byte key encoded as base64, raw-url base64, hex, or raw 32 bytes. |
-| n/a | `ZEITBOARD_DATA_KEY` | Yes, unless key file is set | The at-rest encryption key value. |
-| `enrollmentSecretFile` | `ZEITBOARD_ENROLLMENT_SECRET_FILE` | Yes, unless env secret is set | File containing the device enrollment secret. |
-| n/a | `ZEITBOARD_ENROLLMENT_SECRET` | Yes, unless secret file is set | Secret used only to enroll new devices. |
-| `assistant.provider` | `ZEITBOARD_LLM_PROVIDER` | No | `disabled`, `chatgpt`, `openai`, `anthropic`, `openrouter`, `opencode_zen`, or `openai_compatible` (a server you run that speaks OpenAI's chat completions, such as Ollama or llama.cpp). Set to `chatgpt`, the owner may sign the assistant in to their ChatGPT plan from a device (ADR-0066); left unset or `disabled`, the assistant makes no network call. |
-| `assistant.model` | `ZEITBOARD_LLM_MODEL` | Required when a provider is enabled, except `chatgpt` | Provider model name. With a ChatGPT sign-in, the model a new connection starts with; without it, the plan's first listed model. |
-| `assistant.apiKeyFile` | `ZEITBOARD_LLM_API_KEY_FILE` | Required when provider key env is absent, except for `openai_compatible` | File containing the provider API key. |
-| n/a | `ZEITBOARD_LLM_API_KEY` | Required when a provider is enabled and no key file is set, except for `openai_compatible` | Provider API key; never returned by status APIs. |
-| `assistant.endpoint` | `ZEITBOARD_LLM_ENDPOINT` | Required for `opencode_zen` and `openai_compatible`, optional override otherwise | HTTPS, or plain HTTP only to this machine (`127.0.0.1`, `::1`, `localhost`): the assistant's context never crosses a network unencrypted. |
-| `portal.enabled` | `ZEITBOARD_PORTAL_ENABLED` | No | Defaults to `false`. Read the availability-portal section below before changing it. |
-| `portal.publicOrigin` | `ZEITBOARD_PORTAL_ORIGIN` | Required when the portal is enabled | Exact `scheme://host[:port]` visitors reach, e.g. `https://share.example.com`. Scheme and host only. |
-| `portal.trustedProxies` | `ZEITBOARD_PORTAL_TRUSTED_PROXIES` | No | Addresses or CIDR ranges of your reverse proxies, e.g. `["127.0.0.1", "10.0.0.0/8"]` (comma-separated in the environment). Empty by default. See the portal section. |
+## Certificates
 
-Relative file and directory paths in a JSON config resolve from the directory
-containing that config file. Relative paths supplied through environment
-variables retain normal process-working-directory semantics; use absolute paths
-for service deployments.
+The server makes a certificate of its own, once, and keeps it in `tls/` among its records. The code a device
+joins with is bound to it, so nothing has to be compared or copied, and from then on the device trusts that
+certificate and no other. Every device would have to join again if it were replaced, so back it up with the
+rest.
 
-Do not commit key files, enrollment secrets, device tokens, provider keys, or real config
-files.
+A certificate from a public authority works too: name it as above. Devices then check the name, as a browser
+does, and renewing it changes nothing for them. That is the way behind a reverse proxy, with
+`publicAddress` as the name.
 
-## Generate Secrets
+## Updating
 
-PowerShell:
+Run a newer `ZeitBoard-Setup.exe`, or `sudo ./zeitboardd setup` with the newer program. The server stops for a
+moment. Devices connect again by themselves.
 
-```powershell
-New-Item -ItemType Directory -Force secrets | Out-Null
-$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
-try {
-    $bytes = New-Object byte[] 32
-    $rng.GetBytes($bytes)
-    [Convert]::ToBase64String($bytes) | Set-Content -NoNewline -Encoding ASCII secrets\data-key.txt
-
-    $enrollment = New-Object byte[] 32
-    $rng.GetBytes($enrollment)
-    [Convert]::ToBase64String($enrollment) | Set-Content -NoNewline -Encoding ASCII secrets\enrollment-secret.txt
-}
-finally {
-    $rng.Dispose()
-}
-```
-
-OpenSSL:
-
-```bash
-mkdir -p secrets
-openssl rand -base64 32 > secrets/data-key.txt
-openssl rand -base64 32 > secrets/enrollment-secret.txt
-```
-
-## TLS
-
-For any non-local listen address, provide `tlsCertPath` and `tlsKeyPath`. Use normal
-certificate rotation and host hardening for the machine running the daemon. The certificate
-can come from a public authority, or from your own authority or a self-signed one (ADR-0055).
-In the second case, give each client the certificate, PEM or DER, and it trusts your server
-with verification on:
-
-- **Desktop:** Settings › Sync › Server certificate. Check that the fingerprint it shows is
-  your server's.
-- **Phone:** choose the file under Server certificate when connecting the companion.
-- **MCP connector:** set `ZEITBOARD_MCP_SERVER_CERTIFICATE_FILE` to the file.
-
-For local development, binding to `127.0.0.1` or `localhost` without certificate paths uses a
-self-signed localhost certificate. The daemon keeps it in `<dataDir>/tls/localhost-certificate.pem`
-and reuses it until a month before it expires. At start it logs the path and the SHA-256
-fingerprint. Give clients that file rather than skipping verification. Skipping verification
-remains possible for localhost only.
-
-## Run
-
-From `apps/server`:
-
-```powershell
-go run ./cmd/zeitboardd -config .\config.local.json
-```
-
-or:
-
-```bash
-go run ./cmd/zeitboardd -config ./config.local.json
-```
-
-Health check:
-
-```bash
-curl --cacert data/tls/localhost-certificate.pem https://localhost:8765/healthz
-```
-
-Enroll a device:
-
-```bash
-curl --cacert data/tls/localhost-certificate.pem https://localhost:8765/v1/devices \
-  -H 'Content-Type: application/json' \
-  -d '{"enrollmentSecret":"<secret from operator>","label":"desktop"}'
-```
-
-The response contains a per-device bearer token. Store it in that device's local secret
-storage. The server stores only a hash of the token.
-
-## Native Windows Service
-
-From the repository root, use an elevated Windows PowerShell prompt:
-
-```powershell
-.\scripts\installer\install-server.ps1
-```
-
-The installer defaults to `%PROGRAMDATA%\ZeitBoard`, stages the build before
-service downtime, generates secrets only when absent, restricts the managed root
-to SYSTEM and Administrators, validates the staged config before publication or
-registration changes, and starts a delayed automatic service named
-`ZeitBoardServer`. The daemon uses the native Windows SCM lifecycle: it reports
-Running only after its listener is established and performs a bounded graceful
-shutdown on Stop or system shutdown.
-
-A custom `-InstallRoot` must be a dedicated service directory outside Desktop,
-Documents, and Downloads, and it must not contain junctions or symbolic links;
-the installer stops an owned existing service before its single reparse-point
-safety walk. The protected SYSTEM/Administrators root DACL is inheritable by
-new files and directories. Recursive ACL replacement is skipped only when the
-root policy and the versioned marker proving an earlier descendant reset are
-both current; an unsafe, unrelated, or reparse-containing root fails closed.
-
-Loopback is the default. A non-loopback `-ListenAddress` requires both
-`-TlsCertPath` and `-TlsKeyPath`. `-Firewall` creates a Private-profile inbound
-rule tied to the managed daemon executable; the installer preserves same-named
-rules that point elsewhere. Service logs rotate at 10 MiB with one `.1` backup.
-TLS paths passed on the command line are normalized to absolute paths; relative
-paths already stored in `config.json` resolve from that file's directory.
-This command never enables the public availability portal. The portal exists in
-the daemon but `portal.enabled` defaults to false, so a service installed this
-way serves no `/p/` route until an operator changes that deliberately.
-
-Rerunning the command upgrades an owned service and restores its prior files,
-registration, and running/stopped state if publication or startup fails. It
-refuses to modify a same-named service owned by another executable.
-
-To remove the desktop installation and owned service registration while
-preserving the server root:
-
-```powershell
-.\scripts\installer\uninstall.ps1 -RemoveServer
-```
+**A server that the old script `install-server.ps1` set up** is not taken over: its configuration names an
+enrolment secret that no longer exists. Stop its service, rename `%ProgramData%\ZeitBoard`, and set the server
+up anew. Then connect your computer and phone with a code. Your computer holds every record, and sends them
+to the new server.
 
 ## Backups
 
-Back up the data directory and the data key. Without the data key, encrypted payloads
-cannot be recovered. Backups should be encrypted independently and stored separately
-from the live host. SQLite sidecar files such as `-wal` and `-shm` are part of the data
-directory and must be protected too.
+Back up the whole folder while the server is stopped, the key and `tls/` included. Without the key the
+records cannot be read. Your computer holds the same records, and saves them as one file with a password
+under Settings › Your data; that is the simpler backup.
 
-## Assistant Provider Traffic
+## Removing it
+
+On Windows, from the list of apps. On Linux, `sudo zeitboardd remove`. The records stay, unless you tick the box
+or add `--delete-records`.
+
+## What the assistant sends
 
 With `assistant.provider` set to `disabled`, assistant requests do not make provider
 network calls. When the operator configures OpenAI, Anthropic, OpenRouter, or OpenCode
@@ -222,13 +149,9 @@ cannot use; the assistant then says so, and no proposal is created.
 
 ### The owner's ChatGPT plan
 
-With `assistant.provider` set to `chatgpt`, the owner can sign the assistant in to their ChatGPT
-Plus or Pro plan from Settings › Sync on their computer, with no API key (ADR-0066). The requests
-then count against the plan.
-
-```text
-ZEITBOARD_LLM_PROVIDER=chatgpt
-```
+With `assistant.provider` set to `chatgpt`, which `setup` writes, the owner can sign the assistant in to
+their ChatGPT plan from Settings › Assistant on their computer, with no API key (ADR-0066). The
+requests then count against the plan. Until someone signs in, the assistant stays off the network.
 
 - **The server holds the sign-in.** It builds the address the computer opens in the browser, and
   trades the one-time code the browser brings back.
@@ -243,7 +166,7 @@ ZEITBOARD_LLM_PROVIDER=chatgpt
 No other setting offers it. Left unset, or `disabled`, the assistant stays off the network, and
 with `openai`, `anthropic` or any other provider set, that provider answers.
 
-## Availability Portal
+## The availability portal
 
 **Do not enable this yet.** `portal.enabled` defaults to `false`, and public
 exposure is prohibited until every item in section 12 of
@@ -259,9 +182,9 @@ owner's approval queue and return a decision to the requester — and a page
 that stays current while it is open, and — when the link grants it — a
 short plain-text conversation about each request, open until the request is
 answered and deleted two weeks after.
-The owner decides requests in the desktop app's Approvals screen, which shows
-the window asked for and a block picker bounded to it, and can preview each
-link from the Sharing screen exactly as its recipient sees it.
+The owner decides requests in the desktop app, which shows the window asked
+for and a block picker bounded to it, and can preview each link from the
+Sharing screen exactly as its recipient sees it.
 
 When the portal is disabled the daemon never opens the portal database, never
 constructs a public handler, and never registers the owner's sharing routes.
@@ -315,7 +238,7 @@ decision.
 
 ## Notices about time requests
 
-An Android phone enrolled with this server can tell its owner, while no
+An Android phone connected to this server can tell its owner, while no
 desktop window is open, that someone asked for a time, wrote about a request,
 or that a request was answered elsewhere. It is off by default and turned on
 per phone in the companion's Settings, which asks for Android's notification
@@ -340,81 +263,49 @@ How it works, and what it cannot do:
   medication plan) is not implemented; it needs its own grant and projection
   and stays out of this feed.
 
-## Network And Telemetry
+## Network and telemetry
 
-The project has no telemetry path. The daemon listens on the TLS address configured by
-the operator. Outbound network calls occur only when the operator enables a BYOK
-assistant provider; arbitrary web access is not exposed to the assistant path.
+There is no telemetry. The server answers where its configuration says. It connects outwards only for the
+assistant, once a provider is set and, for ChatGPT, someone has signed in. It has no way to fetch pages for the
+assistant.
 
-## Voice Via An MCP Client (Claude Desktop)
+## Assistants
 
-ZeitBoard ships no speech stack (ADR-0006): live voice comes from an MCP-capable
-client driving a connector. There are two, and they answer different questions.
+ZeitBoard has no speech of its own (ADR-0006): talking to it comes from an assistant's program that speaks
+MCP, such as Claude Desktop. There are two connectors, for two situations.
 
-### Option A - desktop-local endpoint (works with the backend off)
+### On the computer with ZeitBoard
 
-The desktop app serves its own loopback MCP endpoint while it runs (ADR-0028).
-Use this when you want voice control of *this machine's* ZeitBoard, including
-appearance and night mode, without depending on the server.
+The app answers assistants on the same computer while it runs (ADR-0028), with no server needed. This is the
+one for controlling *this* ZeitBoard, its colours included.
 
-1. `scripts\installer\install.ps1` publishes the bridge next to the app as
-   `zeitboard-local-mcp.exe` - it is part of every install, not an option
-   (`-WithMcp` controls the separate *backend* connector in Option B). To build
-   it by hand instead: `go build ./cmd/zeitboard-local-mcp` in `apps/desktop`.
-2. Register that binary in Claude Desktop's MCP configuration as a stdio server.
-   It discovers the running app through a descriptor file in the desktop config
-   directory, restricted to your user account - there is no port or token to
-   copy by hand.
-3. Use the client's voice mode. ZeitBoard and the client can start in either
-   order. The connection survives ZeitBoard restarting and the endpoint dropping
-   an idle session: the bridge finds the app again and carries on. While
-   ZeitBoard is closed, requests get "ZeitBoard is not running" instead of the
-   connection failing.
+1. `zeitboard-local-mcp.exe` is installed beside the app. Settings › This computer, under Other assistants,
+   saves an extension for Claude Desktop that holds it; opening that file is all there is to do.
+2. For another program, name `%LOCALAPPDATA%\Programs\ZeitBoard\zeitboard-local-mcp.exe` as a stdio server in
+   its MCP configuration. It finds ZeitBoard through a file only your account can read. There is no port or
+   token to copy.
+3. Either may start first. The session goes on when ZeitBoard is started again; until then the assistant
+   hears that ZeitBoard is not running.
 
-The endpoint binds `127.0.0.1` on an ephemeral port, requires a bearer token,
-rejects any request carrying an `Origin` header, and exposes allowlisted read
-projections plus one direct display action (`set_appearance`, per ADR-0021).
-Scheduling requests are propose-only and need an enrolled backend. "I took my
-evening tablet" becomes a proposed dose, and "remind me to call the pharmacy"
-a proposed task; both wait on Home for you to accept (ADR-0051). There is no
-approve or apply tool. Settings › This computer shows the
-endpoint's address, and what an assistant can see.
+It answers on `127.0.0.1` alone, asks for a token, and refuses anything that comes from a web page. It offers a
+fixed list of things to read and one that acts, changing the colours (ADR-0021). The rest is suggested: "I took
+my evening tablet" becomes a dose that waits on Home, "remind me to call the pharmacy" a task (ADR-0051).
+Nothing in it approves or applies.
 
-`scripts\smoke-local-mcp.ps1` checks this path end to end against the
-installed app:
+### On another computer
 
-- the tool list, facts and the medical refusal, read-only by default;
-- `-ProposeDose` also proposes one dose, which you then decline on Home;
-- `-Reconnect` waits while you restart ZeitBoard and checks that the session
-  carries on.
+`zeitboard-mcp` reaches your server from anywhere. It is built from `apps/server` with
+`go build ./cmd/zeitboard-mcp`.
 
-### Option B - backend connector (works from any machine)
+1. `zeitboard-mcp connect CODE`, with a code from `zeitboardd pair` or from Settings › Devices. Add the
+   server's address after the code if it is on another network.
+2. Name the program, without anything after it, as a stdio server in the assistant's MCP configuration.
 
-Use this when the agent should reach your instance rather than one desktop.
+It reads a fixed list of things and suggests; it has no tool that approves (ADR-0012), and the model never sees
+what an approval is made with. It is listed under Settings › Devices, and is removed there like any device.
 
-1. Build the connector: `go build ./cmd/zeitboard-mcp` (in `apps/server`).
-2. Register it in Claude Desktop's MCP configuration as a stdio server, pointing it
-   at your instance URL and a device token you enrolled for it (same enrollment flow
-   as any device; revoke it like any device). If your server's certificate is your own,
-   also set `ZEITBOARD_MCP_SERVER_CERTIFICATE_FILE` to it.
-3. Use Claude Desktop's voice mode. The connector exposes only allowlisted read
-   projections and propose-only actions with call budgets — there is no approve or
-   apply tool (ADR-0012), so spoken requests end as pending proposals you approve in
-   the app. The model never receives a proposal's approval token.
-
-`scripts\smoke-backend-mcp.ps1 -BackendUrl <instance URL> -DeviceTokenFile <token file>`
-checks this path against your instance (add `-ServerCertificateFile <file>` for your own
-certificate):
-
-- the tool list, facts, and proposals listed without tokens, read-only by default;
-- `-Propose` also leaves one synthetic proposal for you to decline in Plan;
-- `-Assistant` also asks the chat assistant a dosing question, which must be refused, and a
-  planning question for your configured model;
-- `-Reconnect` waits while you restart the server.
-
-Either way, what the agent can see is the same redacted, speakable projection surface the UI
-uses. Which *model* hears it is the client's configuration and the user's provider
-relationship — the same BYOK posture as the in-app assistant.
+What an assistant may see is the same in both: the redacted view the app itself shows. Which *model* hears it is
+between you and that program.
 
 ### Packaged for Claude
 

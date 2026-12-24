@@ -31,6 +31,7 @@ const usage = `ZeitBoard's developer command.
   dev    PART         run a part while you work on it: desktop, server or android
                       (desktop --browser serves the real app at 127.0.0.1:34115)
   fixtures            write the synthetic fixtures again
+  version  NUMBER     give everything that ships another version
 
   Parts: contracts, core, server, desktop, web, android. Without one, all of them.
 `
@@ -62,6 +63,8 @@ func main() {
 		err = t.build(rest)
 	case "dev":
 		err = t.dev(rest)
+	case "version":
+		err = t.changeVersion(rest)
 	case "fixtures":
 		err = t.in("tools").run("go", "run", "./cmd/genfixtures")
 	case "help":

@@ -109,7 +109,7 @@ stop. The verification log has what it said.
 
 ## The assistant's ChatGPT sign-in — 2026-10-24
 
-The rows in Settings › Sync and the one-time welcome (ADR-0066) follow the same rules.
+The rows in Settings › Assistant and the one-time welcome (ADR-0066) follow the same rules.
 
 - **Labelled.** The rows are in a region named by its heading. The model is chosen with a labelled
   native select.

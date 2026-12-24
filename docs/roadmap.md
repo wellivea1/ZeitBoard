@@ -210,7 +210,7 @@ M-E's separately reviewed local agent projection.
    passthrough, and that the flow touches no endpoint that could apply a change. Provider disclosure
    comes from the backend (`Connected: <provider>` / `Offline`). The Claude-Desktop-over-MCP voice
    path is documented in the self-hosting runbook. _The owner's ChatGPT plan delivered 2026-10-24
-   (ADR-0066):_ with no provider configured, the owner signs the assistant in from Settings › Sync;
+   (ADR-0066):_ with no provider configured, the owner signs the assistant in from Settings › Assistant;
    the server holds the sign-in, and the rail says the plan pays and what to do when it cannot
    answer. Claude packaging shipped 2026-10-12 (ADR-0061); any reviewer-gated
    auto-apply stay future and separately gated. _Desktop-local agent endpoint delivered (ADR-0028):_

@@ -17,25 +17,33 @@ func (t *tool) buildSetup() error {
 	if err := each(func() error { return t.buildDesktop(true) }, t.buildServer, t.buildNotices); err != nil {
 		return err
 	}
-	return t.compileSetup()
-}
-
-func (t *tool) compileSetup() error {
 	version, err := t.version()
 	if err != nil {
 		return err
 	}
+	return t.compileSetup(version, "dist")
+}
+
+// buildLaterSetup makes the same file again, calling itself a far later one, so
+// that an update can be tried.
+func (t *tool) buildLaterSetup() error {
+	return t.compileSetup("99.0.0", filepath.Join("dist", "later"))
+}
+
+func (t *tool) compileSetup(version, folder string) error {
 	compiler, err := t.inno()
 	if err != nil {
 		return err
 	}
 	place := t.in("installer/windows")
-	for _, script := range []string{"server.iss", "zeitboard.iss"} {
-		if err := place.run(compiler, "/Q", "/DVersion="+version, script); err != nil {
-			return err
-		}
+	// The second carries what the first makes.
+	if err := place.run(compiler, "/Q", "/DVersion="+version, "server.iss"); err != nil {
+		return err
 	}
-	fmt.Println("Made", filepath.Join("dist", "ZeitBoard-Setup.exe"))
+	if err := place.run(compiler, "/Q", "/DVersion="+version, "/O"+filepath.Join(t.root, folder), "zeitboard.iss"); err != nil {
+		return err
+	}
+	fmt.Println("Made", filepath.Join(folder, "ZeitBoard-Setup.exe"))
 	return nil
 }
 

@@ -17,7 +17,6 @@ PrivilegesRequired=lowest
 Uninstallable=ForThisAccount
 UninstallDisplayName=ZeitBoard
 UninstallDisplayIcon={app}\ZeitBoard.exe
-OutputDir=..\..\dist
 OutputBaseFilename=ZeitBoard-Setup
 SetupMutex=ZeitBoardSetup
 

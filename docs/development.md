@@ -1,111 +1,79 @@
 # Development
 
-## Prerequisites
-
-- Go 1.26.12 or a later 1.26 for every module and the contract/fixture tooling. `go.work` and each
-  `go.mod` name it, so an older Go fetches it by itself. Raise it in one change with CI and
-  `scripts/installer/pins.psd1`; `test-installer.ps1` fails when they differ.
-- Node.js 24.16.0 and its bundled npm for the checked-in frontend lockfile.
-- JDK 17 through 21 for Android; CI uses 17 and Android Studio's bundled JDK 21 is supported.
-- Wails system prerequisites when running the desktop shell.
-
-## Setup
-
-From the repository root:
-
-```powershell
-.\scripts\setup.ps1
-```
+One command does everything a developer needs, the same on Windows and Linux. From the repository:
 
 ```sh
-bash scripts/setup.sh
+go -C tools run ./cmd/zb
 ```
 
-Setup verifies tool versions and downloads only dependencies described by
-existing module files, lockfiles, and Gradle wrappers. It does not generate or
-rewrite dependency manifests.
+Without anything after it, it says what it can do.
 
-## Common commands
+## What you need
 
-PowerShell uses `-Action` and `-Component`; POSIX shells use positional action
-and component arguments.
+| | Version | For |
+| --- | --- | --- |
+| Go | 1.26. It fetches the exact version `go.work` names | Everything |
+| Node.js | 24, with its npm | The window and the web checks |
+| JDK | 17 to 21. Android Studio brings one | The phone app |
+| GTK 4 and WebKitGTK 6.0, with their headers | As the system has them | The desktop on Linux |
 
-```powershell
-.\scripts\dev.ps1 -Action check -Component all
-.\scripts\dev.ps1 -Action check -Component server
-.\scripts\dev.ps1 -Action dev -Component desktop
-.\scripts\dev.ps1 -Action build -Component android
-.\scripts\dev.ps1 -Action fixtures
-```
+`zb setup` says which of them this computer has, and fetches what the lockfiles name. It installs no tool
+itself and rewrites no lockfile.
 
-```sh
-bash scripts/dev.sh check all
-bash scripts/dev.sh check server
-bash scripts/dev.sh dev desktop
-bash scripts/dev.sh build android
-bash scripts/dev.sh fixtures
-```
+## Everyday commands
 
-Components: `contracts`, `core`, `server` (the self-hosted backend module
-under `apps/server`, producing `zeitboardd` and `zeitboard-mcp` — operator
-docs in `self-hosting.md`), `desktop`, `trusted-web`, and `android`.
-Components are discovered conservatively: missing application subtrees are
-reported and skipped, and a present component that fails its command causes
-the script to fail.
+| `go -C tools run ./cmd/zb …` | |
+| --- | --- |
+| `setup` | Check the tools and fetch the dependencies |
+| `check` | Format, lint, types, vet and every test. Name parts to check fewer: `contracts`, `core`, `server`, `desktop`, `web`, `android` |
+| `test core` | The tests alone |
+| `dev desktop` | The app, with the window's changes shown as you save them |
+| `dev desktop --browser` | The same app at <http://127.0.0.1:34115> |
+| `dev android` | Put the phone app on the connected phone or emulator |
+| `build desktop server android` | The programs |
+| `build setup` | `dist/ZeitBoard-Setup.exe`, on Windows |
+| `fixtures` | Write the synthetic fixtures again |
+| `version 0.2.0` | Give everything that ships another version |
 
-## Driving the real app from a browser
+It ends with an error as soon as one of the tools it runs does, and runs the rest first.
 
-`.\scripts\dev.ps1 -Action dev -Component desktop` runs `wails dev`: the native
-window, plus the same app with its Go bindings at <http://localhost:34115> for a
-browser (Vite itself serves on 5173 and must not take 34115). Run it with
-`APPDATA` and `LOCALAPPDATA` pointed at a disposable directory, so the store,
-settings and WebView profile are created there and never in your real profile:
+## Running the real app without touching yours
 
-```powershell
-$env:GOCACHE = (go env GOCACHE)   # first: keep the real build cache
-$env:APPDATA = "$PWD\.cache\dev-profile\Roaming"
-$env:LOCALAPPDATA = "$PWD\.cache\dev-profile\Local"
-.\scripts\dev.ps1 -Action dev -Component desktop
-```
+`zb dev desktop` keeps its records in `.cache/dev-profile`. To run a built program on records of its own, set
+`ZEITBOARD_DATA_DIR` to an empty folder. Two copies with different folders are two programs and run side by
+side.
 
-Seed it through the app's own methods from the browser console — for example
-`go.main.App.ImportSleepData({FileName, Contents})` with a synthetic v1
-observation set, `AddTask`, `ImportCalendarFile`, `AddMedication`. Plain
-`npm run dev` is still useful for layout work, but it has no bindings and shows
-sample fixtures, so it cannot reveal a defect that only appears with real data.
+`npm run dev` alone shows the window with sample data. It has no connection to the app behind it, so it cannot
+show a defect that only comes with real records.
 
-## Fixture and contract checks
+In a browser there are no file dialogs. `ZEITBOARD_DEV_FILE` names the file they would open, and
+`ZEITBOARD_DEV_SAVE` the folder they would save to.
 
-The contract and fixture tooling is a Go module under `tools/`. From `tools/`,
-`go run ./cmd/genfixtures -check` detects fixture drift (omit `-check` to
-regenerate), and `go test ./...` validates every schema against the draft
-2020-12 metaschema and every fixture against its v1 JSON Schema (including
-negative cases). `go run ./cmd/validatecontracts` runs the validation alone.
-CI runs the same checks. Test and demo data must remain synthetic.
+## Fixtures and contracts
 
-## Frontend quality checks
+The contracts are JSON Schemas, and the fixtures synthetic. `zb check contracts` finds fixtures that no longer
+match what generates them, holds every schema to its own rules and every fixture to its schema. Test and demo
+data stay synthetic.
 
-Run the repository-level commands so both web workspaces and the desktop UI
-architecture guard are covered:
+## The window's rules
 
-```powershell
-$env:PATH = "$PWD\.tools\node-v24.16.0-win-x64;$env:PATH"
-npm.cmd run format:check
-npm.cmd run lint
-npm.cmd run typecheck
-npm.cmd test
-npm.cmd run build
-```
+`npm run check:web` runs the web part alone. Its lint includes `scripts/lint-ui-standards.mjs`, which holds the
+window to [`frontend-architecture.md`](frontend-architecture.md): how long a module may be, one screen per
+module, no direct calls to the toolkit, and what Home always shows. `scripts/make-icons.mjs` draws every icon
+from one description; the lint says when a drawn file no longer matches it.
 
-`npm run lint` includes ESLint and `npm run lint:ui`. The latter enforces the
-screen/data/style boundaries in
-[`frontend-architecture.md`](frontend-architecture.md), including module-size
-limits, one screen per module, no direct Wails access from UI modules, and the
-structural Overview contract.
+## Trying the setup file
 
-`scripts/dev.ps1` treats every native tool exit code as authoritative. A failed
-Go test, vet, build, npm script, Wails command, contract validator, or Gradle
-task fails the wrapper instead of allowing a false-green check.
+`tools/internal/trysetup` installs, updates and removes `ZeitBoard-Setup.exe` for real. It changes the computer it
+runs on, so it does nothing unless `ZEITBOARD_TRY_SETUP` names the folder with the files. Run it in a Windows
+Sandbox:
+
+1. `zb build setup later` makes the file, and one that calls itself version 99 to update with.
+2. `go test -c -o trysetup.exe ./internal/trysetup`, in `tools`, makes the test a program.
+3. Share both with the Sandbox, set `ZEITBOARD_TRY_SETUP` there, and run `trysetup.exe -test.v`.
+
+A new Sandbox may have Smart App Control on, which refuses unsigned programs. Turn it off there, under
+Windows Security.
 
 ## Replaying a real history
 

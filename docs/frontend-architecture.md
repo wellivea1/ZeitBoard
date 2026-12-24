@@ -154,7 +154,7 @@ architecture guards, not substitutes for tests or visual review.
 | Theme selection was a text control | Replaced with a visual preset manager with previews and explicit selected state |
 | Synthetic previews exposed enabled controls with no action | Removed the dead affordances; preview surfaces now remain visibly read-only |
 | Calendar was a synthetic board with oversized card-like composition | Replaced it with validated real-source adapters, dense rules, background forecast bands, overlap lanes, explicit ownership controls, and contained narrow-width scrolling |
-| Repository checks could hide native Go failures | Hardened `scripts/dev.ps1` to propagate Go, npm, Wails, contract, and Gradle exit codes |
+| Repository checks could hide native Go failures | One developer command, `tools/cmd/zb`, that ends with an error when any tool it runs does |
 
 Rhythm-linked appearance switching is implemented under ADR-0021. The
 agent-readable appearance action remains deferred until a desktop-local agent
