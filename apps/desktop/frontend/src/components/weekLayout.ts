@@ -5,6 +5,7 @@ import type { SleepEntry } from "../data/sleepEntries";
 import { clockRange, clockTime, timeOfDay } from "../utils/relativeTime";
 import { windowClock } from "../utils/windowClock";
 import { rhythmSegments, type RhythmState } from "./calendarLayout";
+import { civilMinute, zonedWall } from "../utils/civilTime";
 import { appLocale } from "../utils/appLocale";
 
 // Plan › Week lays days out as columns on one vertical clock, the way a
@@ -25,22 +26,10 @@ export interface CivilPoint {
 
 /** The civil date and minute of an instant in a zone. */
 export function civilPoint(instant: string | Date, zoneId: string): CivilPoint | undefined {
-  const date = typeof instant === "string" ? new Date(instant) : instant;
-  if (Number.isNaN(date.getTime())) return undefined;
   try {
-    const parts = new Intl.DateTimeFormat("en-CA", {
-      timeZone: zoneId,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    }).formatToParts(date);
-    const part = (type: string) => parts.find((candidate) => candidate.type === type)?.value ?? "";
-    const minute = Number(part("hour")) * 60 + Number(part("minute"));
-    if (!Number.isFinite(minute)) return undefined;
-    return { date: `${part("year")}-${part("month")}-${part("day")}`, minute };
+    return localPoint(
+      civilMinute(typeof instant === "string" ? instant : instant.getTime(), zoneId),
+    );
   } catch {
     return undefined;
   }
@@ -236,6 +225,44 @@ export function weekColumns({ calendar, suggestions, sleep, medications, now }: 
 
   const segments = calendar.days.map((day) => rhythmSegments(day.predictions));
 
+  // Convert each instant once per board, even when several days are visible.
+  const nights = sleep
+    .filter((entry) => !entry.suppressed)
+    .map((entry) => ({
+      entry,
+      start: localPoint(zonedWall(entry.effectiveStartLocal || entry.startLocal, zoneId).wall),
+      end: localPoint(zonedWall(entry.effectiveEndLocal || entry.endLocal, zoneId).wall),
+    }));
+  const proposals = suggestions.flatMap((proposal) => {
+    if (!proposal.startAt || !proposal.endAt) return [];
+    const start = civilPoint(proposal.startAt, zoneId);
+    const end = civilPoint(proposal.endAt, zoneId);
+    if (!start || !end) return [];
+    return [
+      {
+        proposal,
+        start,
+        end,
+        timeLabel: clockRange(new Date(proposal.startAt), new Date(proposal.endAt), zoneId),
+      },
+    ];
+  });
+  const dosesByDate = new Map<string, WeekDose[]>();
+  for (const medication of medications?.medications ?? []) {
+    if (!medication.active || !medication.schedule) continue;
+    for (const occurrence of medication.schedule.forecast.occurrences) {
+      const point = civilPoint(occurrence.at, zoneId);
+      if (!point) continue;
+      const doses = dosesByDate.get(point.date) ?? [];
+      doses.push({
+        key: `${medication.medicationId}-${occurrence.at}`,
+        minute: point.minute,
+        label: medication.label,
+      });
+      dosesByDate.set(point.date, doses);
+    }
+  }
+
   return calendar.days.map((day, index): WeekColumn => {
     const date = day.civilDate;
     const noon = new Date(`${date}T12:00:00`);
@@ -252,10 +279,7 @@ export function weekColumns({ calendar, suggestions, sleep, medications, now }: 
       segments[index - 1],
       segments[index + 1],
     );
-    for (const entry of sleep) {
-      if (entry.suppressed) continue;
-      const start = localPoint(entry.effectiveStartLocal || entry.startLocal);
-      const end = localPoint(entry.effectiveEndLocal || entry.endLocal);
+    for (const { entry, start, end } of nights) {
       const span = start && end ? spanOn(date, start, end) : undefined;
       if (!span) continue;
       bands.push({
@@ -277,8 +301,8 @@ export function weekColumns({ calendar, suggestions, sleep, medications, now }: 
         kind: event.ownership === "app_owned" ? "accepted" : "event",
         title: event.title,
         timeLabel: event.pointInTime
-          ? clockTime(new Date(event.startAt))
-          : clockRange(new Date(event.startAt), new Date(event.endAt)),
+          ? clockTime(new Date(event.startAt), zoneId)
+          : clockRange(new Date(event.startAt), new Date(event.endAt), zoneId),
         startMinute: event.startMinute,
         endMinute: event.pointInTime ? event.startMinute + 15 : event.endMinute,
         continuesBefore: event.continuesBefore,
@@ -287,36 +311,21 @@ export function weekColumns({ calendar, suggestions, sleep, medications, now }: 
         event,
       });
     }
-    for (const proposal of suggestions) {
-      if (!proposal.startAt || !proposal.endAt) continue;
-      const start = civilPoint(proposal.startAt, zoneId);
-      const end = civilPoint(proposal.endAt, zoneId);
-      const span = start && end ? spanOn(date, start, end) : undefined;
+    for (const { proposal, start, end, timeLabel } of proposals) {
+      const span = spanOn(date, start, end);
       if (!span) continue;
       pieces.push({
         key: `suggested-${proposal.id}-${date}`,
         kind: "suggested",
         title: proposal.title,
-        timeLabel: clockRange(new Date(proposal.startAt), new Date(proposal.endAt)),
+        timeLabel,
         ...span,
         primary: primary(span.continuesBefore),
         proposalId: proposal.id,
       });
     }
 
-    const doses: WeekDose[] = [];
-    for (const medication of medications?.medications ?? []) {
-      if (!medication.active || !medication.schedule) continue;
-      for (const occurrence of medication.schedule.forecast.occurrences) {
-        const point = civilPoint(occurrence.at, zoneId);
-        if (point?.date !== date) continue;
-        doses.push({
-          key: `${medication.medicationId}-${occurrence.at}`,
-          minute: point.minute,
-          label: medication.label,
-        });
-      }
-    }
+    const doses = dosesByDate.get(date) ?? [];
 
     // Past the last forecast band the page is shaded and says so, rather than
     // reading as a stretch of certain waking.

@@ -165,6 +165,27 @@ describe("weekColumns", () => {
     ]);
   });
 
+  it("places corrected sleep in the calendar zone when it was recorded away", () => {
+    // A night recorded in Los Angeles falls entirely on Thursday in New York.
+    const away = {
+      observationId: "away",
+      zoneId: "America/Los_Angeles",
+      startLocal: "2026-09-23T20:30:00-07:00",
+      effectiveStartLocal: "2026-09-23T23:30:00-07:00",
+      effectiveEndLocal: "2026-09-24T07:45:00-07:00",
+      durationLabel: "8 h 15 m",
+    } as SleepEntry;
+    const [wednesday, thursday] = weekColumns({
+      ...input,
+      calendar: calendar([day("2026-09-23"), day("2026-09-24")]),
+      sleep: [away],
+    });
+    expect(wednesday?.bands).toEqual([]);
+    expect(thursday?.bands).toEqual([
+      expect.objectContaining({ kind: "recorded", startMinute: 150, endMinute: 645 }),
+    ]);
+  });
+
   it("places events, accepted times, suggestions and doses", () => {
     const [today] = weekColumns({
       ...input,
@@ -203,6 +224,28 @@ describe("weekColumns", () => {
     expect(today?.doses).toEqual([
       expect.objectContaining({ minute: 22 * 60, label: "Medication A" }),
     ]);
+  });
+
+  it("uses the board clock for the label as well as the position", () => {
+    const suggestion = {
+      id: "one",
+      title: "Review",
+      startAt: "2026-09-24T15:00:00Z",
+      endAt: "2026-09-24T15:30:00Z",
+    } as ProposalRecord;
+    const board = calendar([day("2026-09-24")]);
+    for (const [zone, minute, label] of [
+      ["America/New_York", 660, "11:00"],
+      ["Etc/GMT+5", 600, "10:00"],
+    ] as const) {
+      const [column] = weekColumns({
+        ...input,
+        calendar: { ...board, zoneId: zone },
+        suggestions: [suggestion],
+      });
+      expect(column?.blocks[0]?.startMinute).toBe(minute);
+      expect(column?.blocks[0]?.timeLabel.startsWith(label)).toBe(true);
+    }
   });
 
   it("gives a block across midnight its controls once, where it begins on the board", () => {

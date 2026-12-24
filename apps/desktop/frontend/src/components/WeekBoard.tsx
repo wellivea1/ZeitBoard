@@ -1,5 +1,5 @@
 import { decisionLabel } from "../data/decisionWords";
-import { useEffect, useRef, type CSSProperties, type MouseEvent } from "react";
+import { useEffect, useEffectEvent, useRef, type CSSProperties, type MouseEvent } from "react";
 import type { CalendarEventSegment } from "../data/calendar";
 import type { ProposalDecision } from "../state/approvals";
 import { Icon } from "./Icon";
@@ -240,12 +240,14 @@ export function WeekBoard({
 
   // Opens two hours before now, or at seven in the morning on days without
   // it, rather than at midnight with the day below the fold.
+  // Read the board's own clock without resetting scroll on every minute tick.
+  const openingMinute = useEffectEvent(() =>
+    today?.nowMinute === undefined ? 7 * 60 : today.nowMinute - 120,
+  );
   useEffect(() => {
     const element = scroller.current;
     if (!element) return;
-    const now = new Date();
-    const minute = hasToday ? now.getHours() * 60 + now.getMinutes() - 120 : 7 * 60;
-    element.scrollTop = Math.max(0, (minute / 60) * hour);
+    element.scrollTop = Math.max(0, (openingMinute() / 60) * hour);
   }, [anchor, hasToday, hour]);
 
   const style: BoardStyle = { "--hour": `${hour}px`, "--days": columns.length };

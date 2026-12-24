@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   civilCandidates,
+  civilMinute,
   localZone,
   offsetTimestamp,
   selectedCivilInstant,
@@ -8,6 +9,13 @@ import {
 } from "./civilTime";
 
 describe("exact civil-time choices", () => {
+  it("changes clocks when the same instant is shown in another zone", () => {
+    const instant = "2026-01-02T00:30:00Z";
+    expect(civilMinute(instant, "UTC")).toBe("2026-01-02T00:30");
+    expect(civilMinute(instant, "America/New_York")).toBe("2026-01-01T19:30");
+    expect(civilMinute(instant, "UTC")).toBe("2026-01-02T00:30");
+  });
+
   it("refuses skipped clock times and invalid dates", () => {
     expect(civilCandidates("2026-03-08T02:30", "America/New_York")).toEqual([]);
     expect(civilCandidates("2026-02-30T12:00", "UTC")).toEqual([]);

@@ -67,8 +67,8 @@ export function relativeDay(date: Date, now: Date) {
   return date.toLocaleDateString(appLocale, { weekday: "short", month: "short", day: "numeric" });
 }
 
-function clockParts(date: Date) {
-  const parts = timeFormat({ minute: true }).formatToParts(date);
+function clockParts(date: Date, timeZone?: string) {
+  const parts = timeFormat({ minute: true, timeZone }).formatToParts(date);
   const part = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((candidate) => candidate.type === type)?.value ?? "";
   // The 24-hour clock has no day period, and then ranges repeat nothing anyway.
@@ -76,8 +76,8 @@ function clockParts(date: Date) {
 }
 
 /** "3:04 PM", or "15:04" on the 24-hour clock. */
-export function clockTime(date: Date) {
-  return timeFormat({ minute: true }).format(date);
+export function clockTime(date: Date, timeZone?: string) {
+  return timeFormat({ minute: true, timeZone }).format(date);
 }
 
 function civilInstant(hour: number, minute: number) {
@@ -113,11 +113,11 @@ export function hourOfDay(hour: number, minute = 0) {
 }
 
 /** "7:15 – 10:10 AM", or "11:30 PM – 1:35 AM" when the halves of the day differ. */
-export function clockRange(start: Date, end: Date) {
-  const a = clockParts(start);
-  const b = clockParts(end);
+export function clockRange(start: Date, end: Date, timeZone?: string) {
+  const a = clockParts(start, timeZone);
+  const b = clockParts(end, timeZone);
   if (a.dayPeriod && a.dayPeriod === b.dayPeriod) return `${a.clock} – ${b.clock} ${b.dayPeriod}`;
-  return `${clockTime(start)} – ${clockTime(end)}`;
+  return `${clockTime(start, timeZone)} – ${clockTime(end, timeZone)}`;
 }
 
 /**
