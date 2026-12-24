@@ -103,6 +103,9 @@ func TestTheReadoutCoversZeitBoardsOwnServer(t *testing.T) {
 	app := newServingApp(t)
 	t.Setenv("ZEITBOARD_DATA_DIR", app.configDir)
 	openPairingForTest(t, app)
+	if err := privatefile.RestrictDir(app.configDir); err != nil { // As every start does.
+		t.Fatal(err)
+	}
 	report, err := app.GetStorageProtection()
 	if err != nil {
 		t.Fatal(err)
@@ -111,10 +114,13 @@ func TestTheReadoutCoversZeitBoardsOwnServer(t *testing.T) {
 	for _, file := range report.Files {
 		if file.Name == "The copy your devices share" || file.Name == "The key to that copy" {
 			covered++
-			if !file.OwnerOnly {
-				t.Errorf("%s is open to others: %+v", file.Name, file)
-			}
 		}
+		if !file.OwnerOnly || file.Note != "" {
+			t.Errorf("%s: %+v", file.Name, file)
+		}
+	}
+	if report.State != "ok" {
+		t.Errorf("it says %q", report.Headline)
 	}
 	if covered != 2 {
 		t.Fatalf("%d of the server's 2 files are looked at: %+v", covered, report.Files)

@@ -107,6 +107,13 @@ func Start(ctx context.Context, options Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Like the app's own records: with rights of their own, beside the folder's.
+	// A server on its own keeps to the folder's, which let an administrator in
+	// for a new device's code.
+	records := filepath.Join(options.Dir, daemon.DatabaseName)
+	if err := privatefile.RestrictExisting(records, records+"-wal", records+"-shm"); err != nil {
+		return nil, errors.Join(err, s.Close(ctx))
+	}
 	if err := s.settle(ctx); err != nil {
 		return nil, errors.Join(err, s.Close(ctx))
 	}

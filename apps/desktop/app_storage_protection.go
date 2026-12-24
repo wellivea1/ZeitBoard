@@ -105,10 +105,8 @@ func (a *App) GetStorageProtection() (StorageProtectionDTO, error) {
 			entry.Note = "another account on this computer can read it"
 			report.State = "at_risk"
 		} else if access.Inherited {
+			// Nobody else can open it now, so the headline stands.
 			entry.Note = "a change to the folder's permissions would widen it"
-			if report.State == "ok" {
-				report.State = "at_risk"
-			}
 		}
 		report.Files = append(report.Files, entry)
 	}
