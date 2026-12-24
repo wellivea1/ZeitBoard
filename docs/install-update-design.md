@@ -134,6 +134,8 @@ Running `setup` with a newer file updates the server.
 4. The owner goes through [`release-checks.md`](release-checks.md) with the draft's files, writes what is new, and
    publishes it. Nothing is public before that. Every ZeitBoard that looks for a newer version finds it then, and
    the QR Code of the setup leads to its phone app.
+5. After the first one, the note under **Get started** in the README goes, and the file names there become links, as a
+   comment beside them says.
 
 The keys are in the repository's environment `release` and its variables; `release-checks.md`, section 3, names
 them. The files' names are in the apps, and a test holds the release to them.

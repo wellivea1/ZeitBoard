@@ -1,108 +1,249 @@
-# ZeitBoard
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-on-dark.svg">
+    <img alt="ZeitBoard" src="docs/brand/logo.svg" width="460">
+  </picture>
+</h1>
 
-ZeitBoard is a local-first planner for people whose sleep-wake timing is free-running or highly irregular. It estimates an **observed sleep-wake rhythm** from user-controlled data, forecasts uncertain sleep and waking windows, and uses those forecasts to propose useful times for flexible tasks.
+<p align="center">
+  <strong>A planner for people whose sleep moves around the clock</strong><br>
+  Windows · Linux · Android
+</p>
 
-It is not a medical device, does not estimate DLMO or exact circadian phase, and does not recommend medication, light, melatonin, stimulant, hypnotic, meal, or exercise timing.
+<p align="center">
+  <a href="#what-it-tells-you">What it tells you</a> &nbsp;·&nbsp;
+  <a href="#get-started">Get started</a> &nbsp;·&nbsp;
+  <a href="#your-records-stay-with-you">Your records</a> &nbsp;·&nbsp;
+  <a href="#questions">Questions</a> &nbsp;·&nbsp;
+  <a href="#find-out-more">Find out more</a>
+</p>
 
-ZeitBoard is a separate project from the neighboring Zeitlog and Zeitdex workspaces. The shared `zeit` prefix is intentional branding, not shared code, history, or product scope.
+<br>
 
-## Repository layout
+> *“Are you free on Thursday the 14th, around two?”*
+
+With Non-24 (non-24-hour sleep-wake disorder), that is hard to answer. Sleep comes a little later every day, until it
+has gone all the way round the clock. On the 14th, two in the afternoon may be the middle of your night.
+
+**Fig. 1** &nbsp;*One week, with sleep an hour later each day*
 
 ```text
-apps/desktop                Desktop application (Go, Wails 3) and its React window
-apps/android                Native Android Compose companion
-apps/trusted-web-prototype  Static synthetic trusted-view prototype
-apps/server                 The server: inside the desktop, or on a computer of its own
-core                        Go domain, ingest, storage, estimation, and scheduling
-contracts                   Versioned JSON Schemas
-docs                        Product specifications, architecture, privacy, roadmap, and ADRs
-installer                   The Windows setup file
-scripts                     The icons, drawn from one description, and the window's rules
-testdata                    Synthetic observations and projected sharing fixtures
-tools                       The developer command, contract checks and trials of the setup file
+     8 PM    12 AM   4 AM    8 AM    12 PM
+Mon  ······████████████████··················
+Tue  ········████████████████················
+Wed  ··········████████████████··············
+Thu  ············████████████████············
+Fri  ·············//▄▄▄▄▄▄▄▄▄▄▄▄▄▄//·········
+Sat  ··············////▄▄▄▄▄▄▄▄▄▄▄▄////······
+Sun  ···············//////▄▄▄▄▄▄▄▄▄▄//////···
+
+     ██ slept      ▄▄ likely asleep
+     // could go either way
 ```
 
-## Current status
+ZeitBoard learns from your nights how your sleep moves, and shows when you will likely be awake: today, this week and in
+the weeks ahead. Where it cannot tell, it says so. It plans around the sleep you have, and does not try to move you to
+a 24-hour day.
 
-The planned functions are built and tested on synthetic data;
-[docs/completion-plan.md](docs/completion-plan.md) records each one. That is not the same as
-finished. Reviews in use still find defects in everyday tasks
-([the latest](docs/usability-review-2026-11-13.md) lists what is open), and nothing here has been
-through the private pilot or an independent review, which remain the acceptance gate.
+**Fig. 2** &nbsp;*One morning on the computer and on the phone. The person is invented.*
 
-- **Sleep and rhythm.** Manual nights and file imports keep raw records with append-only
-  corrections, and a night's last edit is undone in one click. The Go estimator forecasts
-  uncertain sleep and waking windows and refuses plainly when the evidence is thin. The clinical
-  chart prints, saves as PDF, or saves as PNG.
-- **Planning.** Real tasks get suggested times that stay clear of busy events and of the hours
-  around predicted sleep, and none on records too old to plan against (ADR-0069). The owner can
-  add an appointment as a fixed event (ADR-0068). Suggestions are
-    reviewed and decided together, and each decision can be undone. The owner chooses how full a day
-  may be, and a task can be kept to the hours a place is open (ADR-0078). Reaching hours can be set
-  for several people, each on their own days. Weeks ahead shows the coming five weeks for booking
-  things, with how far off such forecasts were on the owner's own nights (ADR-0079).
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/home-dark.png">
+  <img alt="ZeitBoard on a computer and on a phone. Both say that sleep is likely to begin between 3:40 and 5:15 PM today. The computer draws the next three days with tasks and events, the phone a dial of the last seven nights and the next 24 hours." src="docs/screenshots/home-light.png">
+</picture>
 
-- **Calendars.** ZeitBoard reads ICS files, CalDAV, a calendar's private iCal address (read again
-  every hour), and Google or Microsoft accounts signed in through an app the owner registers
-  (ADR-0064). Accepted times can be written to one calendar, by CalDAV or in such an account. The
-  writes use preconditions that never change the owner's own events, nor ZeitBoard's once the
-  owner has changed them (ADR-0053, ADR-0065).
-- **Medications.** Schedules, dose logging, opt-in reminders and a clinician context report are
-  available. Missed-dose sharing is off by default per link.
-- **Activity, in the shadow.** Opt-in desktop activity, Windows' power log and a Google Takeout
-  export suggest nights beside the recorded ones. They do not change forecasts until a candidate
-  passes the backtest gate (ADR-0031).
-- **Your own server.** The self-hosted backend provides encrypted sync, server-side projections,
-  passcode-protected availability links, time requests and notifications. The Android companion
-  syncs Health Connect sleep, including nights recorded away from home and word of nights the
-    source removed (ADR-0072, ADR-0073), shows forecasts, records a night with the same two buttons as
-  the computer, ticks off tasks (ADR-0080), and records doses as taken or skipped. The owner can report a status (awake, trying to sleep, do not disturb) from the
-  computer or the phone. It always ends, stays private unless the owner lets a link show it, and
-  each link can show it in full, as "not a good time" only, or not at all (ADR-0070). Sharing
-  that status by default and the clock follow the owner's newest choice on either device
-  (ADR-0074), and the records count as current for as long as the forecast holds (ADR-0071).
-- **Assistants.** The assistant and agents propose and never apply. The assistant uses the
-  server's own provider key, or the owner's ChatGPT plan through a sign-in the server holds
-  (ADR-0066). ZeitBoard also offers a local MCP connector, a Claude Desktop extension and a skill.
-  Through the local connector an agent can propose a task, a dose or a status to report; each
-  waits for the owner on Home.
-- **This computer.** Local files are restricted to the owner's account. Windows can encrypt them
-  by choice (ADR-0063). Everything can be exported or erased.
-- Browser-only desktop preview data is synthetic and visibly labeled `Sample data`; it is not used
-  by the running Wails desktop service.
+## What it tells you
 
-## Install
+| You wonder | ZeitBoard |
+| :--- | :--- |
+| **When will I sleep today?** | *Home* says it in a sentence, with the next three days drawn under it. |
+| **When can I see the dentist?** | *Weeks ahead* holds their opening hours against your likely waking hours, up to six weeks out. |
+| **When do I get this done?** | Say how long it takes. It finds a time when you are likely awake and your calendar is free, and you <kbd>Accept</kbd> or <kbd>Decline</kbd>. |
+| **Can I still ring Maya?** | Give people and places their hours, and see which of them you are awake for. |
+| **Did I take it?** | Mark a dose <kbd>Taken</kbd> or <kbd>Skipped</kbd>, with a reminder if you want one. |
+| **What do I show my doctor?** | *Log › Medications* makes a report to print: your nights as an actogram, the chart that sleep clinics use, with your doses beside them. |
 
-There is no release yet. Until there is, make the files yourself, as below, or take those the automatic
-checks keep with each change.
+**Fig. 3** &nbsp;*Weeks ahead, for a pharmacy open from nine to five. Hatched hours could go either way.*
 
-**Windows 10 and 11.** Run `ZeitBoard-Setup.exe`. It needs no administrator, and asks what runs on this computer:
-ZeitBoard with its server, only the app, or only the server. ZeitBoard then guides through the rest: the phone,
-the nights you already have, your calendar and the assistant.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/weeks-ahead-dark.png">
+    <img alt="Thirty days, one under the other. Likely sleep is a blue band that runs down and to the right, with hatched hours on both sides that grow wider. Boxes mark a pharmacy's opening hours, and beside each day stands which of them are likely waking hours." src="docs/screenshots/weeks-ahead-light.png" width="660">
+  </picture>
+</p>
 
-**GNU/Linux**, from Ubuntu 24.04, Debian 13 or Fedora 40 on. Open `ZeitBoard-x86_64.AppImage`. It offers to add
-itself to your applications, and guides through the same steps. Nobody has used it on a real computer yet, only
-on test systems.
+- **Two buttons do the recording:** <kbd>I am going to sleep</kbd> and <kbd>I woke up</kbd>, on the computer and on the
+  phone. A watch or sleep app can do it for you, through Android's Health Connect.
+- **It goes easy on your eyes:** dark, pitch black, and amber for amber glasses. One setting turns the night look on before
+  you are likely to sleep, whatever the sun is doing.
+- **An assistant, if you want one.** Ask “What's my next good window?” and it answers in words, tables and small
+  drawings. What it suggests waits for your yes.
 
-**Android 8 and later.** ZeitBoard on the computer shows a QR Code that opens the download, and another that
-connects the phone.
+## Get started
 
-**A server on a computer of its own**, on Windows or Linux: [`docs/self-hosting.md`](docs/self-hosting.md).
+> [!NOTE]
+> **There is no release yet.** ZeitBoard works, and its setup is tried on clean test computers with every change. Until
+> the release, anyone signed in to GitHub can take the Windows and Linux files from the latest
+> [automatic checks](https://github.com/wellivea1/ZeitBoard/actions/workflows/ci.yml). The phone app
+> [has to be built](docs/development.md).
 
-[`docs/install-update-design.md`](docs/install-update-design.md) says what goes where, how updates work and what
-removing leaves.
+<!-- At the first release: take the note above out, and link the file names below to
+     https://github.com/wellivea1/ZeitBoard/releases/latest/download/NAME -->
 
-## Build and test
+**1. Open one file.**
 
-You need Go 1.26 and Node.js 24, and a JDK for the phone app. The same command works on Windows and Linux:
+| On | use | and it |
+| :--- | :--- | :--- |
+| **Windows** 10 and 11 | `ZeitBoard-Setup.exe` | installs for you alone, without an administrator |
+| **Linux**: Ubuntu 24.04, Debian 13, Fedora 40, and later | `ZeitBoard-x86_64.AppImage` | offers to add itself to your applications |
+| **Android** 8 and later | the QR Code that ZeitBoard shows on the computer | downloads the app |
 
-```sh
-go -C tools run ./cmd/zb setup
-go -C tools run ./cmd/zb check
-go -C tools run ./cmd/zb build setup       # on Windows
-go -C tools run ./cmd/zb build appimage    # on Linux
-```
+<details>
+<summary>I have a computer that is always on</summary>
+<br>
 
-[`docs/development.md`](docs/development.md) has the rest of it,
-[`docs/architecture.md`](docs/architecture.md) and [`docs/frontend-architecture.md`](docs/frontend-architecture.md)
-how it is built, and [`docs/roadmap.md`](docs/roadmap.md) what is left.
+ZeitBoard brings its own server, which keeps your phone in step for as long as ZeitBoard runs. The server can also live
+on a computer of its own, and the app on another: the Windows file asks what to install. A small Linux box or a
+Raspberry Pi will do as well. See [A server of your own](docs/self-hosting.md).
+
+</details>
+
+**2. Go down the five rows on *Home*.** Any of them can wait.
+
+| Row | What you do |
+| :--- | :--- |
+| **Your Android phone** | Scan one QR Code to get the app, and a second one to connect it. |
+| **Nights you already have** | Drop in the file you got from Google or Fitbit, just as it came, or any table that says when you slept and woke. Nights on paper can be typed in. |
+| **Your calendar** | Paste its private address. ZeitBoard says where Google, Outlook and iCloud keep it. |
+| **The assistant** | Sign in to ChatGPT in your browser. |
+| **This computer** | Let ZeitBoard start by itself, and tell you about new versions. |
+
+**3. Let it learn.** The forecast appears with your seventh night. If your phone or a file has that many, it is there at
+once.
+
+## Your records stay with you
+
+There is no account to make, and we run no service. Your records lie in a folder on your computer, and what leaves it is
+for you to turn on:
+
+| With | this leaves your computer | for |
+| :--- | :--- | :--- |
+| **your phone** | Nights, tasks, doses and the forecast, encrypted | the phone, over your own network |
+| **a calendar** | Nothing. If you let ZeitBoard write to it, the tasks you accept and their times | the calendar's provider |
+| **the assistant** | Your question, with times and lengths from your plan. No names, notes, doses or sleep records | OpenAI, on your ChatGPT plan |
+| **news of new versions** | A question once a day, which says nothing about you | GitHub |
+
+> [!TIP]
+> **Settings › Your data** saves everything you have recorded in one file with a password. It is your backup, and the
+> way to another computer.
+
+## Before you rely on it
+
+> [!IMPORTANT]
+> ZeitBoard is not a medical device. It does not diagnose or treat anything, and gives no advice on medication, light,
+> melatonin, food or exercise. It knows when you slept, not what your body clock says.
+
+**“Likely” means four times in five.** ZeitBoard goes back over your own nights to see how far off its forecasts would
+have been, and makes its ranges as wide as that takes.
+
+**Where it stands:**
+
+- [x] Forecast, planning, calendars, doses, assistant and backup
+- [x] Setup on Windows and Linux, tried on clean test computers
+- [ ] Setup by people who have never seen ZeitBoard, with real phones and a real Linux desktop
+- [ ] An outside review of how devices join, and of the links that show others when you are likely awake. Those links
+      stay off until then
+- [ ] The first release
+
+## Questions
+
+<details>
+<summary><b>What if my sleep moves earlier, or has no pattern at all?</b></summary>
+<br>
+
+ZeitBoard follows sleep in either direction. When nights are too far from your usual rhythm to look ahead from, it says
+so, and how many more it needs, instead of guessing.
+
+</details>
+
+<details>
+<summary><b>How good are the forecasts?</b></summary>
+<br>
+
+They have been measured on one person's real nights so far. Half of the time the next sleep began within about an hour
+of what was forecast, and of the hours called likely waking time over the next three days, 98 in 100 were. Yours will
+differ, so ZeitBoard measures itself on your own nights too, and *Weeks ahead* tells you the result.
+[The numbers](docs/decisions/0084-a-forecast-at-the-persons-own-pace.md#measured-on-the-owners-nights) and
+[how to repeat this](docs/owner-history-validation.md) with your own.
+
+</details>
+
+<details>
+<summary><b>Do I need a phone, or ChatGPT?</b></summary>
+<br>
+
+Neither. The computer does everything by itself. The phone saves you the recording, and also works alone, as a log
+without a forecast. The assistant needs a ChatGPT plan (Go, Plus, Pro or Business), or
+[another provider](docs/self-hosting.md) on a server of your own.
+
+</details>
+
+<details>
+<summary><b>Can I use it with a keyboard or a screen reader?</b></summary>
+<br>
+
+It is built for both: every control has a name, and every chart can be read out. Nobody who is blind has tried it yet,
+though many people with Non-24 are. If something gets in your way, please
+[say so](https://github.com/wellivea1/ZeitBoard/issues), and leave your health details out: everyone can read it there.
+[More on accessibility](docs/accessibility.md).
+
+</details>
+
+<details>
+<summary><b>Is there an app for the iPhone or the Mac?</b></summary>
+<br>
+
+Not in this version.
+
+</details>
+
+<details>
+<summary><b>How do I get rid of it?</b></summary>
+<br>
+
+On Windows under Settings › Apps, like any other app. On Linux in ZeitBoard, under Settings › This computer. Your records
+stay unless you tick the box that deletes them too.
+
+</details>
+
+## Find out more
+
+| To | read |
+| :--- | :--- |
+| **use it** | [Installing, updating and removing](docs/install-update-design.md) · [A server of your own](docs/self-hosting.md) · [Accessibility](docs/accessibility.md) |
+| **trust it** | [Privacy](docs/privacy.md) · [What could go wrong, and what is done about it](docs/threat-model.md) · [The format of a backup](docs/backup-format.md) |
+| **change it** | [Development](docs/development.md) · [Architecture](docs/architecture.md) · [Conventions](AGENTS.md) · [Why things are as they are](docs/decisions) |
+| **follow it** | [What is left before the release](docs/release-checks.md) · [What was tried, and how it went](docs/verification.md) · [Roadmap](docs/roadmap.md) |
+
+## The mark
+
+<table>
+  <tr>
+    <td width="130" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/brand/mark-on-dark.svg">
+        <img alt="ZeitBoard's mark: rounded threads woven into a slope, the newest one red" src="docs/brand/mark.svg" width="96">
+      </picture>
+    </td>
+    <td>
+      It is a piece of twill, the weave of denim, and it is Fig. 1 again with the newest day on top, in red. Each day goes
+      over two threads, and starts one thread further along than the day below it.<br><br>
+      <em>Zeit</em> is German for time. The arc over its <em>i</em> is the sign in music for holding a note longer than
+      it is written.
+    </td>
+  </tr>
+</table>
+
+---
+
+ZeitBoard is free, under the [MIT licence](LICENSE).

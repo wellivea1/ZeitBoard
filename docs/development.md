@@ -20,6 +20,25 @@ Without anything after it, it says what it can do.
 `zb setup` says which of them this computer has, and fetches what the lockfiles name. It installs no tool
 itself and rewrites no lockfile.
 
+## What is where
+
+| Folder | Holds |
+| --- | --- |
+| `apps/desktop` | The desktop application (Go, Wails 3) and its React window |
+| `apps/android` | The phone app (Kotlin, Compose) |
+| `apps/server` | The server: inside the desktop, or on a computer of its own |
+| `apps/trusted-web-prototype` | A static prototype of the page others see, on synthetic data |
+| `core` | The Go domain: reading, storing, estimating and planning |
+| `contracts` | Versioned JSON Schemas |
+| `installer` | The Windows setup file |
+| `scripts` | The icons, drawn from one description, and the window's rules |
+| `testdata` | Synthetic observations and fixtures |
+| `tools` | The developer command, contract checks and trials of the setup files |
+| `docs` | What ZeitBoard should do, how it is built and why, with one page in [`decisions`](decisions) for each choice |
+
+ZeitBoard shares the first half of its name with Zeitlog and Zeitdex, and nothing else: no code, no history and no
+scope.
+
 ## Everyday commands
 
 | `go -C tools run ./cmd/zb …` | |
@@ -83,6 +102,12 @@ ZEITBOARD_TRY_SETUP=$PWD/../dist xvfb-run -a -s "-screen 0 1280x860x24" dbus-run
 ```
 
 The AppImage gets a home folder of its own there, so this one leaves your own ZeitBoard alone.
+
+## The README's pictures
+
+`docs/screenshots/home-*.png` and `weeks-ahead-*.png` are the real app, light and dark, with the records of an invented
+person: the window 1000 pixels wide, from `zb dev desktop --browser`, and beside it the phone app on an emulator. Real
+records never go into one, and neither does the computer's own name, which the phone shows in its Settings.
 
 ## Replaying a real history
 
