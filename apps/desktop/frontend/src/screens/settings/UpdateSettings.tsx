@@ -9,6 +9,7 @@ import {
   type Update,
 } from "../../data/updates";
 import { useLoaded } from "../../state/useLoaded";
+import { Licences } from "./Licences";
 import { RemoveZeitBoard } from "./RemoveZeitBoard";
 import { SettingRow, SettingsGroup, SettingSwitch } from "./SettingRow";
 
@@ -41,6 +42,7 @@ export function UpdateSettings() {
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [licences, setLicences] = useState(false);
   if (!update) return null;
 
   const failed = (reason: unknown) => {
@@ -63,6 +65,18 @@ export function UpdateSettings() {
           update.newest ? `${update.newest} is out` : update.asked ? "The newest one" : undefined
         }
       >
+        {update.licences && (
+          <span className="row-words">
+            <button
+              type="button"
+              data-quiet
+              aria-expanded={licences}
+              onClick={() => setLicences(!licences)}
+            >
+              Licences
+            </button>
+          </span>
+        )}
         {update.newest ? (
           <button
             className="button secondary compact"
@@ -82,6 +96,7 @@ export function UpdateSettings() {
           </button>
         )}
       </SettingRow>
+      {licences && <Licences />}
       <DailyUpdates
         update={update}
         busy={busy}

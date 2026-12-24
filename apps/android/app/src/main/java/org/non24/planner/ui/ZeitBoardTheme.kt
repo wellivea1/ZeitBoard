@@ -29,7 +29,7 @@ import org.non24.planner.R
 
 // Almanac (ui-refactor-plan.md §14), the desktop's paper and ink: Newsreader
 // for reading and Public Sans for controls, both bundled (res/font, under the
-// SIL Open Font License in assets/licenses), square corners, and colour kept
+// SIL Open Font License, see licences/), square corners, and colour kept
 // for what the rhythm means. The one bright colour, the accent, marks now.
 
 /** The page's colours in one theme; Paper by day and Ink at night, as on the desktop. */

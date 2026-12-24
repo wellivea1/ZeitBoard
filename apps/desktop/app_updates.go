@@ -48,6 +48,9 @@ type UpdateDTO struct {
 	Removable bool `json:"removable"`
 	// Addable says that it can still be added to the applications.
 	Addable bool `json:"addable"`
+	// Licences says that the text for GetLicences came with this ZeitBoard. A
+	// developer's build has none.
+	Licences bool `json:"licences"`
 }
 
 type UpdateInput struct {
@@ -70,7 +73,7 @@ func (a *App) GetUpdate() UpdateDTO {
 
 func updateDTO(state updateState) UpdateDTO {
 	_, _, added, addable := addedFile()
-	dto := UpdateDTO{Version: version.Number, Daily: state.Daily, Asked: !state.AskedAt.IsZero(), Removable: added, Addable: addable}
+	dto := UpdateDTO{Version: version.Number, Daily: state.Daily, Asked: !state.AskedAt.IsZero(), Removable: added, Addable: addable, Licences: hasLicences(licencesFolder())}
 	if version.Newer(state.Newest, version.Number) {
 		dto.Newest, dto.Hidden = state.Newest, state.Hidden == state.Newest
 	}

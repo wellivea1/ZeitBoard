@@ -1,3 +1,6 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedComponentResult
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -78,6 +81,76 @@ kotlin {
     compilerOptions {
         jvmTarget = JvmTarget.JVM_17
     }
+}
+
+/**
+ * Puts the licences of everything that others made and the app holds into one text, licences.txt, which Settings
+ * shows. A library nobody has looked at yet stops the build.
+ */
+abstract class GatherLicences : DefaultTask() {
+    /** What is inside, as "group:name:version". */
+    @get:Input
+    abstract val libraries: ListProperty<String>
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val own: RegularFileProperty
+
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val texts: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val assets: DirectoryProperty
+
+    /** A licence, whose text is in a file, and what it covers: one work with a name of its own, or libraries. */
+    private data class Terms(val name: String, val work: String?, val file: String, val covers: Regex)
+
+    @TaskAction
+    fun gather() {
+        val google = "(auto\\.value|code\\.findbugs|dagger|errorprone|guava|j2objc|zxing)"
+        val terms = listOf(
+            Terms("Apache License 2.0", null, "Apache-2.0.txt", Regex("(androidx\\.|org\\.jetbrains|org\\.jspecify:|jakarta\\.inject:|javax\\.inject:|com\\.google\\.$google:).*")),
+            Terms("BSD", "libyuv", "BSD-LibYuv.txt", Regex("androidx\\.camera:camera-core:.*")),
+            Terms("BSD", "Protocol Buffers", "BSD-ProtocolBuffers.txt", Regex("androidx\\.health\\.connect:connect-client-external-protobuf:.*")),
+            Terms("MIT", "Checker Framework", "MIT-CheckerFramework.txt", Regex("org\\.checkerframework:checker-qual:.*")),
+        )
+        libraries.get().firstOrNull { library -> terms.none { it.covers.matches(library) } }?.let {
+            throw GradleException("Nobody has looked at the licence of $it yet. Read it, add its text to licences/ and name it in GatherLicences.")
+        }
+        val parts = mutableListOf(Triple("MIT", "ZeitBoard", own.get().asFile.readText()))
+        for ((name, file) in listOf("Newsreader" to "OFL-Newsreader.txt", "Public Sans" to "OFL-PublicSans.txt")) {
+            parts += Triple("SIL Open Font License", name, texts.file(file).get().asFile.readText())
+        }
+        for (term in terms) {
+            val works = libraries.get().filter { term.covers.matches(it) }.sorted().joinToString { it.substringBeforeLast(':') + " " + it.substringAfterLast(':') }
+            if (works.isNotEmpty()) parts += Triple(term.name, term.work ?: works, texts.file(term.file).get().asFile.readText())
+        }
+        val between = "\n" + "=".repeat(78) + "\n"
+        assets.file("licences.txt").get().asFile.writeText(
+            parts.joinToString(between) { (name, works, text) -> "$name\n$works\n\n${text.replace("\r\n", "\n").trim('\n', '\u000c')}\n" },
+        )
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val inside = variant.runtimeConfiguration.incoming.resolutionResult.rootComponent.map { root ->
+        val seen = sortedSetOf<String>()
+        fun look(component: ResolvedComponentResult) {
+            for (dependency in component.dependencies.filterIsInstance<ResolvedDependencyResult>()) {
+                val id = dependency.selected.id as? ModuleComponentIdentifier ?: continue
+                if (seen.add("${id.group}:${id.module}:${id.version}")) look(dependency.selected)
+            }
+        }
+        look(root)
+        seen.toList()
+    }
+    val gather = tasks.register<GatherLicences>("gather${variant.name.replaceFirstChar(Char::uppercase)}Licences") {
+        libraries = inside
+        own = rootProject.layout.projectDirectory.file("../../LICENSE")
+        texts = layout.projectDirectory.dir("licences")
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(gather, GatherLicences::assets)
 }
 
 dependencies {

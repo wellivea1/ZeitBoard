@@ -568,6 +568,19 @@ p.connect-waiting::before {
   border-radius: var(--radius-dot);
 }
 
+.licences-text {
+  max-height: 340px;
+  margin: 0;
+  padding: 14px 16px;
+  overflow: auto;
+  background: var(--paper);
+  border-bottom: 1px solid var(--divider);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: var(--type-micro);
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
 .connect-let-in {
   display: grid;
   gap: 5px;

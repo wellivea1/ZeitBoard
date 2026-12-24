@@ -1232,8 +1232,8 @@ private fun SettingsScreen(
             PrivacyLine("ZeitBoard is not a medical device, and does not measure your body clock.")
         }
 
-        val version = ownVersion(LocalContext.current)
-        if (version.isNotEmpty()) Text("ZeitBoard $version", style = MaterialTheme.typography.bodySmall, color = Muted)
+        SectionHeading("This version")
+        LicencesRow()
     }
 }
 

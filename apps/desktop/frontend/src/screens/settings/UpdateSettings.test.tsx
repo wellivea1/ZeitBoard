@@ -64,6 +64,18 @@ describe("UpdateSettings", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("shows the licences that came with it", async () => {
+    const read = vi.fn(async () => "React 19\n\nMIT License");
+    install({ GetUpdate: async () => ({ ...now, licences: true }), GetLicences: read });
+    render(<UpdateSettings />);
+    const word = await screen.findByRole("button", { name: "Licences" });
+    expect(read).not.toHaveBeenCalled();
+    fireEvent.click(word);
+    expect(await screen.findByText(/MIT License/)).toBeVisible();
+    fireEvent.click(word);
+    expect(screen.queryByRole("region", { name: "Licences" })).toBeNull();
+  });
+
   it("says nothing outside the app", async () => {
     const { container } = render(<UpdateSettings />);
     await new Promise((resolve) => setTimeout(resolve, 0));

@@ -16,6 +16,8 @@ export interface Update {
   removable: boolean;
   /** It runs from a downloaded file that can still be added to the applications. */
   addable: boolean;
+  /** The licences of what others made came with it. */
+  licences: boolean;
 }
 
 /** A newer version was found, or what is known of it changed. */
@@ -33,6 +35,7 @@ function normalizeUpdate(value: unknown): Update | undefined {
     hidden: row.hidden === true,
     removable: row.removable === true,
     addable: row.addable === true,
+    licences: row.licences === true,
   };
 }
 
@@ -59,6 +62,15 @@ export const loadUpdate = async (): Promise<Update | null> =>
 export const setDailyUpdates = (daily: boolean) => change("SetDailyUpdates", { daily });
 export const lookForUpdate = () => change("LookForUpdate");
 export const hideUpdate = () => change("HideUpdate");
+
+/** What others made that is in ZeitBoard, with its licences. */
+export async function loadLicences(): Promise<string> {
+  const method = findWailsMethod(app(), ["GetLicences"]);
+  if (!method) throw new Error(needsApp);
+  const text = await method();
+  if (typeof text !== "string") throw new Error(unreadableAnswer);
+  return text;
+}
 
 /** Puts its file among the applications. ZeitBoard closes, and opens from there. */
 export async function addZeitBoard(): Promise<void> {
