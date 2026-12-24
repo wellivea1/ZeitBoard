@@ -12,12 +12,13 @@ import (
 
 func (t *tool) build(names []string) error {
 	builders := map[string]func() error{
-		"desktop": func() error { return t.buildDesktop(true) },
-		"server":  t.buildServer,
-		"android": func() error { return t.gradle("assembleDebug") },
-		"setup":   t.buildSetup,
-		"later":   t.buildLaterSetup,
-		"notices": t.buildNotices,
+		"desktop":  func() error { return t.buildDesktop(true) },
+		"server":   t.buildServer,
+		"android":  func() error { return t.gradle("assembleDebug") },
+		"setup":    t.buildSetup,
+		"later":    t.buildLaterSetup,
+		"appimage": t.buildAppImage,
+		"notices":  t.buildNotices,
 	}
 	if len(names) == 0 {
 		return errors.New("say what to build: desktop, server, android, setup, appimage or notices")

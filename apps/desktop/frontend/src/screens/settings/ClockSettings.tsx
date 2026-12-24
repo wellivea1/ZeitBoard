@@ -25,18 +25,16 @@ const FIXED_CHOICES: Choice[] = [
   { preference: "24", title: "24-hour" },
 ];
 
-// What following the computer means: Windows' regional format, which only
-// Windows has for ZeitBoard to read; outside the desktop, the browser's
-// language; elsewhere nothing, so it is the clock ZeitBoard writes until
-// another is chosen.
+// What following the computer means: Windows' regional format, or what a
+// desktop on Linux is set to; outside the app, the browser's language; elsewhere
+// nothing, so it is the clock ZeitBoard writes until another is chosen.
+const followed: Record<string, string> = {
+  windows: "As Windows does",
+  linux: "As your desktop does",
+  "": "As this browser does",
+};
 function systemChoice({ platform }: ClockSetting): Choice {
-  const title =
-    platform === "windows"
-      ? "As Windows does"
-      : platform === ""
-        ? "As this browser does"
-        : "ZeitBoard's default";
-  return { preference: "system", title };
+  return { preference: "system", title: followed[platform] ?? "ZeitBoard's default" };
 }
 
 export function ClockSettings() {

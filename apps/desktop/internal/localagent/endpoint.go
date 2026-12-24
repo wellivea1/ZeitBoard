@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"non24.app/desktop/internal/datafolder"
 	"os"
 	"path/filepath"
 	"strings"
@@ -181,11 +182,11 @@ func DefaultDescriptorPath() (string, error) {
 	if override := strings.TrimSpace(os.Getenv(DescriptorEnv)); override != "" {
 		return filepath.Clean(override), nil
 	}
-	base, err := os.UserConfigDir()
+	folder, err := datafolder.Dir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(base, "ZeitBoard", DescriptorFileName), nil
+	return filepath.Join(folder, DescriptorFileName), nil
 }
 
 func LoadDescriptor(path string) (Descriptor, error) {

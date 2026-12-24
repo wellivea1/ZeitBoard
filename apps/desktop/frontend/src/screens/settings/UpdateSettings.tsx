@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  addZeitBoard,
   loadUpdate,
   lookForUpdate,
   openUpdatePage,
@@ -8,6 +9,7 @@ import {
   type Update,
 } from "../../data/updates";
 import { useLoaded } from "../../state/useLoaded";
+import { RemoveZeitBoard } from "./RemoveZeitBoard";
 import { SettingRow, SettingsGroup, SettingSwitch } from "./SettingRow";
 
 /** One tick: ZeitBoard asks about new versions, and what that tells anyone. */
@@ -41,19 +43,17 @@ export function UpdateSettings() {
   const [error, setError] = useState("");
   if (!update) return null;
 
+  const failed = (reason: unknown) => {
+    setBusy(false);
+    setError(reason instanceof Error ? reason.message : "That did not finish. Try again.");
+  };
   const run = (work: () => Promise<Update>) => {
     setBusy(true);
     setError("");
-    void work().then(
-      (next) => {
-        setBusy(false);
-        set(next);
-      },
-      (reason: unknown) => {
-        setBusy(false);
-        setError(reason instanceof Error ? reason.message : "That did not finish. Try again.");
-      },
-    );
+    void work().then((next) => {
+      setBusy(false);
+      set(next);
+    }, failed);
   };
   return (
     <SettingsGroup title="This version">
@@ -87,6 +87,27 @@ export function UpdateSettings() {
         busy={busy}
         onChange={(daily) => run(() => setDailyUpdates(daily))}
       />
+      {update.addable && (
+        <SettingRow
+          title="Add ZeitBoard to your applications"
+          about="Its file moves to the folder for your own programs, and ZeitBoard opens again"
+        >
+          <button
+            className="button secondary compact"
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              setError("");
+              // ZeitBoard closes when it worked, and the window with it.
+              addZeitBoard().catch(failed);
+            }}
+          >
+            Add it
+          </button>
+        </SettingRow>
+      )}
+      {update.removable && <RemoveZeitBoard />}
       {error && (
         <p className="form-error" role="alert">
           {error}

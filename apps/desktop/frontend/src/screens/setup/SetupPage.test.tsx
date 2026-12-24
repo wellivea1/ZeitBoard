@@ -45,6 +45,7 @@ const startup = {
   matchesCurrent: false,
   startHidden: true,
   trayAvailable: true,
+  goesOn: true,
   message: "",
 };
 

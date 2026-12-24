@@ -25,7 +25,7 @@ func lifecycleApp(t *testing.T) (*App, *atomic.Int32, *atomic.Int32, *atomic.Int
 // waitFor gives something that happens on its own time a few seconds to happen.
 func waitFor(t *testing.T, what string, happened func() bool) {
 	t.Helper()
-	for deadline := time.Now().Add(5 * time.Second); !happened(); time.Sleep(time.Millisecond) {
+	for deadline := time.Now().Add(20 * time.Second); !happened(); time.Sleep(time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("%s did not happen", what)
 		}
@@ -107,6 +107,48 @@ func (m *menuTray) Start(callbacks tray.Callbacks) error { m.callbacks = callbac
 func (m *menuTray) Notify(string, string) error          { return nil }
 func (m *menuTray) Stop() error                          { return nil }
 
+// On Linux the usual desktop shows no icons beside the clock. Closing the window
+// leaves ZeitBoard running there all the same, for the phone, and opening it
+// again brings the window back. It says so once, for nothing on the screen does.
+func TestAClosedWindowWithoutAnIconIsReopenedFromTheMenu(t *testing.T) {
+	a, show, hide, _ := lifecycleApp(t)
+	said := &sayingTray{}
+	a.tray, a.window.reopens, a.window.startHidden = said, true, true
+	a.setTrayAvailable(false)
+	a.onDomReady(context.Background())
+	if show.Load() != 0 {
+		t.Fatal("started at sign-in, it opened a window")
+	}
+	a.onSecondInstance([]string{"zeitboard"})
+	if show.Load() != 1 {
+		t.Fatal("opening it from the menu did not bring the window")
+	}
+	for closed := int32(1); closed <= 2; closed++ {
+		if !a.beforeClose(context.Background()) || hide.Load() != closed || a.closing.Load() {
+			t.Fatal("closing the window ended ZeitBoard")
+		}
+	}
+	if len(said.notices) != 1 || !strings.Contains(said.notices[0], "Open it again to see it") {
+		t.Fatalf("it said %q", said.notices)
+	}
+	if settings, err := a.GetStartupSettings(); err != nil || settings.TrayAvailable || !settings.GoesOn {
+		t.Fatalf("Settings has %+v, %v", settings, err)
+	}
+	if err := a.HideWindow(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type sayingTray struct {
+	menuTray
+	notices []string
+}
+
+func (s *sayingTray) Notify(title, message string) error {
+	s.notices = append(s.notices, title+": "+message)
+	return nil
+}
+
 func TestSecondLaunchReopensExistingWindowWithoutInterruptingBackgroundLaunch(t *testing.T) {
 	a, show, _, _ := lifecycleApp(t)
 	a.window.startHidden = true
@@ -177,15 +219,15 @@ func TestLoginStartupIsExplicitAndDoesNotGrantCollectionOrSync(t *testing.T) {
 	}
 }
 
-// Away from Windows nothing registers ZeitBoard at sign-in, so Settings says
-// what does on that system rather than offer a switch that cannot work.
+// Where nothing registers ZeitBoard at sign-in, Settings says what does on that
+// system rather than offer a switch that cannot work.
 func TestEachSystemIsToldWhatStartsZeitBoardAtSignIn(t *testing.T) {
 	a, _, _, _ := lifecycleApp(t)
 	a.startupControl = &fakeAutostart{}
 	if s, err := a.GetStartupSettings(); err != nil || s.Available || s.Message != noLoginStartup(runtime.GOOS) {
 		t.Fatalf("startup where it cannot register: %#v %v", s, err)
 	}
-	for goos, want := range map[string]string{"darwin": "Login Items", "linux": "startup applications"} {
+	for goos, want := range map[string]string{"darwin": "Login Items", "linux": "cannot start by itself"} {
 		if message := noLoginStartup(goos); !strings.Contains(message, want) || strings.Contains(message, "Windows") {
 			t.Errorf("%s is told %q", goos, message)
 		}

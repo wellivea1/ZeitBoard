@@ -279,11 +279,12 @@ MCP, such as Claude Desktop. There are two connectors, for two situations.
 The app answers assistants on the same computer while it runs (ADR-0028), with no server needed. This is the
 one for controlling *this* ZeitBoard, its colours included.
 
-1. `zeitboard-local-mcp.exe` is installed beside the app. Settings › This computer, under Other assistants,
-   saves an extension for Claude Desktop that holds it; opening that file is all there is to do.
-2. For another program, name `%LOCALAPPDATA%\Programs\ZeitBoard\zeitboard-local-mcp.exe` as a stdio server in
-   its MCP configuration. It finds ZeitBoard through a file only your account can read. There is no port or
-   token to copy.
+1. Settings › This computer, under Other assistants, saves an extension for Claude Desktop that holds the
+   connector. Opening that file is all there is to do.
+2. For another program, name the connector as a stdio server in its MCP configuration. On Windows that is
+   `%LOCALAPPDATA%\Programs\ZeitBoard\zeitboard-local-mcp.exe`. On Linux it is ZeitBoard's own file,
+   `~/.local/bin/ZeitBoard.AppImage`, with the argument `--assistant`. It finds ZeitBoard through a file only
+   your account can read. There is no port or token to copy.
 3. Either may start first. The session goes on when ZeitBoard is started again; until then the assistant
    hears that ZeitBoard is not running.
 
@@ -311,14 +312,13 @@ between you and that program.
 
 Settings › This computer, under Other assistants, saves two files (ADR-0061):
 
-- **The Claude Desktop extension** (`ZeitBoard.mcpb`) holds the installed `zeitboard-local-mcp.exe`
-  and a manifest listing its tools. Open it to add ZeitBoard to Claude Desktop instead of editing
-  the configuration by hand. Make it from ZeitBoard rather than accepting one from elsewhere: MCP
-  bundles may be unsigned.
+- **The Claude Desktop extension** (`ZeitBoard.mcpb`) holds the connector and a manifest listing its
+  tools. Open it to add ZeitBoard to Claude Desktop instead of editing the configuration by hand. Make
+  it from ZeitBoard rather than accepting one from elsewhere: MCP bundles may be unsigned.
 - **The skill** (`zeitboard-skill.zip`) tells Claude how to use the tools: read the snapshot first,
   speak in ranges, give ZeitBoard's medical answer, and propose rather than change. Add it to your
   skills in Claude's settings, or unpack it into Claude Code's skills folder
-  (`%USERPROFILE%\.claude\skills`).
+  (`.claude/skills` in your home folder).
 
 With them, what ZeitBoard's tools return goes to the model Claude uses, in Anthropic's cloud. A
 client running a local model keeps it on the computer. ChatGPT, and Claude on the web and phones,

@@ -125,6 +125,9 @@ type App struct {
 	updateLooker periodicWorker
 	// restart has ZeitBoard start again once it has ended.
 	restart atomic.Bool
+	// saidItGoesOn is that the person was told once, in this run, that closing
+	// the window did not end ZeitBoard. The window's lock guards it.
+	saidItGoesOn bool
 	// backupChosen is the backup its owner chose and has not opened yet.
 	backupMu     sync.Mutex
 	backupChosen *chosenBackup
@@ -413,7 +416,7 @@ func NewApp() *App {
 func newAppWithStore(store *storage.Store, storeErr error) *App {
 	return &App{
 		window:             newDesktopWindow(),
-		tray:               tray.New(),
+		tray:               tray.New(panelIcon),
 		store:              store,
 		storeErr:           storeErr,
 		calendarHTTPClient: newCalendarHTTPClient(),

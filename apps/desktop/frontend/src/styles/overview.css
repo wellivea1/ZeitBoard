@@ -634,7 +634,7 @@
 
 .status-panel select {
   min-height: 28px;
-  padding: 0 6px;
+  padding-left: 6px;
   font-size: var(--type-label);
 }
 

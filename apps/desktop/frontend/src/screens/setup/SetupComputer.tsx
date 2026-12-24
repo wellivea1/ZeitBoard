@@ -1,4 +1,4 @@
-import { loadStartupSettings, saveStartupSettings } from "../../data/startup";
+import { loadStartupSettings, reopening, saveStartupSettings, waits } from "../../data/startup";
 import { loadUpdate, setDailyUpdates } from "../../data/updates";
 import { useSystemStatus } from "../../state/useSystemStatus";
 import { SettingSwitch } from "../settings/SettingRow";
@@ -14,7 +14,7 @@ export function SetupComputer({ busy, onFinish }: { busy: boolean; onFinish: () 
       {status?.available && (
         <SettingSwitch
           title="Start ZeitBoard when I sign in"
-          about="It waits beside the clock, so your phone can reach it and reminders come"
+          about={`It waits ${waits(status)}, so your phone can reach it and reminders come${reopening(status)}`}
           checked={status.registered && status.matchesCurrent}
           disabled={startup.busy}
           onChange={(on) => void startup.run(() => saveStartupSettings(on, true))}

@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -20,6 +19,7 @@ import (
 	"non24.app/core/recompute"
 	storage "non24.app/core/storage/sqlite"
 	"non24.app/core/tlstrust"
+	"non24.app/desktop/internal/datafolder"
 )
 
 const (
@@ -1108,19 +1108,7 @@ func (a *App) saveBackendSyncConfig(cfg backendSyncConfig) error {
 	return store.UpdateSyncConnection(a.applicationContext(), cfg)
 }
 
-func desktopDataDir() (string, error) {
-	if configured := strings.TrimSpace(os.Getenv("ZEITBOARD_DATA_DIR")); configured != "" {
-		if !filepath.IsAbs(configured) {
-			return "", errors.New("ZEITBOARD_DATA_DIR must be an absolute path")
-		}
-		return filepath.Clean(configured), nil
-	}
-	base, err := os.UserConfigDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(base, "ZeitBoard"), nil
-}
+func desktopDataDir() (string, error) { return datafolder.Dir() }
 
 // ensurePrivateDir creates the directory and restricts it to this user. The
 // restriction is inherited by files created inside it, so a writer that has not

@@ -6,8 +6,18 @@ export interface StartupSettings {
   matchesCurrent: boolean;
   startHidden: boolean;
   trayAvailable: boolean;
+  /** Closing the window leaves ZeitBoard running. */
+  goesOn: boolean;
   message: string;
 }
+
+/** Where ZeitBoard waits while its window is closed. A usual desktop on Linux shows no icon for it. */
+export const waits = (status: StartupSettings) =>
+  status.trayAvailable || !status.goesOn ? "beside the clock" : "in the background";
+
+/** How the window comes back where no icon shows it. */
+export const reopening = (status: StartupSettings) =>
+  status.trayAvailable || !status.goesOn ? "" : ". Open it again to see it";
 
 async function call(name: string, input?: unknown) {
   const method = findWailsMethod(globalThis as WailsRoot, [name]);
@@ -19,7 +29,7 @@ function status(value: unknown): StartupSettings {
   if (typeof value !== "object" || value === null) throw new Error(needsApp);
   const row = value as Record<string, unknown>;
   if (
-    ["available", "registered", "matchesCurrent", "startHidden", "trayAvailable"].some(
+    ["available", "registered", "matchesCurrent", "startHidden", "trayAvailable", "goesOn"].some(
       (key) => typeof row[key] !== "boolean",
     ) ||
     typeof row.message !== "string"

@@ -614,3 +614,17 @@ p.connect-waiting::before {
     gap: 14px;
   }
 }
+
+/* What a row opens under it. */
+.setting-open {
+  padding: 0 0 14px 22px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.setting-open-actions {
+  margin: 12px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+}

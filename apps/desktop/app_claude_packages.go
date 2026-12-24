@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"non24.app/core/agentskill"
 	"non24.app/desktop/internal/localagent"
@@ -36,12 +37,28 @@ var installedLocalConnector = func() (string, error) {
 }
 
 const (
-	localConnectorFile = "zeitboard-local-mcp.exe"
-
 	// claudeExtensionManifestVersion is the MCP Bundle manifest version the
 	// extension is written to.
 	claudeExtensionManifestVersion = "0.3"
 )
+
+// localConnectorFile is the connector as each system calls a program.
+var localConnectorFile = connectorFileOf(runtime.GOOS)
+
+func connectorFileOf(goos string) string {
+	if goos == "windows" {
+		return "zeitboard-local-mcp.exe"
+	}
+	return "zeitboard-local-mcp"
+}
+
+// extensionPlatform is the name an extension's manifest has for a system.
+func extensionPlatform(goos string) string {
+	if goos == "windows" {
+		return "win32"
+	}
+	return goos
+}
 
 type ClaudePackageDTO struct {
 	FileName string `json:"fileName"`
@@ -161,7 +178,7 @@ func claudeExtensionManifest() extensionManifest {
 		},
 		Tools:         tools,
 		Keywords:      []string{"sleep", "non-24", "circadian", "planning"},
-		Compatibility: extensionCompatibility{Platforms: []string{"win32"}},
+		Compatibility: extensionCompatibility{Platforms: []string{extensionPlatform(runtime.GOOS)}},
 	}
 }
 

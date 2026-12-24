@@ -381,6 +381,7 @@ const files = {
   "docs/brand/mark-one-colour.svg": oneColourSvg("#000000"),
   "apps/desktop/frontend/src/components/mark.ts": markModule(),
   "apps/desktop/build/appicon.png": png(1024),
+  "apps/desktop/build/linux/icon.svg": iconSvg(512),
   "apps/desktop/build/windows/icon.ico": ico([16, 20, 24, 32, 40, 48, 64, 128, 256]),
   ...Object.fromEntries(
     [36, 45, 54, 63, 72, 90, 108].flatMap((height) => [

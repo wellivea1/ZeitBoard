@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import {
   activityState,
   activityStateLabels,
+  neverRecordedHere,
   type ActivityCollection,
   type ActivityState,
 } from "../data/activityCollection";
@@ -229,7 +230,9 @@ export function DataSourceStatusPanel({
         })}
         {syncStatus && <SyncRow status={syncStatus} />}
         {calendarSources !== undefined && <CalendarsRow sources={calendarSources} />}
-        {activity !== undefined && <ActivityRow status={activity} />}
+        {activity !== undefined && !neverRecordedHere(activity) && (
+          <ActivityRow status={activity} />
+        )}
       </div>
       <OverlapNote count={sleepSources?.overlapCount ?? 0} />
     </section>

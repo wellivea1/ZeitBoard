@@ -7,9 +7,12 @@ package shell
 import (
 	"context"
 	"errors"
+	"os/exec"
 	"strings"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+
+	"non24.app/desktop/platform/program"
 )
 
 // FileFilter is one kind of file a dialog offers, as "*.zip;*.json".
@@ -50,6 +53,7 @@ func OpenFileDialog(_ context.Context, options OpenDialogOptions) (string, error
 	if err != nil {
 		return "", err
 	}
+	defer program.FromHome()()
 	return chosen(dialog.PromptForSingleSelection())
 }
 
@@ -63,6 +67,7 @@ func OpenFilesDialog(_ context.Context, options OpenDialogOptions) ([]string, er
 	if err != nil {
 		return nil, err
 	}
+	defer program.FromHome()()
 	paths, err := dialog.PromptForMultipleSelection()
 	if _, err := chosen("", err); err != nil {
 		return nil, err
@@ -99,6 +104,7 @@ func SaveFileDialog(_ context.Context, options SaveDialogOptions) (string, error
 	for _, filter := range options.Filters {
 		filters = append(filters, application.FileFilter{DisplayName: filter.DisplayName, Pattern: filter.Pattern})
 	}
+	defer program.FromHome()()
 	return chosen(app.Dialog.SaveFileWithOptions(&application.SaveFileDialogOptions{
 		Title: options.Title, Filename: options.DefaultFilename, Filters: filters,
 		CanCreateDirectories: true, Window: app.Window.Current(),
@@ -116,9 +122,27 @@ func chosen(path string, err error) (string, error) {
 
 // OpenBrowser opens an address in the person's own browser.
 func OpenBrowser(_ context.Context, address string) {
+	if program.FromAppImage() && openFromAppImage(address) == nil {
+		return
+	}
 	if app := application.Get(); app != nil {
 		_ = app.Browser.OpenURL(address)
 	}
+}
+
+// openFromAppImage asks the desktop itself, without what the AppImage sets for
+// ZeitBoard. With our libraries in its environment a browser may not start.
+func openFromAppImage(address string) error {
+	if !strings.HasPrefix(address, "https://") {
+		return errors.New("not a page")
+	}
+	open := exec.Command("xdg-open", address) //nolint:gosec // One argument, and not a file.
+	open.Env, open.Dir = program.Environment(), program.WorkingDir()
+	if err := open.Start(); err != nil {
+		return err
+	}
+	go func() { _ = open.Wait() }()
+	return nil
 }
 
 // Announce tells the window something. It is not told before there is one.

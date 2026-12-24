@@ -43,6 +43,11 @@ type UpdateDTO struct {
 	Asked bool `json:"asked"`
 	// Hidden says that its owner has hidden the word of it.
 	Hidden bool `json:"hidden"`
+	// Removable says that ZeitBoard removes itself, on a system whose own list
+	// of apps does not hold it.
+	Removable bool `json:"removable"`
+	// Addable says that it can still be added to the applications.
+	Addable bool `json:"addable"`
 }
 
 type UpdateInput struct {
@@ -64,7 +69,8 @@ func (a *App) GetUpdate() UpdateDTO {
 }
 
 func updateDTO(state updateState) UpdateDTO {
-	dto := UpdateDTO{Version: version.Number, Daily: state.Daily, Asked: !state.AskedAt.IsZero()}
+	_, _, added, addable := addedFile()
+	dto := UpdateDTO{Version: version.Number, Daily: state.Daily, Asked: !state.AskedAt.IsZero(), Removable: added, Addable: addable}
 	if version.Newer(state.Newest, version.Number) {
 		dto.Newest, dto.Hidden = state.Newest, state.Hidden == state.Newest
 	}

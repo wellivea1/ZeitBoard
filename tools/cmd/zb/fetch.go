@@ -60,6 +60,9 @@ func (t *tool) fetch(file fetched) (string, error) {
 		_ = os.Remove(temporary)
 		return "", fmt.Errorf("%s is not the file this was written for: its SHA-256 is %s", file.address, sum)
 	}
+	if err := os.Chmod(temporary, 0o755); err != nil { // Some are programs.
+		return "", err
+	}
 	return path, os.Rename(temporary, path)
 }
 

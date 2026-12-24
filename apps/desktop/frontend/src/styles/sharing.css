@@ -326,9 +326,5 @@
 .sharing-grant-level select {
   max-width: 28rem;
   min-height: 40px;
-  padding: 0 var(--space-3);
-  color: var(--ink);
-  background: var(--paper);
-  border: 1px solid var(--line);
-  font-size: var(--type-body);
+  padding-left: var(--space-3);
 }

@@ -132,8 +132,13 @@ describe("DataSourceStatusPanel", () => {
     expect(row()).toHaveTextContent(`${reason} 6 records kept. See Settings.`);
     expect(row()).toHaveTextContent(/It has stopped$/);
 
+    // Where it was never possible, as on Linux, it is no source to list.
     rerender(<DataSourceStatusPanel activity={{ ...activity, supported: false }} />);
-    expect(row()).toHaveTextContent("This system cannot record it.");
+    expect(screen.queryByText("Desktop activity")).toBeNull();
+    rerender(
+      <DataSourceStatusPanel activity={{ ...activity, supported: false, recordCount: 6 }} />,
+    );
+    expect(row()).toHaveTextContent("This system cannot record it. 6 records kept.");
     expect(row()).toHaveTextContent("Not possible here");
 
     // Left on where it cannot run, as in a data folder brought from Windows: no

@@ -48,6 +48,22 @@ describe("UpdateSettings", () => {
     await waitFor(() => expect(screen.queryByText(/is out/)).toBeNull());
   });
 
+  // Opened without adding it, on Linux, it can be added later. It closes then,
+  // so nothing is said unless it did not work.
+  it("adds a file that was opened as it is", async () => {
+    const add = vi.fn().mockRejectedValueOnce("The file could not be moved.");
+    install({ GetUpdate: async () => ({ ...now, addable: true }), AddZeitBoard: add });
+    render(<UpdateSettings />);
+    const button = await screen.findByRole("button", { name: "Add it" });
+    expect(screen.queryByText("Remove ZeitBoard")).toBeNull();
+    fireEvent.click(button);
+    expect(await screen.findByRole("alert")).toHaveTextContent("The file could not be moved.");
+    add.mockResolvedValueOnce(undefined);
+    fireEvent.click(button);
+    expect(add).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("says nothing outside the app", async () => {
     const { container } = render(<UpdateSettings />);
     await new Promise((resolve) => setTimeout(resolve, 0));

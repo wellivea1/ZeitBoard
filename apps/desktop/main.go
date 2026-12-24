@@ -7,9 +7,15 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
+
+	"non24.app/desktop/internal/datafolder"
+	"non24.app/desktop/platform/menu"
+	"non24.app/desktop/platform/program"
+	"non24.app/desktop/platform/sandbox"
 )
 
 //go:embed all:frontend/dist
@@ -22,7 +28,13 @@ func main() {
 		}
 		return
 	}
+	program.KeepUnpacked()
 	waitForPrevious(os.Args[1:])
+	sandbox.Prepare()
+	if adding := newAdding(os.Args[1:]); adding != nil {
+		adding.show()
+		return
+	}
 	desktop := NewApp()
 	desktop.window.startHidden = launchedInBackground(os.Args[1:])
 
@@ -39,7 +51,7 @@ func main() {
 		// Closing the window hides it while there is an icon to bring it back;
 		// beforeClose decides, and quits by itself when there is none.
 		Windows:        windowsOptions(),
-		Linux:          application.LinuxOptions{DisableQuitOnLastWindowClosed: true, ApplicationID: linuxApplicationID},
+		Linux:          application.LinuxOptions{DisableQuitOnLastWindowClosed: true, ApplicationID: menu.ApplicationID},
 		SingleInstance: desktop.singleInstance(),
 		Server:         developmentServer(),
 	})
@@ -112,21 +124,30 @@ func (a *App) ServiceShutdown() error {
 
 func windowsOptions() application.WindowsOptions {
 	options := application.WindowsOptions{DisableQuitOnLastWindowClosed: true}
-	if folder, err := webViewFolder(); err == nil {
-		options.WebviewUserDataPath = folder
+	if folders, err := webViewFolders(runtime.GOOS); err == nil && len(folders) > 0 {
+		options.WebviewUserDataPath = folders[0]
 	}
 	return options
 }
 
-// webViewFolder is where Windows' web view keeps its cache, and what the window
-// itself remembers, such as how wide a pane is. No records are in it.
-func webViewFolder() (string, error) {
-	if os.Getenv("ZEITBOARD_DATA_DIR") != "" {
-		folder, err := desktopDataDir()
-		return filepath.Join(folder, "webview"), err
-	}
+// webViewFolders are where the web view keeps its cache, and what the window
+// itself remembers, such as how wide a pane is. No records are in them. On
+// Windows we choose the folder; on Linux WebKit makes two, called after the
+// application.
+func webViewFolders(goos string) ([]string, error) {
 	cache, err := os.UserCacheDir()
-	return filepath.Join(cache, "ZeitBoard", "webview"), err
+	if err != nil {
+		return nil, err
+	}
+	if goos == "linux" {
+		records, err := datafolder.Beside(menu.ApplicationID)
+		return []string{filepath.Join(cache, menu.ApplicationID), records}, err
+	}
+	if os.Getenv(datafolder.Env) != "" {
+		folder, err := desktopDataDir()
+		return []string{filepath.Join(folder, "webview")}, err
+	}
+	return []string{filepath.Join(cache, "ZeitBoard", "webview")}, nil
 }
 
 // singleInstance has a second start bring this window forward instead. Two

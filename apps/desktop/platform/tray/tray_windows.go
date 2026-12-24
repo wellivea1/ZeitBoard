@@ -130,7 +130,7 @@ type windowsController struct {
 	taskbarCreated uint32
 }
 
-func newPlatformController() Controller {
+func newPlatformController([]byte) Controller {
 	return &windowsController{}
 }
 

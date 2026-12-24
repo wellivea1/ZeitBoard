@@ -124,12 +124,16 @@ func (a *App) startClock() {
 }
 
 // clockUnreadable says which clock is in use when the stored one cannot be
-// read: Windows' own, or elsewhere ZeitBoard's default.
+// read: the system's own, where ZeitBoard can read that, or else its default.
 func clockUnreadable(goos string) string {
-	if goos == "windows" {
+	switch goos {
+	case "windows":
 		return "The clock you chose could not be read, so Windows' own is in use."
+	case "linux":
+		return "The clock you chose could not be read, so your desktop's own is in use."
+	default:
+		return "The clock you chose could not be read, so ZeitBoard's own is in use."
 	}
-	return "The clock you chose could not be read, so ZeitBoard's own is in use."
 }
 
 // GetClockSetting says which clock times are written on, and why.

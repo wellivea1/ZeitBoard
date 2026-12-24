@@ -33,15 +33,17 @@
   text-align: right;
 }
 
+/* The rows' least height is the grid's to say. A row that says its own keeps the
+   height it had, in Linux' web view, when the page gets narrower. */
 .source-ledger {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(66px, auto);
   border-top: 1px solid var(--divider);
 }
 
 .source-ledger-row {
   min-width: 0;
-  min-height: 66px;
   padding: var(--space-3) var(--space-4);
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr) auto;

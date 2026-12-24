@@ -13,6 +13,7 @@ import (
 	"non24.app/core/civilfmt"
 	"non24.app/core/domain"
 	"non24.app/core/outlook"
+	"non24.app/core/pairing"
 	storage "non24.app/core/storage/sqlite"
 )
 
@@ -102,6 +103,7 @@ type assistantBackendStatus struct {
 
 type assistantStatusResponse struct {
 	SchemaVersion string                 `json:"schema_version"`
+	Server        pairing.ServerSelf     `json:"server"`
 	Assistant     assistantBackendStatus `json:"assistant"`
 }
 

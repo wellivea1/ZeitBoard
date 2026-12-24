@@ -12,6 +12,10 @@ export interface Update {
   asked: boolean;
   /** Its owner does not want Home to name this one again. */
   hidden: boolean;
+  /** ZeitBoard removes itself here, as no list of apps does. */
+  removable: boolean;
+  /** It runs from a downloaded file that can still be added to the applications. */
+  addable: boolean;
 }
 
 /** A newer version was found, or what is known of it changed. */
@@ -27,6 +31,8 @@ function normalizeUpdate(value: unknown): Update | undefined {
     newest: typeof row.newest === "string" ? row.newest : "",
     asked: row.asked === true,
     hidden: row.hidden === true,
+    removable: row.removable === true,
+    addable: row.addable === true,
   };
 }
 
@@ -53,6 +59,20 @@ export const loadUpdate = async (): Promise<Update | null> =>
 export const setDailyUpdates = (daily: boolean) => change("SetDailyUpdates", { daily });
 export const lookForUpdate = () => change("LookForUpdate");
 export const hideUpdate = () => change("HideUpdate");
+
+/** Puts its file among the applications. ZeitBoard closes, and opens from there. */
+export async function addZeitBoard(): Promise<void> {
+  const method = findWailsMethod(app(), ["AddZeitBoard"]);
+  if (!method) throw new Error(needsApp);
+  await method();
+}
+
+/** Ends ZeitBoard and takes it from this account, with its records or without. */
+export async function removeZeitBoard(records: boolean): Promise<void> {
+  const method = findWailsMethod(app(), ["RemoveZeitBoard"]);
+  if (!method) throw new Error(needsApp);
+  await method({ records });
+}
 
 /** Opens the page the newer version is downloaded from. */
 export async function openUpdatePage(): Promise<void> {

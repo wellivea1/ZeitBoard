@@ -613,6 +613,26 @@ textarea {
 :where(textarea) {
   padding-block: 8px;
 }
+/* A choice draws its own arrow. Browsers that draw theirs put a frame of their
+   own around it too. */
+:where(select) {
+  padding-right: 28px;
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentcolor 50%),
+    linear-gradient(135deg, currentcolor 50%, transparent 50%);
+  background-position:
+    right 15px center,
+    right 10px center;
+  background-repeat: no-repeat;
+  background-size: 5px 5px;
+}
+@media (forced-colors: active) {
+  :where(select) {
+    appearance: auto;
+    background-image: none;
+  }
+}
 :where(input[type="checkbox"], input[type="radio"]) {
   width: 16px;
   height: 16px;

@@ -43,7 +43,8 @@ describe("connecting the window to the app", () => {
 
   it("shows the owner the sentence a Go error was written with, and nothing else", async () => {
     const target: DesktopTarget = {};
-    const failure = (message: string) => Object.assign(new Error(message), { name: "RuntimeError" });
+    const failure = (message: string) =>
+      Object.assign(new Error(message), { name: "RuntimeError" });
     let message = "save task: That task changed meanwhile.";
     await connectDesktop(target, async () => script(() => Promise.reject(failure(message))));
     const method = findWailsMethod(target, ["AddTask"]);

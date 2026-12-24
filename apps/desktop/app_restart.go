@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"non24.app/desktop/platform/program"
 )
 
 // Starting again, after a backup was put back. The new ZeitBoard waits for this
@@ -32,24 +34,21 @@ func (a *App) startAgain() {
 // startNext starts the ZeitBoard that follows this one, once this one has let go
 // of everything.
 func startNext() {
-	program, err := os.Executable()
+	path, err := program.Path()
 	if err != nil {
 		log.Print(err)
 		return
 	}
-	next := exec.Command(program, afterFlag+strconv.Itoa(os.Getpid()))
-	next.Dir = mustWorkingDir()
+	startProgram(path, afterFlag+strconv.Itoa(os.Getpid()))
+}
+
+// startProgram starts a ZeitBoard that goes on without this one.
+func startProgram(path string, args ...string) {
+	next := exec.Command(path, args...)
+	next.Dir, next.Env = program.WorkingDir(), program.Environment()
 	if err := next.Start(); err != nil {
 		log.Print(err)
 	}
-}
-
-func mustWorkingDir() string {
-	dir, err := os.Getwd()
-	if err != nil {
-		return ""
-	}
-	return dir
 }
 
 // waitForPrevious waits until the process named in the arguments has ended.

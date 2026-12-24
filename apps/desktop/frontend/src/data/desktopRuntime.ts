@@ -18,7 +18,7 @@ export interface DesktopTarget {
 }
 
 const scriptAddress = "/wails/runtime.js";
-const service = "main.App";
+const appService = "main.App";
 
 const loadScript = () => import(/* @vite-ignore */ scriptAddress) as Promise<ToolkitScript>;
 
@@ -31,6 +31,7 @@ function bareMessage(reason: unknown): unknown {
 export async function connectDesktop(
   target: DesktopTarget = globalThis as DesktopTarget,
   load: () => Promise<ToolkitScript> = loadScript,
+  service: string = appService,
 ): Promise<boolean> {
   let script: ToolkitScript;
   try {
