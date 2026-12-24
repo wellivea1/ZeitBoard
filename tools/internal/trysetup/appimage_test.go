@@ -72,7 +72,10 @@ func (d desk) download() {
 }
 
 func (d desk) command(program string, args ...string) *exec.Cmd {
-	command := exec.Command(d.path(program), args...)
+	if !filepath.IsAbs(program) {
+		program = d.path(program)
+	}
+	command := exec.Command(program, args...)
 	command.Dir = d.home
 	for _, entry := range os.Environ() {
 		if name, _, _ := strings.Cut(entry, "="); name != "HOME" && (!strings.HasPrefix(name, "XDG_") || name == "XDG_RUNTIME_DIR") {
@@ -122,6 +125,10 @@ func (d desk) until(what string, holds func() bool) {
 	d.t.Helper()
 	for deadline := time.Now().Add(deskPatience); !holds(); time.Sleep(200 * time.Millisecond) {
 		if time.Now().After(deadline) {
+			for _, id := range d.running() {
+				args, _ := os.ReadFile(filepath.Join("/proc", strconv.Itoa(id), "cmdline"))
+				d.t.Logf("still running: %d %s", id, strings.ReplaceAll(string(args), "\x00", " "))
+			}
 			d.t.Fatalf("%s did not happen", what)
 		}
 	}
@@ -186,9 +193,9 @@ func (d desk) status() string {
 	return string(said)
 }
 
-func (d desk) quit() {
+func (d desk) quit(program string) {
 	d.t.Helper()
-	if code := d.run(".local/bin/ZeitBoard.AppImage", "--quit"); code != 3 {
+	if code := d.run(program, "--quit"); code != 3 {
 		d.t.Fatalf("telling the one that runs to end gave %d", code)
 	}
 	d.until("ending", func() bool { return len(d.running()) == 0 })
@@ -208,10 +215,12 @@ func TestTheAppImageAddsItselfAndIsRemoved(t *testing.T) {
 		t.Errorf("in the menu: %v\n%s", err, entry)
 	}
 	d.until("answering an assistant", func() bool { return strings.Contains(d.status(), `\"running\":true`) })
-	d.quit()
+	d.quit(added)
 
 	// Started at sign-in it waits without a window, and opening it again shows it.
-	d.open(added, "--background")
+	// A launcher can have SIGTERM blocked. Even then the AppImage mount
+	// must go away when its window and web view have finished.
+	d.open("/usr/bin/env", "--block-signal=TERM", d.path(added), "--background")
 	d.until("waiting in the background", func() bool { return strings.Contains(d.status(), `\"running\":true`) })
 	time.Sleep(3 * time.Second)
 	if d.window(opens) != "" {
@@ -232,7 +241,7 @@ func TestTheAppImageAddsItselfAndIsRemoved(t *testing.T) {
 		return err == nil && !os.SameFile(before, now)
 	})
 	d.until("opening again", func() bool { return d.window(asks) == "" && d.window(opens) != "" })
-	d.quit()
+	d.quit(added)
 	if again := d.run(added, "--quit"); again != 0 {
 		t.Errorf("with none that runs, ending it gave %d", again)
 	}
@@ -265,4 +274,5 @@ func TestTheAppImageCanBeOpenedAsItIs(t *testing.T) {
 	if !d.there("Downloads/"+appImage) || d.there(".local/bin") || d.there(menuEntry) {
 		t.Fatal("it was added all the same")
 	}
+	d.quit("Downloads/" + appImage)
 }

@@ -4595,5 +4595,8 @@ systems made for it and thrown away afterwards, with made-up nights.
   - on GitHub, whose computers have browsers, the AppImage's list of licences named Microsoft Edge for a library that only
     has the same name there. Every file inside must now belong to a package, by what it holds and not by what it is
     called.
+  - the AppImage could leave its mount behind after an update, even when ZeitBoard and the web view had ended.
+    Starting with SIGTERM blocked reproduced this on Ubuntu. The test now does so on every run, and checks that
+    opening the download without adding it also leaves no process behind.
 - **Not checked:** a real phone, a real Linux desktop with GNOME, KDE or Wayland, sleep and wake, a real recent export
   from Google, the release workflow on GitHub itself, and a person who has not seen ZeitBoard before.

@@ -23,7 +23,15 @@ func KeepUnpacked() {
 	}
 	// It reads until ZeitBoard has ended. A session of its own keeps it from being
 	// ended along with ZeitBoard from a terminal.
-	keeper := exec.Command("/bin/sh", "-c", "read -r end; sleep 5")
+	// The starter normally signals itself when the pipe closes. If it inherited
+	// a blocked SIGTERM it can wait on /dev/fuse forever. Detach just our mount
+	// while we still hold it. The pinned runtime leaves it open on fd 1023.
+	keeper := exec.Command("/bin/sh", "-c", `
+read -r end
+sleep 5
+if [ "$1" -ef /proc/self/fd/1023 ]; then
+    exec fusermount3 -uz -- "$1"
+fi`, "sh", os.Getenv("APPDIR"))
 	keeper.Dir, keeper.Env = "/", Environment()
 	keeper.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if end, err := keeper.StdinPipe(); err == nil && keeper.Start() == nil {
