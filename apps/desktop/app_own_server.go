@@ -20,7 +20,10 @@ import (
 // be looked at in a browser: the firewall would ask about every new program.
 var containOwnServer bool
 
-const ownServerStopTimeout = 3 * time.Second
+const (
+	ownServerStopTimeout = 3 * time.Second
+	ownServerFolder      = "server"
+)
 
 var errAppOnly = errors.New("Connect this computer to your ZeitBoard server first, under Settings › Devices.")
 
@@ -29,7 +32,7 @@ func (a *App) ownServerDir() (string, error) {
 	if a.configDir == "" {
 		return "", errors.New("ZeitBoard could not find its data folder.")
 	}
-	return filepath.Join(a.configDir, "server"), nil
+	return filepath.Join(a.configDir, ownServerFolder), nil
 }
 
 // ownServer is the server inside this ZeitBoard, started if it is not running.

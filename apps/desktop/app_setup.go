@@ -14,6 +14,7 @@ import (
 	"non24.app/core/pairing"
 	"non24.app/core/qrcode"
 	storage "non24.app/core/storage/sqlite"
+	"non24.app/core/version"
 )
 
 // Setting ZeitBoard up. Until it is finished, Home is the page that does it: one
@@ -40,7 +41,7 @@ const (
 
 // setupPages are the pages the setup may open in the browser, and no others.
 var setupPages = map[string]string{
-	"phone-app":        "https://github.com/wellivea1/ZeitBoard/releases/latest",
+	"phone-app":        version.ReleasesPage + "/latest",
 	"takeout":          "https://takeout.google.com/",
 	"google-calendar":  "https://calendar.google.com/calendar/r/settings",
 	"outlook-calendar": "https://outlook.live.com/calendar/0/options/calendar/SharedCalendars",
@@ -193,15 +194,9 @@ func (a *App) setUpBefore(store *storage.Store) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	sessions, err := store.EffectiveSleepSessions(ctx)
+	nights, err := principalNights(ctx, store)
 	if err != nil {
 		return false, err
-	}
-	nights := 0
-	for _, session := range sessions {
-		if session.IsPrincipalSleep() {
-			nights++
-		}
 	}
 	return cfg.Enabled || nights >= estimation.DefaultConfig().MinimumEpisodes, nil
 }

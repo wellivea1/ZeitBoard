@@ -5,6 +5,7 @@ import { ForecastHelp } from "../components/ForecastHelp";
 import { HomeSetup } from "../components/HomeSetup";
 import { HomeSharing } from "../components/HomeSharing";
 import { HomeSetupGuide } from "../components/HomeSetupGuide";
+import { HomeNewVersion } from "../components/HomeNewVersion";
 import { SetupPage } from "./setup/SetupPage";
 import { OutlookPanel } from "../components/OutlookPanel";
 import { QuickLogBar } from "../components/QuickLogBar";
@@ -211,6 +212,7 @@ function Almanac({
           </section>
           <HomeSharing freshness={overview.freshness} />
           <HomeSetupGuide steps={setup?.steps ?? []} />
+          <HomeNewVersion />
         </>
       ) : loading ? null : overview.status === "unavailable" ? (
         <HomeRecovery />

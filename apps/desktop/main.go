@@ -21,6 +21,7 @@ func main() {
 		letDevicesIn()
 		return
 	}
+	waitForPrevious(os.Args[1:])
 	desktop := NewApp()
 	desktop.window.startHidden = launchedInBackground(os.Args[1:])
 
@@ -77,6 +78,9 @@ func main() {
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
 	}
+	if desktop.restart.Load() {
+		startNext()
+	}
 }
 
 // letDevicesIn is all this program does when Windows has just asked whether it
@@ -94,8 +98,14 @@ func letDevicesIn() {
 
 // filesDropped hands files dropped on the window to the part they fell on.
 func (a *App) filesDropped(target string, paths []string) {
-	if target == sleepFileDropTarget && len(paths) > 0 {
+	if len(paths) == 0 {
+		return
+	}
+	switch target {
+	case sleepFileDropTarget:
 		a.sleepFilesDropped(paths)
+	case backupDropTarget:
+		a.backupsDropped(paths)
 	}
 }
 

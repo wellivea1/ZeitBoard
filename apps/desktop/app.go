@@ -120,6 +120,14 @@ type App struct {
 	// assistantMu guards the way to stop the message now being answered.
 	assistantMu   sync.Mutex
 	assistantStop context.CancelFunc
+	// updateMu guards what is known of newer versions.
+	updateMu     sync.Mutex
+	updateLooker periodicWorker
+	// restart has ZeitBoard start again once it has ended.
+	restart atomic.Bool
+	// backupChosen is the backup its owner chose and has not opened yet.
+	backupMu     sync.Mutex
+	backupChosen *chosenBackup
 	// sleepFile is the file its owner is looking at before bringing it in.
 	sleepFileMu sync.Mutex
 	sleepFile   *pendingSleepFile
@@ -444,6 +452,9 @@ func openDesktopStore() (*storage.Store, string, error) {
 	if err := ensurePrivateDir(dir); err != nil {
 		return nil, "", err
 	}
+	if err := finishRestore(dir); err != nil {
+		return nil, "", errors.New("The backup could not be put in place. Close other programs that may be using ZeitBoard's folder, then open ZeitBoard again.")
+	}
 	problem := ""
 	if err := applyStorageEncryption(dir, windowsFileCrypt{}); err != nil {
 		problem = err.Error()
@@ -465,6 +476,7 @@ func (a *App) startup(ctx context.Context) {
 	a.startDesktopBackground(ctx, desktopBackgroundInterval)
 	a.startCalendarWriter(ctx)
 	a.startCalendarSubscriptions(ctx)
+	a.startUpdateLooker(ctx)
 	a.startLocalAgent(ctx)
 	a.startDesktopTray(ctx)
 }
@@ -477,6 +489,7 @@ func (a *App) shutdown(ctx context.Context) {
 	a.powerLogReader.stop()
 	a.calendarWriter.stop()
 	a.calendarSubscriber.stop()
+	a.updateLooker.stop()
 	a.stopMedicationReminderService()
 	a.stopLocalAgent(ctx)
 	a.stopLocalAnalysis()

@@ -4,6 +4,8 @@ import { ScreenTabPanel, ScreenTabs, type ScreenTab } from "../components/Screen
 import { devicesChangedEvent, loadDevices } from "../data/devices";
 import { loadLocalAgentStatus, type LocalAgentStatus } from "../data/localAgent";
 import { useLoaded } from "../state/useLoaded";
+import { BackupSettings } from "./settings/BackupSettings";
+import { UpdateSettings } from "./settings/UpdateSettings";
 import { AppearanceSettings } from "./settings/AppearanceSettings";
 import { HiddenNotesSettings } from "./settings/HiddenNotesSettings";
 import { ActivityCollectionSettings } from "./settings/ActivityCollectionSettings";
@@ -119,10 +121,12 @@ export function SettingsScreen({
             <StartupSettings />
             <ActivityCollectionSettings />
             <LocalAgentSettings status={localAgent.status} error={localAgent.error} />
+            <UpdateSettings />
           </div>
         </ScreenTabPanel>
         <ScreenTabPanel name="settings" id="data" active={tab}>
           <div className="settings-stack">
+            <BackupSettings />
             <SleepDataSettings />
           </div>
         </ScreenTabPanel>

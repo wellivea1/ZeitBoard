@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 
 	"non24.app/core/platform/privatefile"
+	storage "non24.app/core/storage/sqlite"
 	"non24.app/desktop/platform/efs"
 )
 
@@ -73,8 +74,9 @@ func (a *App) GetStorageProtection() (StorageProtectionDTO, error) {
 		{"Your records, and the key to your server", filepath.Join(dir, desktopDatabaseFile)},
 		{"Latest changes to your records", filepath.Join(dir, desktopDatabaseFile+"-wal")},
 		// ZeitBoard's own server, once a device needed one (ADR-0089).
-		{"The copy your devices share", filepath.Join(dir, "server", "zeitboardd.db")},
-		{"The key to that copy", filepath.Join(dir, "server", "data-key.txt")},
+		{"The copy your devices share", filepath.Join(dir, ownServerFolder, "zeitboardd.db")},
+		{"The key to that copy", filepath.Join(dir, ownServerFolder, "data-key.txt")},
+		{"What was here before an update or a backup", storage.CopiesDir(dir)},
 	}, settingsFilePaths(dir)...)
 
 	report := StorageProtectionDTO{

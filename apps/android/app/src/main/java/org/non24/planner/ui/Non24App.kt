@@ -405,6 +405,7 @@ private fun StatusScreen(
                     onRefreshHealth = onRefreshHealth,
                     onOpenHealthConnectListing = onOpenHealthConnectListing,
                 )
+                if (connected) companion.projection?.let { NewerVersionRow(it.computerVersion) }
                 HorizontalDivider(color = Divider)
             }
             DialKey(state = state, companion = companion, now = now)
@@ -1230,6 +1231,9 @@ private fun SettingsScreen(
             PrivacyLine("No ads, no analytics and no tracking")
             PrivacyLine("ZeitBoard is not a medical device, and does not measure your body clock.")
         }
+
+        val version = ownVersion(LocalContext.current)
+        if (version.isNotEmpty()) Text("ZeitBoard $version", style = MaterialTheme.typography.bodySmall, color = Muted)
     }
 }
 

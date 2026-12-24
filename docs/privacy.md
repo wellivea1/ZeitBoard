@@ -173,7 +173,7 @@ them — enforced with a real DACL on Windows and the file mode elsewhere, and r
 back and asserted rather than assumed. That stops another account on the same
 machine and a careless copy of the profile directory. It does not stop anyone who
 can read the disk from another operating system, and it does not stop a program
-running as you. Settings → Local data reports which files were checked and says
+running as you. Settings → Your data reports which files were checked and says
 this in the same words.
 
 **Windows can encrypt them, by your choice (ADR-0063).** Where Windows offers file
@@ -185,6 +185,19 @@ next starts, because Windows encrypts only files nothing has open. Each file's s
 is read back from Windows. Settings says first that, without a backup of the key
 Windows offers to make, a password reset by an administrator or a lost account
 leaves the files unreadable. Exports saved elsewhere are not encrypted.
+
+**A backup is encrypted by its password (ADR-0092).** Settings → Your data saves everything recorded and
+chosen in one file, where you say. It holds no sign-in. Without the password nobody can open it, so a
+forgotten one loses it. ZeitBoard makes no backup by itself.
+
+**Copies.** Before a new version changes how the records are kept, and when a backup takes their place,
+ZeitBoard keeps what was there for two weeks in `copies/` in its folder, restricted to your account like the
+rest. Deleting anything for good deletes those copies at once.
+
+**New versions.** Nothing is asked of anyone until you press "Look for a newer one" or tick "Tell me about new
+versions". ZeitBoard then asks GitHub for its newest release, once a day at most. The request says neither who
+you are nor which version you have; GitHub sees the address it comes from, as any site does. The phone learns
+of a newer version from your computer and asks nobody.
 
 This section previously said at-rest encryption was required locally as well as on the instance.
 That was never true of the local store, and the sentence was worse than a gap, because a reader
@@ -436,9 +449,9 @@ other's asks.
 
 ## The assistant on the owner's ChatGPT plan (ADR-0066)
 
-When the server's configuration names ChatGPT as the assistant's provider, the owner can sign the
-assistant in to their ChatGPT plan from Settings › Sync. Requests then count against the plan, not
-an API key.
+The owner can sign the assistant in to their ChatGPT plan, in the setup or from Settings › Assistant.
+ZeitBoard's own server offers it; a server on its own offers it when its configuration says so. Requests
+then count against the plan, not an API key.
 
 - **What is sent** is the same minimized, redacted planning context as with any provider. It holds
   the message itself, windows, durations, counts and opaque ids. It marks the tasks, events and people
@@ -464,7 +477,7 @@ an API key.
   held in memory only.
   - None of it reaches a device, a log, the connector or the portal.
   - Devices see whether the assistant is connected, the email and the model.
-- **Disconnecting.** Settings › Sync asks OpenAI to withdraw the grant and forgets the account. If
+- **Disconnecting.** Settings › Assistant asks OpenAI to withdraw the grant and forgets the account. If
   OpenAI does not confirm, Settings says to remove ZeitBoard in ChatGPT's settings too.
 - **Usage limits.** When a limit is reached, ZeitBoard says so and links to ChatGPT's usage
   settings. It never guesses when the limit resets.

@@ -68,7 +68,7 @@ it("refreshes every synced view when a sync downloads or erases records", () => 
   ]);
   release();
   // Every announcement subscribed to is let go of.
-  expect(dispose).toHaveBeenCalledTimes(6);
+  expect(dispose).toHaveBeenCalledTimes(7);
 });
 
 // ADR-0074: a choice made on the owner's phone is in use here, so the views

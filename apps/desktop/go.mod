@@ -10,6 +10,8 @@ require (
 )
 
 require (
+	filippo.io/age v1.4.0 // indirect
+	filippo.io/hpke v0.4.0 // indirect
 	golang.org/x/crypto v0.57.0 // indirect
 	rsc.io/qr v0.2.0 // indirect
 )

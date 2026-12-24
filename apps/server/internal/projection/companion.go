@@ -11,23 +11,27 @@ import (
 	"non24.app/core/estimation"
 	"non24.app/core/freshness"
 	"non24.app/core/outlook"
+	"non24.app/core/version"
 )
 
 // CompanionResponse is a private, authenticated device contract. It is never
 // passed to the portal or MCP/LLM projection allowlists.
 type CompanionResponse struct {
-	ContainsSyntheticData bool                 `json:"contains_synthetic_data"`
-	SchemaVersion         string               `json:"schema_version"`
-	SourceCursor          int64                `json:"source_cursor"`
-	GeneratedAt           time.Time            `json:"generated_at"`
-	ValidUntil            time.Time            `json:"valid_until"`
-	AlgorithmVersion      string               `json:"algorithm_version"`
-	Provenance            string               `json:"provenance"`
-	Status                string               `json:"status"`
-	Refusal               *Refusal             `json:"refusal,omitempty"`
-	Freshness             CompanionFreshness   `json:"freshness"`
-	Confidence            *CompanionConfidence `json:"confidence,omitempty"`
-	Forecasts             []CompanionForecast  `json:"forecasts"`
+	ContainsSyntheticData bool      `json:"contains_synthetic_data"`
+	SchemaVersion         string    `json:"schema_version"`
+	SourceCursor          int64     `json:"source_cursor"`
+	GeneratedAt           time.Time `json:"generated_at"`
+	ValidUntil            time.Time `json:"valid_until"`
+	AlgorithmVersion      string    `json:"algorithm_version"`
+	// ServerVersion is the ZeitBoard that answered, so that the phone can say
+	// when there is a newer one for it too, without asking anyone else.
+	ServerVersion string               `json:"server_version"`
+	Provenance    string               `json:"provenance"`
+	Status        string               `json:"status"`
+	Refusal       *Refusal             `json:"refusal,omitempty"`
+	Freshness     CompanionFreshness   `json:"freshness"`
+	Confidence    *CompanionConfidence `json:"confidence,omitempty"`
+	Forecasts     []CompanionForecast  `json:"forecasts"`
 	// WakingUntil is where the waking stretch under way stops being the
 	// likely state. The first forecast's waking window is the one after
 	// the next sleep, so without this the companion has no window for the
@@ -74,7 +78,7 @@ type CompanionSleep struct {
 func RefusedCompanion(cursor int64, now time.Time, code, message string) CompanionResponse {
 	return CompanionResponse{
 		SchemaVersion: "v2", SourceCursor: cursor, GeneratedAt: now.UTC(), ValidUntil: now.UTC().Add(15 * time.Minute),
-		AlgorithmVersion: estimation.AlgorithmVersion, Provenance: "self_hosted_synced_sleep",
+		AlgorithmVersion: estimation.AlgorithmVersion, ServerVersion: version.Number, Provenance: "self_hosted_synced_sleep",
 		Status: "refused", Refusal: &Refusal{Code: code, Message: message},
 		Freshness: CompanionFreshness{State: "withheld", Reason: code, Explanation: message},
 		Forecasts: []CompanionForecast{}, Sleep: []CompanionSleep{},

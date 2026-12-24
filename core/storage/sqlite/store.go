@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -31,9 +32,12 @@ func Open(path string) (*Store, error) {
 	}
 	db.SetMaxOpenConns(1)
 	store := &Store{db: db, path: path}
-	if err := store.initialize(context.Background()); err != nil {
+	if err := store.prepare(context.Background()); err != nil {
 		_ = db.Close()
 		return nil, err
+	}
+	if dir := store.copiesDir(); dir != "" {
+		dropOldCopies(dir, time.Now())
 	}
 	// Every recorded sleep is in this file. Restricting it after migration is
 	// deliberate: WAL mode creates the -wal and -shm companions on the first
@@ -366,6 +370,16 @@ var localSchema = []string{
 		ON local_proposal_decisions(proposal_id, decided_at, decision_id)`,
 }
 
+func (s *Store) prepare(ctx context.Context) error {
+	if err := s.readyToChange(ctx); err != nil {
+		return err
+	}
+	if err := s.initialize(ctx); err != nil {
+		return err
+	}
+	return s.changed(ctx)
+}
+
 func (s *Store) initialize(ctx context.Context) error {
 	for _, statement := range localSchema {
 		if _, err := s.db.ExecContext(ctx, statement); err != nil {
@@ -634,7 +648,14 @@ func (s *Store) DeleteAll(ctx context.Context) error {
 	return s.compactDeletedData(ctx)
 }
 
+// compactDeletedData follows everything that is deleted for good, so that it is
+// gone from the file too, and from the copies of it.
 func (s *Store) compactDeletedData(ctx context.Context) error {
+	if dir := s.copiesDir(); dir != "" {
+		if err := os.RemoveAll(dir); err != nil {
+			return fmt.Errorf("delete copies of the records: %w", err)
+		}
+	}
 	if _, err := s.db.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
 		return err
 	}

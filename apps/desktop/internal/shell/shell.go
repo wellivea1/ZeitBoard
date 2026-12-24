@@ -33,9 +33,12 @@ type SaveDialogOptions struct {
 
 var errNoWindow = errors.New("the window is not open")
 
-// standInChoice answers for the file dialogs in a build made for a browser,
-// which has none.
-var standInChoice func() []string
+// standInChoice and standInPlace answer for the file dialogs in a build made for
+// a browser, which has none.
+var (
+	standInChoice func() []string
+	standInPlace  func(name string) string
+)
 
 // OpenFileDialog asks for a file. No path and no error means that the person
 // changed their mind.
@@ -85,6 +88,9 @@ func openDialog(options OpenDialogOptions) (*application.OpenFileDialogStruct, e
 // SaveFileDialog asks where to save. No path and no error means that the
 // person changed their mind.
 func SaveFileDialog(_ context.Context, options SaveDialogOptions) (string, error) {
+	if standInPlace != nil {
+		return standInPlace(options.DefaultFilename), nil
+	}
 	app := application.Get()
 	if app == nil {
 		return "", errNoWindow

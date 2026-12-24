@@ -176,7 +176,8 @@ Health Connect, or as a table.
   takes everything; later ones the last 30 days.
 - **No nights there?** The phone names the watch apps it finds and what to turn on in them.
 - **Not reachable?** It says since when, what is waiting, and what to check.
-- **A newer version** is learned from the computer, so the phone asks nobody.
+- **A newer version** is learned from the computer, so the phone asks nobody. The computer asks GitHub
+  once a day if that was ticked, and says nothing about itself, not even its version.
 
 Health Connect is part of Android 14 and later, an app from Google Play on 9 to 13, and missing on 8,
 where nights are recorded by hand. When the app targets Android 17's rules, reaching a computer on the
@@ -187,8 +188,9 @@ local network will need a permission of its own.
 - **Save a backup** in Settings › Your data: one file, protected by a password, in a published format
   another program can open. It holds the records, choices and calendar addresses, but no sign-ins and
   no connected devices.
-- **Restore** on the first run, or join a computer that is still there by its code.
+- **Put it back** on the first run or in Settings, or join a computer that is still there by its code.
 - **Before a version changes how records are kept**, it saves a copy first.
+- Decided in [ADR-0092](decisions/0092-one-backup-file-and-copies-before-changes.md).
 - **Removing** keeps the records unless the box is ticked, and takes away the start-up entry and the
   firewall rule.
 
