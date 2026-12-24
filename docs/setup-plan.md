@@ -5,6 +5,11 @@ with an MIT licence. The screens are sketched on the owner's canvas "ZeitBoard s
 document says what they need underneath, in what order to build it, and what has to hold before the
 first release.
 
+**Where it stands, 2026-12-24.** Phases A to D are built, and so are the Linux desktop and the release build.
+Installing, updating and removing are tried by machine on a clean Windows and a clean Linux. What is left
+needs people: the [real-life tests](#real-life-tests), a real computer with Linux, and what
+[only the owner can decide](#before-the-first-release).
+
 ## What setting up should be
 
 - **One file to run.** It installs the app, and the app brings its own server.
@@ -82,8 +87,8 @@ Inno rather than the toolkit's own NSIS installer because it follows Windows' da
 the app's paper and name. Writing our own was turned down: replacing files in use, removing cleanly and
 not looking like malware are solved problems there and would be ours to solve again.
 
-The same file updates and repairs. It keeps the previous program until the new one has started once,
-and puts it back if that fails.
+The same file updates and repairs. The new program says first whether it starts on this computer, and only
+then is the old one let go.
 
 ### The server inside the program
 
@@ -120,17 +125,18 @@ go, and contracts change in place, as they may until the first release (ADR-0039
 - **The code** is sixteen characters without look-alikes: a random 40-bit secret, then 40 bits that
   bind it to the server's certificate (an HMAC of the certificate under the secret). It works once, for
   ten minutes; five wrong tries end it. The page renews it quietly, so nobody races a clock.
-- **The QR Code** holds the same, with the computer's addresses and its certificate's fingerprint.
+- **The QR Code** holds the same, with the computer's port and addresses.
 - **Typing instead of scanning** needs no address: the phone finds the computer on the network, works
   out the check for the certificate it was shown, and sends the secret only if they agree. A machine
   in between learns nothing.
 - **From then on** the phone trusts that one certificate, at whatever address. A server whose
   certificate the system already trusts is checked by its name instead, so renewals keep working.
-- **When the router hands out a new address**, the phone tries the ones it knows, then looks for the
-  computer's announcement, which carries a random name and nothing about the person.
+- **When the router hands out a new address**, the phone tries the ones it knows, then asks the network. The
+  computer answers with a port and a random number, and nothing about the person. It announces nothing by
+  itself.
 - **The answer** brings the home time zone, the clock and the computer's name, so none is typed.
 
-Windows is asked once, when the first phone is connected, to let ZeitBoard answer on one port from the
+Windows is asked once, when the first phone is connected, to let ZeitBoard answer on its ports from the
 local subnet only. It has to cover networks that Windows calls public, because Windows 11 calls new
 ones that by default. If the answer was No, the row says so and offers to ask again.
 
@@ -196,14 +202,14 @@ local network will need a permission of its own.
 
 ### GNU/Linux
 
-The core and the server are already built and tested on Linux with every change. The desktop has never
-run there. What it lacks:
+The core and the server were already built and tested on Linux with every change; the desktop had never run
+there. It does now, and [ADR-0094](decisions/0094-one-file-for-linux.md) says how. What it lacked:
 
-| Missing | How it gets there |
+| Missing then | How it got there |
 | --- | --- |
 | Icon beside the clock, notices, starting at sign-in | Wails 3 has all three on both systems. Wails 2.12, which ZeitBoard uses now, has only the notices |
 | One file to run | Wails 3 builds an AppImage that carries its web view with it. On its first run ZeitBoard offers to add itself to the applications |
-| Updating | Wails 3's updater can replace an AppImage; Windows keeps using the setup file |
+| Updating | A newer file offers to take the older one's place, as the setup file does on Windows |
 | 12- or 24-hour clock | Read from the locale |
 | Data folder | `~/.local/share/zeitboard`, not `~/.config` |
 | Words | "Start with Windows" and the like say what the system is |
@@ -220,9 +226,8 @@ run there. What it lacks:
 - **Aimed at** Ubuntu 24.04, Debian 13 and Fedora 40 or later, on GNOME and KDE. Packages for each and
   Flathub can follow if people ask.
 
-Windows and Android go first, with the Linux server, which is already tested. The Linux desktop is
-built with every change from phase A on, and is offered for download once it has passed the same tests
-on a real computer.
+Windows and Android go first, with the Linux server. The Linux desktop is made and tried by machine with every
+change, and is offered for download once it has passed the same tests on a real computer.
 
 ### The scripts
 
@@ -300,17 +305,20 @@ ships. After the release the formats no longer change in place.
    of the world follows from 2027, with no date given for the United States. After that, installing an
    unverified app takes a one-day wait. A full account costs $25 and needs an identity document. A free
    one covers up to 50 phones that agree one by one.
-5. **Signing for Windows.** SignPath signs open-source projects for nothing, in its own name, but only
-   once they have released. Microsoft's Artifact Signing costs about $10 a month, takes individuals in
-   the United States and Canada, and shows their legal name. Windows warns about a new program either
-   way until enough people have run it, so the download page says what to press. The first release can
-   go out unsigned, and the second signed by SignPath.
+5. **Signing for Windows.** It is needed: trying the setup file on a new Windows 11 showed that Smart App
+   Control, which can be on there, refuses unsigned programs outright and makes no exception for one.
+   Microsoft's Artifact Signing costs about $10 a month, takes individuals in the United States and Canada,
+   and shows their legal name. SignPath signs open-source projects for nothing, in its own name, but only once
+   they have released. An unsigned first release would reach only people whose computers have Smart App Control
+   off, and would still be warned about. The warning about a new program stays until enough people have run it,
+   signed or not, so the download page says what to press.
 6. **The public download page**, and whether the sign-in button may carry the ChatGPT mark.
 7. **Who else tests it**, and whether there is a Linux computer to test on.
 
 ## Risks
 
-- **Wails 3 is two months old.** The trial port comes first for that reason.
+- **Wails 3 is two months old.** Its Linux side in particular: the trials found two ways in which an AppImage
+  made with it did not start or crashed on closing (ADR-0094).
 - **Antivirus programs distrust new, unsigned programs.** Each release candidate is checked with
   Windows' own scanner, and reported to Microsoft if it is flagged.
 - **Google is changing its exports.** The reader has to say which layout it met, and refuse one it does
@@ -334,6 +342,7 @@ Read on 2026-12-23:
   [documentation](https://github.com/wailsapp/wails/tree/master/docs/mpress/content)
 - Microsoft: [signing options](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options),
   [SmartScreen's reputation](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation);
+  [Smart App Control](https://learn.microsoft.com/windows/apps/develop/smart-app-control/code-signing-for-smart-app-control);
   SignPath Foundation: [terms](https://signpath.org/terms)
 - Google: [developer verification](https://developer.android.com/developer-verification),
   [local network permission](https://developer.android.com/privacy-and-security/local-network-permission),
