@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
@@ -37,6 +39,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -251,14 +254,17 @@ fun Non24App(
                 )
             },
         ) { padding ->
+            // The keyboard takes its room from the page, so that a button under a
+            // field stays in reach.
+            val room = Modifier.padding(padding).consumeWindowInsets(padding).imePadding()
             setup?.let { step ->
-                Box(Modifier.padding(padding)) { setupScreen(step) }
+                Box(room) { setupScreen(step) }
                 return@Scaffold
             }
             NavHost(
                 navController = navController,
                 startDestination = Destination.STATUS.route,
-                modifier = Modifier.padding(padding),
+                modifier = room,
             ) {
                 composable(Destination.STATUS.route) {
                     StatusScreen(
@@ -1515,6 +1521,8 @@ internal fun DenseTextField(
     imeAction: ImeAction,
     /** A code or an address: letters that no dictionary should touch. */
     code: Boolean = false,
+    /** What the keyboard's own tick does, besides closing it. */
+    onDone: () -> Unit = {},
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
@@ -1546,6 +1554,10 @@ internal fun DenseTextField(
                 keyboardType = KeyboardType.Text,
                 autoCorrectEnabled = !code,
             ),
+            keyboardActions = KeyboardActions(onDone = {
+                defaultKeyboardAction(ImeAction.Done)
+                onDone()
+            }),
             cursorBrush = SolidColor(SageDark),
             decorationBox = { innerTextField ->
                 Row(

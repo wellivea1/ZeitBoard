@@ -274,19 +274,20 @@ private fun CodeStep(busy: Boolean, error: String?, actions: SetupActions) {
     var code by remember { mutableStateOf("") }
     var address by rememberSaveable { mutableStateOf("") }
     var elsewhere by rememberSaveable { mutableStateOf(false) }
-    val complete = code.count(Char::isLetterOrDigit) == 16
+    val ready = !busy && code.count(Char::isLetterOrDigit) == 16
+    val connect = { if (ready) actions.connect(code, if (elsewhere) address else "") }
     SetupPage(foot = {
-        PrimaryButton(if (busy) "Looking for it…" else "Connect", { actions.connect(code, if (elsewhere) address else "") }, Modifier.fillMaxWidth(), enabled = !busy && complete)
+        PrimaryButton(if (busy) "Looking for it…" else "Connect", connect, Modifier.fillMaxWidth(), enabled = ready)
         QuietButton("Scan the QR Code instead", { actions.at(SetupStep.SCAN) }, enabled = !busy)
     }) {
         SetupTitle("Type the code from your computer")
         SetupText("There, choose Type a code instead.", Muted)
         DenseTextField(
             code, { code = it }, "Code", helper = "Sixteen letters and digits. Capitals and spaces do not matter.",
-            imeAction = if (elsewhere) ImeAction.Next else ImeAction.Done, code = true,
+            imeAction = if (elsewhere) ImeAction.Next else ImeAction.Done, code = true, onDone = connect,
         )
         if (elsewhere) {
-            DenseTextField(address, { address = it }, "Address", placeholder = "zeitboard.example.com", imeAction = ImeAction.Done, code = true)
+            DenseTextField(address, { address = it }, "Address", placeholder = "zeitboard.example.com", imeAction = ImeAction.Done, code = true, onDone = connect)
         }
         SetupError(error)
         if (!elsewhere) QuietButton("It is not on this network", { elsewhere = true }, enabled = !busy)
